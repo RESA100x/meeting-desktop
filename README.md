@@ -58,3 +58,55 @@ npm run dist
 - `src/preload.ts` — پل امن `window.electronAPI`
 - `src/renderer/app.html` — کل رابط کاربری (تک‌فایل)
 - `build/icon.ico` — آیکون برنامه
+- `server/` — سرور همگام‌سازی داخلی + داشبورد مدیریتی وب (Node.js، بدون وابستگی npm)
+
+---
+
+## سرور داخلی (همگام‌سازی و داشبورد مدیریتی)
+
+سرور با **Node.js 24 پرتابل** (بدون نصب) و **SQLite داخلی خود Node** اجرا می‌شود؛ هیچ `npm install` لازم ندارد و هیچ آدرس/رمز/دیتایی در ریپو نیست. تنظیمات و دیتابیس فقط روی سرور ساخته می‌شوند.
+
+### نقش‌ها
+- `admin` — مدیر سیستم: مدیریت کاربران (ساخت/غیرفعال‌سازی/تغییر رمز) + مشاهدهٔ همهٔ داده‌ها
+- `manager` — مدیرعامل: فقط مشاهدهٔ داده‌ها و داشبورد جمع‌بندی (بدون تغییر)
+- `user` — کاربر عادی: فقط workspace خودش را می‌بیند و ارسال می‌کند
+
+### راه‌اندازی روی ویندوز سرور (مثلاً `D:\apps`)
+1. Node پرتابل را دانلود و در `D:\apps\node` باز کنید (فایل `node.exe` داخل همین پوشه باشد):
+   `https://nodejs.org/dist/latest-v24.x/` → `node-v24.x.x-win-x64.zip`
+2. کد سرور (پوشهٔ `server/`) را در `D:\apps\meeting` بگذارید.
+3. تست Node: `D:\apps\node\node.exe -v` (باید `v24.x` باشد)
+4. ساخت کاربر مدیر (رمز را خودتان وارد می‌کنید؛ به‌صورت پنهان پرسیده می‌شود):
+   ```powershell
+   cd D:\apps\meeting
+   ..\node\node.exe server.js --set-password admin --role admin --name "مدیر سیستم"
+   ..\node\node.exe server.js --set-password manager --role manager --name "مدیرعامل"
+   ```
+   کاربران عادی را می‌توانید با همین دستور (`--role user`) یا بعداً از داخل برنامه/API بسازید.
+   مشاهدهٔ کاربران: `..\node\node.exe server.js --list-users`
+5. اجرای آزمایشی: `..\node\node.exe server.js` سپس در مرورگر `http://localhost:8787/admin`
+6. باز کردن پورت در فایروال (PowerShell با دسترسی Administrator):
+   ```powershell
+   New-NetFirewallRule -DisplayName "MeetingMaker 8787" -Direction Inbound -Protocol TCP -LocalPort 8787 -Action Allow
+   ```
+7. اجرای خودکار در استارتاپ (Task Scheduler) — یک Task با Trigger «At startup»، Action:
+   Program: `D:\apps\node\node.exe` — Arguments: `server.js` — Start in: `D:\apps\meeting`
+   (یا `start-server.bat` را در `D:\apps\meeting` اجرا کنید.)
+8. بکاپ روزانه: یک Task دیگر که پوشهٔ `D:\apps\meeting\data` را در `D:\apps\backups\<date>` کپی کند.
+9. تست از سیستم دیگر شبکه: `http://192.168.107.2:8787/admin`
+
+### تنظیمات سرور
+فایل `config.json` کنار `server.js` (در گیت نیست؛ از `config.example.json` کپی کنید):
+```json
+{ "port": 8787, "host": "0.0.0.0", "dbFile": "data/meeting.db", "sessionDays": 30 }
+```
+
+### API (خلاصه)
+- `POST /api/auth/login` `{username, password}` → `{token, user}`
+- `POST /api/auth/logout`، `GET /api/me`، `POST /api/me/password`
+- `GET /api/workspace` / `PUT /api/workspace` `{revision, data, deviceName}` (با بررسی تداخل `409`)
+- `GET/POST /api/admin/users`، `PATCH/DELETE /api/admin/users/:id` (فقط `admin`)
+- `GET /api/admin/workspaces` (فقط `admin` و `manager`)
+- `GET /api/health`، داشبورد وب: `GET /admin`
+
+همهٔ درخواست‌های محافظت‌شده با هدر `Authorization: Bearer <token>` هستند؛ رمزها با `scrypt` هش می‌شوند و توکن نشست فقط به‌صورت هش در دیتابیس ذخیره می‌شود.
