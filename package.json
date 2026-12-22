@@ -1,0 +1,73 @@
+{
+  "name": "meeting-desktop",
+  "productName": "جلسه‌ساز",
+  "version": "1.0.0",
+  "description": "مدیریت جلسات، مصوبات و تاریخچه اقدامات",
+  "main": "dist-electron/main.js",
+  "author": "RESA",
+  "license": "ISC",
+  "type": "commonjs",
+  "scripts": {
+    "build:ts": "tsc",
+    "start": "tsc && electron .",
+    "dist": "tsc && electron-builder --win --x64",
+    "publish": "tsc && electron-builder --win --x64 --publish always"
+  },
+  "devDependencies": {
+    "@types/sql.js": "^1.16.1",
+    "electron": "^31.0.0",
+    "electron-builder": "^25.1.0",
+    "typescript": "^5.5.0"
+  },
+  "dependencies": {
+    "electron-updater": "^6.1.0",
+    "sql.js": "^1.17.0"
+  },
+  "build": {
+    "appId": "com.resa.meeting-desktop",
+    "productName": "جلسه‌ساز",
+    "copyright": "Copyright © 2026 RESA",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist-electron/**/*",
+      "src/renderer/app.html",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "node_modules/sql.js/**"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "artifactName": "MeetingMaker-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "جلسه‌ساز",
+      "deleteAppDataOnUninstall": false,
+      "runAfterFinish": true
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "RESA100x",
+        "repo": "meeting-desktop",
+        "releaseType": "release"
+      }
+    ]
+  }
+}
