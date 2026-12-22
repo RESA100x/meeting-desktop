@@ -5,3 +5,5 @@ release/
 *.sqlite3
 *.sqlite3.tmp
 build/icon.png
+server/config.json
+server/data/
