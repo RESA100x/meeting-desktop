@@ -1,0 +1,7 @@
+node_modules/
+dist-electron/
+release/
+*.log
+*.sqlite3
+*.sqlite3.tmp
+build/icon.png

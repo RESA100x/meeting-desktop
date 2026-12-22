@@ -1,0 +1,2805 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>جلسه ساز</title>
+<style>
+  :root{
+    --ink:#1f2937; --muted:#6b7280; --line:#e5e7eb; --line2:#f0f1f5;
+    --bg:#f4f5f9; --card:#ffffff;
+    --accent:#4f46e5; --accent-ink:#fff;
+    --soft:#eef2ff; --soft-line:#c7d2fe;
+    --ok:#0f9d58; --ok-soft:#dcfce7; --ok-ink:#166534;
+    --warn:#c2870a; --warn-soft:#fef3c7; --warn-ink:#92400e;
+    --bad:#d93025; --bad-soft:#fee2e2; --bad-ink:#991b1b;
+    --info:#1e40af; --info-soft:#dbeafe; --info-ink:#1e40af;
+    --gray-soft:#f3f4f6; --gray-ink:#4b5563;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;background:var(--bg);color:var(--ink);
+    font-family:Vazirmatn,"Segoe UI",Tahoma,sans-serif;
+    line-height:1.7;font-size:13.5px;
+    -webkit-font-smoothing:antialiased;
+  }
+  button{
+    font-family:inherit;cursor:pointer;border-radius:9px;
+    border:1px solid var(--line);background:var(--card);color:var(--ink);
+    padding:8px 14px;font-size:13px;
+    transition:background .15s,border-color .15s,color .15s;
+  }
+  button:hover{background:#f7f8fb}
+  button:active{transform:translateY(1px)}
+  button.primary{background:var(--accent);border-color:var(--accent);
+    color:var(--accent-ink);font-weight:700}
+  button.primary:hover{background:#4338ca;border-color:#4338ca}
+  button.ghost{padding:5px 10px;font-size:12px}
+  button.danger{color:var(--bad);border-color:#f3c6c2}
+  button.danger:hover{background:#fef2f2}
+  button.block{width:100%}
+  input,select,textarea{
+    font-family:inherit;font-size:13px;color:var(--ink);
+    padding:8px 11px;border:1px solid var(--line);border-radius:9px;
+    background:#fff;width:100%;
+  }
+  input:focus,select:focus,textarea:focus{
+    outline:none;border-color:var(--accent);
+    box-shadow:0 0 0 3px rgba(79,70,229,.12);
+  }
+  textarea{resize:vertical;line-height:1.85;min-height:90px}
+  .hidden{display:none !important}
+
+  .app{display:flex;min-height:100vh}
+  .sidebar{
+    width:300px;flex-shrink:0;background:var(--card);
+    border-left:1px solid var(--line);
+    display:flex;flex-direction:column;height:100vh;
+    position:sticky;top:0;
+  }
+  .brand{
+    padding:18px 20px 14px;display:flex;align-items:center;gap:10px;
+    border-bottom:1px solid var(--line);
+  }
+  .brand-logo{
+    width:32px;height:32px;border-radius:9px;
+    background:linear-gradient(135deg,var(--accent),#7c3aed);
+    display:flex;align-items:center;justify-content:center;
+    color:#fff;font-weight:800;font-size:14px;
+  }
+  .brand-name{font-size:16px;font-weight:800}
+
+  .sidebar-body{flex:1;overflow-y:auto;padding:14px}
+  .sidebar-footer{
+    padding:10px 14px;border-top:1px solid var(--line);
+    display:flex;flex-direction:column;gap:6px;
+  }
+
+  .main{
+    flex:1;min-width:0;overflow-y:auto;height:100vh;
+    padding:24px 32px 80px;
+  }
+  .main-inner{max-width:880px;margin:0 auto}
+
+  .type-group{margin-bottom:18px}
+  .type-group-head{
+    display:flex;align-items:center;justify-content:space-between;
+    padding:6px 8px;margin-bottom:4px;
+    font-size:11px;font-weight:700;color:var(--muted);
+    letter-spacing:.3px;
+  }
+  .type-group-count{
+    background:var(--gray-soft);color:var(--gray-ink);
+    border-radius:99px;padding:1px 8px;font-size:10px;
+    font-weight:700;
+  }
+  .archive-item{
+    padding:8px 11px;border-radius:10px;cursor:pointer;
+    border:1px solid transparent;margin-bottom:3px;
+    transition:background .15s,border-color .15s;
+  }
+  .archive-item:hover{background:#f7f8fb}
+  .archive-item.active{
+    background:var(--soft);border-color:var(--soft-line);
+  }
+  .archive-item-title{
+    font-size:13px;font-weight:600;
+    display:flex;align-items:center;gap:6px;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  }
+  .meeting-num{
+    background:var(--soft);color:var(--accent);
+    padding:1px 7px;border-radius:6px;font-size:10.5px;
+    font-weight:700;flex-shrink:0;
+  }
+  .archive-item.active .meeting-num{background:#fff}
+  .archive-item-meta{
+    font-size:11px;color:var(--muted);margin-top:2px;
+  }
+  .empty{
+    color:var(--muted);font-size:12px;text-align:center;
+    padding:30px 10px;line-height:1.8;
+  }
+
+  .badge{
+    display:inline-block;padding:2px 8px;border-radius:99px;
+    font-size:10.5px;font-weight:700;line-height:1.4;
+    white-space:nowrap;
+  }
+  .badge.planned{background:var(--info-soft);color:var(--info-ink)}
+  .badge.held{background:var(--ok-soft);color:var(--ok-ink)}
+  .badge.held_late{background:var(--warn-soft);color:var(--warn-ink)}
+  .badge.cancelled{background:var(--bad-soft);color:var(--bad-ink)}
+  .badge.open{background:var(--gray-soft);color:var(--gray-ink)}
+  .badge.presented{background:var(--info-soft);color:var(--info-ink)}
+  .badge.approved{background:var(--ok-soft);color:var(--ok-ink)}
+  .badge.rejected{background:var(--bad-soft);color:var(--bad-ink)}
+  .badge.dropped{background:var(--gray-soft);color:var(--gray-ink)}
+  .badge.deferred{background:var(--warn-soft);color:var(--warn-ink)}
+  .badge.in_progress{background:var(--info-soft);color:var(--info-ink)}
+  .badge.done{background:var(--ok-soft);color:var(--ok-ink)}
+  .badge.present{background:var(--ok-soft);color:var(--ok-ink)}
+  .badge.absent{background:var(--bad-soft);color:var(--bad-ink)}
+  .badge.excused{background:var(--warn-soft);color:var(--warn-ink)}
+  .badge.late{background:var(--warn-soft);color:var(--warn-ink)}
+
+  .card{
+    background:var(--card);border:1px solid var(--line);
+    border-radius:14px;margin-bottom:18px;overflow:hidden;
+    box-shadow:0 1px 3px rgba(15,23,42,.03);
+  }
+  .card-head{
+    padding:13px 18px;background:#fafbfd;
+    border-bottom:1px solid var(--line);
+    display:flex;align-items:center;gap:9px;
+  }
+  .card-icon{font-size:17px;line-height:1}
+  .card-title{font-weight:700;font-size:14px;flex:1}
+  .card-count{
+    background:var(--gray-soft);color:var(--gray-ink);
+    border-radius:99px;padding:1px 9px;font-size:11px;
+    font-weight:700;
+  }
+  .card-body{padding:16px 18px}
+
+  .editor-toolbar{
+    display:flex;gap:8px;align-items:center;margin-bottom:18px;
+    flex-wrap:wrap;
+  }
+  .editor-toolbar input.meeting-title{
+    flex:1;min-width:200px;
+    font-size:16px;font-weight:700;padding:11px 14px;
+    border:1px solid var(--line);border-radius:11px;background:#fff;
+  }
+
+  .meta-grid{
+    display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));
+    gap:11px;
+  }
+  label.field{
+    display:flex;flex-direction:column;gap:4px;
+    font-size:11px;color:var(--muted);font-weight:600;
+  }
+  label.field > span{color:var(--ink);font-weight:600}
+
+  .pickable{position:relative}
+  .pickable input{padding-left:34px;cursor:pointer;background:#fff}
+  .pickable::after{
+    content:"📅";position:absolute;left:10px;top:50%;
+    transform:translateY(-50%);pointer-events:none;
+    font-size:14px;opacity:.6;
+  }
+  .pickable.time::after{content:"🕐"}
+
+  .item-list{display:flex;flex-direction:column;gap:8px}
+  .item-row{
+    display:flex;gap:8px;align-items:flex-end;
+    padding:10px 12px;background:#fafbfd;
+    border:1px solid var(--line);border-radius:11px;
+  }
+  .item-row > label.field{flex:1;min-width:100px}
+  .item-row > .row-num{
+    flex:0 0 26px;height:30px;display:flex;align-items:center;
+    justify-content:center;font-size:11px;font-weight:700;
+    color:var(--muted);
+  }
+  .item-row > .icon-btn{flex:0 0 auto}
+  .icon-btn{
+    width:32px;height:32px;padding:0;display:flex;
+    align-items:center;justify-content:center;font-size:15px;
+    border-radius:8px;color:var(--muted);
+    background:transparent;border:1px solid transparent;
+  }
+  .icon-btn:hover{background:#f3f4f6;color:var(--ink)}
+  .icon-btn.danger{color:var(--bad)}
+  .icon-btn.danger:hover{background:#fef2f2}
+  .add-row{
+    padding:10px;border:1px dashed var(--line);
+    border-radius:10px;background:transparent;color:var(--muted);
+    font-size:12px;text-align:center;margin-top:4px;
+  }
+  .add-row:hover{background:#f7f8fb;color:var(--ink);border-color:var(--accent)}
+
+  .resolution-card{
+    border:1px solid var(--line);border-radius:12px;
+    background:#fafbfd;overflow:hidden;
+    margin-bottom:10px;
+  }
+  .resolution-head{
+    padding:10px 12px;background:#fff;
+    border-bottom:1px solid var(--line);
+    display:flex;gap:8px;align-items:flex-end;
+  }
+  .resolution-head .row-num{
+    flex:0 0 26px;height:30px;display:flex;align-items:center;
+    justify-content:center;font-size:11px;font-weight:700;
+    color:var(--muted);
+  }
+  .resolution-head label.field{flex:1}
+  .resolution-body{padding:10px 12px}
+  .resolution-fields{
+    display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));
+    gap:8px;
+  }
+  .history{
+    margin-top:12px;padding-top:10px;
+    border-top:1px dashed var(--line);
+  }
+  .history-title{
+    display:flex;align-items:center;gap:8px;
+    font-size:11.5px;font-weight:700;color:var(--muted);
+    margin-bottom:8px;
+  }
+  .history-entry{
+    display:grid;grid-template-columns:1fr 70px 1fr 30px;
+    gap:6px;align-items:end;
+    padding:7px 9px;background:#fff;border-radius:8px;
+    border:1px solid var(--line2);margin-bottom:4px;
+  }
+  .history-entry label.field{min-width:0}
+  .history-entry input{font-size:12px;padding:5px 8px}
+  .history-add{
+    display:grid;grid-template-columns:1fr 70px 1fr auto;
+    gap:6px;align-items:end;margin-top:6px;
+  }
+  .history-add input{font-size:12px;padding:5px 8px}
+  .history-empty{
+    font-size:11.5px;color:var(--muted);text-align:center;
+    padding:6px;font-style:italic;
+  }
+
+  #modal-layer{position:fixed;inset:0;z-index:100}
+  .modal-backdrop{
+    position:absolute;inset:0;background:rgba(15,23,42,.4);
+    display:flex;align-items:center;justify-content:center;
+    padding:20px;
+  }
+  .modal{
+    background:#fff;border-radius:16px;padding:22px;
+    max-width:520px;width:100%;max-height:85vh;overflow-y:auto;
+    box-shadow:0 25px 60px rgba(15,23,42,.35);
+  }
+  .modal h2{margin:0 0 4px;font-size:17px}
+  .modal .sub{color:var(--muted);font-size:12px;margin-bottom:16px}
+  .type-option{
+    padding:14px 16px;border:1px solid var(--line);
+    border-radius:12px;cursor:pointer;margin-bottom:8px;
+    transition:all .15s;display:flex;align-items:center;gap:12px;
+  }
+  .type-option:hover{
+    border-color:var(--accent);background:var(--soft);
+  }
+  .type-option-icon{
+    width:38px;height:38px;border-radius:10px;
+    background:var(--soft);display:flex;align-items:center;
+    justify-content:center;font-size:18px;flex-shrink:0;
+  }
+  .type-option.blank .type-option-icon{background:var(--gray-soft)}
+  .type-option-body{flex:1;min-width:0}
+  .type-option-name{font-weight:700;font-size:14px}
+  .type-option-default-title{
+    font-size:11.5px;color:var(--accent);font-weight:600;
+    margin-top:2px;
+  }
+  .type-option-info{
+    font-size:11.5px;color:var(--muted);margin-top:2px;
+    display:flex;gap:10px;flex-wrap:wrap;
+  }
+  .type-option-info span{display:inline-flex;align-items:center;gap:3px}
+  .modal-close{
+    margin-top:8px;width:100%;
+  }
+
+  #popover-layer{position:fixed;inset:0;z-index:200}
+  .popover-backdrop{
+    position:absolute;inset:0;background:rgba(15,23,42,.35);
+    display:flex;align-items:center;justify-content:center;
+    padding:20px;
+  }
+  .popover{
+    background:#fff;border-radius:16px;padding:18px;
+    box-shadow:0 25px 60px rgba(15,23,42,.35);
+    min-width:290px;
+  }
+  .popover-head{
+    display:flex;justify-content:space-between;align-items:center;
+    margin-bottom:12px;
+  }
+  .popover-head h3{margin:0;font-size:14px;font-weight:700}
+  .popover-close{
+    width:28px;height:28px;padding:0;border:none;
+    background:transparent;border-radius:8px;
+    font-size:18px;color:var(--muted);cursor:pointer;
+    display:flex;align-items:center;justify-content:center;
+  }
+  .popover-close:hover{background:#f3f4f6;color:var(--ink)}
+
+  .cal-nav{
+    display:flex;align-items:center;justify-content:space-between;
+    margin-bottom:10px;
+  }
+  .cal-nav-group{display:flex;gap:2px}
+  .cal-nav-btn{
+    width:32px;height:32px;padding:0;border:none;
+    background:transparent;border-radius:8px;
+    font-size:15px;cursor:pointer;color:var(--ink);
+    display:flex;align-items:center;justify-content:center;
+  }
+  .cal-nav-btn:hover{background:#f3f4f6}
+  .cal-title{font-weight:700;font-size:13.5px;flex:1;text-align:center}
+  .cal-grid{
+    display:grid;grid-template-columns:repeat(7,36px);gap:2px;
+  }
+  .cal-weekday{
+    font-size:10.5px;color:var(--muted);text-align:center;
+    padding:4px 0;font-weight:700;
+  }
+  .cal-day{
+    height:36px;border:none;background:transparent;
+    border-radius:8px;font-size:12.5px;color:var(--ink);
+    cursor:pointer;display:flex;align-items:center;
+    justify-content:center;padding:0;font-family:inherit;
+  }
+  .cal-day:hover{background:#f3f4f6}
+  .cal-day.empty{cursor:default;pointer-events:none}
+  .cal-day.today{color:var(--accent);font-weight:700}
+  .cal-day.selected{
+    background:var(--accent);color:#fff;font-weight:700;
+  }
+  .cal-footer{
+    display:flex;justify-content:space-between;
+    margin-top:12px;padding-top:12px;
+    border-top:1px solid var(--line);
+  }
+  .cal-footer button{
+    padding:6px 12px;font-size:12px;border-radius:8px;
+  }
+
+  .time-pickers{display:flex;gap:16px;justify-content:center}
+  .time-col{display:flex;flex-direction:column;gap:6px}
+  .time-col-title{
+    font-size:11px;font-weight:700;color:var(--muted);
+    text-align:center;
+  }
+  .time-grid{
+    display:grid;grid-template-columns:repeat(4,40px);gap:4px;
+    max-height:260px;overflow-y:auto;padding:2px;
+  }
+  .time-cell{
+    height:36px;border:1px solid var(--line);background:#fff;
+    border-radius:8px;font-size:12.5px;cursor:pointer;
+    display:flex;align-items:center;justify-content:center;
+    font-family:inherit;color:var(--ink);
+  }
+  .time-cell:hover{background:#f3f4f6}
+  .time-cell.selected{
+    background:var(--accent);color:#fff;
+    border-color:var(--accent);font-weight:700;
+  }
+  .time-footer{
+    display:flex;justify-content:space-between;
+    margin-top:14px;padding-top:12px;
+    border-top:1px solid var(--line);
+  }
+  .time-footer button{padding:6px 12px;font-size:12px;border-radius:8px}
+
+  .settings-header{
+    display:flex;align-items:center;gap:10px;
+    margin-bottom:20px;
+  }
+  .settings-header h2{flex:1;margin:0;font-size:18px}
+
+  .settings-card{
+    background:#fff;border:1px solid var(--line);
+    border-radius:14px;margin-bottom:18px;overflow:hidden;
+  }
+  .settings-card-head{
+    padding:13px 18px;background:#fafbfd;
+    border-bottom:1px solid var(--line);
+    display:flex;align-items:center;gap:9px;
+  }
+  .settings-card-head .card-title{flex:1}
+  .settings-card-body{padding:18px}
+  .settings-desc{
+    font-size:12px;color:var(--muted);
+    margin:0 0 14px;line-height:1.7;
+  }
+
+  .contact-row{
+    display:flex;gap:8px;align-items:center;
+    padding:7px 11px;border:1px solid var(--line);
+    border-radius:9px;margin-bottom:5px;background:#fff;
+  }
+  .contact-row-name{flex:1;font-size:13px}
+
+  .meeting-type-editor{
+    border:1px solid var(--line);border-radius:12px;
+    padding:14px;background:#fff;margin-bottom:10px;
+  }
+  .meeting-type-title-row{
+    display:flex;gap:8px;align-items:center;margin-bottom:12px;
+  }
+  .meeting-type-title-row input{
+    flex:1;font-weight:700;font-size:14px;
+  }
+  .meeting-type-defaults{
+    display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));
+    gap:8px;margin-bottom:12px;
+  }
+  .chip-wrap{
+    display:flex;flex-wrap:wrap;gap:5px;
+    padding:8px;background:#fafbfd;border-radius:9px;
+    border:1px dashed var(--line);min-height:44px;
+    margin-bottom:6px;
+  }
+  .chip{
+    display:inline-flex;align-items:center;gap:4px;
+    padding:3px 5px 3px 10px;
+    background:var(--soft);border:1px solid var(--soft-line);
+    border-radius:99px;font-size:11.5px;font-weight:600;
+    color:var(--accent);
+  }
+  .chip button{
+    width:16px;height:16px;padding:0;border:none;
+    background:rgba(79,70,229,.15);color:var(--accent);
+    border-radius:50%;font-size:11px;line-height:1;
+    cursor:pointer;display:flex;align-items:center;
+    justify-content:center;
+  }
+  .chip button:hover{background:var(--bad);color:#fff}
+  .chip-empty{
+    font-size:11.5px;color:var(--muted);font-style:italic;
+    padding:6px 4px;
+  }
+  .chip-add{
+    display:flex;gap:6px;margin-top:4px;
+  }
+  .chip-add input{flex:1;font-size:12px;padding:6px 9px}
+  .chip-add button{padding:6px 12px;font-size:12px;border-radius:8px}
+
+  .history > summary{cursor:pointer;display:list-item}
+  .history-entry,.history-add{grid-template-columns:1fr 70px 1fr 1fr auto}
+  #storage-status{padding:8px 12px;font-size:13px}
+  #storage-status.error{color:#a40000;background:#ffe8e8}
+  #print{display:none}
+
+  @media (max-width:820px){
+    .app{flex-direction:column;height:auto}
+    .sidebar{width:100%;height:auto;position:static;
+      border-left:none;border-bottom:1px solid var(--line)}
+    .sidebar-body{max-height:240px}
+    .main{padding:16px 14px 60px;height:auto}
+    .item-row{flex-direction:column;align-items:stretch}
+    .item-row > label.field{min-width:0}
+    .item-row > .icon-btn{align-self:flex-end}
+    .history-entry,.history-add{grid-template-columns:1fr}
+  }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-logo">ص</div>
+      <div class="brand-name">جلسه ساز</div>
+    </div>
+    <div class="sidebar-body">
+      <button id="btn-new" class="primary block" style="margin-bottom:14px">
+        + جلسه جدید
+      </button>
+      <div id="archive-list"></div>
+    </div>
+    <div class="sidebar-footer">
+      <button id="btn-dashboard">داشبورد</button>
+      <button id="btn-settings">⚙ تنظیمات</button>
+      <button id="btn-import">📥 ورود فایل</button>
+      <input id="file-input" type="file" accept=".html,.htm,.json" hidden>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="main-inner">
+      <div id="storage-status" role="status"></div>
+      <div id="view-editor"></div>
+      <div id="view-dashboard" class="hidden"></div>
+      <div id="view-settings" class="hidden"></div>
+    </div>
+  </main>
+</div>
+
+<div id="print"></div>
+<div id="modal-layer" class="hidden"></div>
+<div id="popover-layer" class="hidden"></div>
+<datalist id="contacts"></datalist>
+
+<script type="application/json" id="resa-data">{"format":"resa-meeting-minutes","version":4,"companyTitle":"شرکت آرایه‌های معماری رضوی","contacts":["اکرم بیک بشرویه","حجت کاظمی مؤمنی","حسن بلخاری قهی","صابر افسر پناه","علی اکبر خلیلی","علیرضا صارم بافنده","محمدرضا دایی صراف","مصطفی جعفریانی","مهدی مقدسیان","میثم اسکویی"],"meetingTypes":[],"meetings":[]}</script>
+
+<script>
+(function(){
+'use strict';
+
+/* ============================================================
+   CONSTANTS
+   ============================================================ */
+var PERSIAN_MONTHS = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور',
+                     'مهر','آبان','آذر','دی','بهمن','اسفند'];
+var PERSIAN_WEEKDAYS = ['ش','ی','د','س','چ','پ','ج'];
+var APP_VERSION = '1.0.0';
+
+var MEETING_STATUS = [
+  ['planned','برنامه‌ریزی‌شده'],
+  ['held','برگزارشده'],
+  ['held_late','با تأخیر'],
+  ['cancelled','لغوشده']
+];
+var AGENDA_STATUS = [
+  ['open','مطرح نشده'],
+  ['presented','ارائه شد'],
+  ['approved','مصوب شد'],
+  ['rejected','رد شد'],
+  ['dropped','خارج شد'],
+  ['deferred','موکول به بعد']
+];
+var RESOLUTION_STATUS = [
+  ['open','باز'],
+  ['in_progress','در جریان'],
+  ['done','انجام شد'],
+  ['cancelled','لغو شد']
+];
+var ATTENDEE_STATUS = [
+  ['present','حاضر'],
+  ['absent','غایب'],
+  ['excused','معذور'],
+  ['late','با تأخیر']
+];
+
+/* ============================================================
+   JALALI CALENDAR
+   ============================================================ */
+function div(a,b){return ~~(a/b);}
+function mod(a,b){return a - ~~(a/b)*b;}
+function jalCal(jy){
+  var breaks=[-61,9,38,199,426,686,756,818,1111,1181,1210,1635,2060,
+              2097,2192,2262,2324,2394,2456,3178];
+  var bl=breaks.length, gy=jy+621, leapJ=-14, jp=breaks[0], jump=0, i;
+  for(i=1;i<bl;i+=1){
+    var jm=breaks[i]; jump=jm-jp;
+    if(jy<jm) break;
+    leapJ += div(jump,33)*8 + div(mod(jump,33),4);
+    jp=jm;
+  }
+  var n=jy-jp;
+  leapJ += div(n,33)*8 + div(mod(n,33)+3,4);
+  if(mod(jump,33)===4 && jump-n===4) leapJ+=1;
+  var leapG = div(gy,4) - div((div(gy,100)+1)*3,4) - 150;
+  var march = 20 + leapJ - leapG;
+  if(jump-n<6) n = n - jump + div(jump+4,33)*33;
+  var leap = mod(mod(n+1,33)-1, 4);
+  if(leap===-1) leap=4;
+  return {leap:leap, gy:gy, march:march};
+}
+function g2d(gy,gm,gd){
+  var d = div((gy+div(gm-8,6)+100100)*1461,4)
+        + div(153*mod(gm+9,12)+2,5) + gd - 34840408;
+  return d - div(div(gy+100100+div(gm-8,6),100)*3,4) + 752;
+}
+function d2g(jdn){
+  var j = 4*jdn + 139361631;
+  j = j + div(div(4*jdn+183187720,146097)*3,4)*4 - 3908;
+  var i = div(mod(j,1461),4)*5 + 308;
+  var gd = div(mod(i,153),5) + 1;
+  var gm = mod(div(i,153),12) + 1;
+  var gy = div(j,1461) - 100100 + div(8-gm,6);
+  return {gy:gy,gm:gm,gd:gd};
+}
+function j2d(jy,jm,jd){
+  var r = jalCal(jy);
+  return g2d(r.gy,3,r.march) + (jm-1)*31 - div(jm,7)*(jm-7) + jd - 1;
+}
+function d2j(jdn){
+  var gy = d2g(jdn).gy, jy = gy-621, r = jalCal(jy);
+  var jdn1f = g2d(gy,3,r.march), k = jdn - jdn1f, jd, jm;
+  if(k>=0){
+    if(k<=185){
+      jm = 1 + div(k,31); jd = mod(k,31) + 1;
+      return {jy:jy,jm:jm,jd:jd};
+    } else k -= 186;
+  } else {
+    jy -= 1; k += 179;
+    if(r.leap===1) k += 1;
+  }
+  jm = 7 + div(k,30);
+  jd = mod(k,30) + 1;
+  return {jy:jy,jm:jm,jd:jd};
+}
+function toJalaali(gy,gm,gd){ return d2j(g2d(gy,gm,gd)); }
+function jalaliMonthLength(jy,jm){
+  if(jm<=6) return 31;
+  if(jm<=11) return 30;
+  return jalCal(jy).leap===0 ? 30 : 29;
+}
+function todayJalali(){
+  var d = new Date();
+  return toJalaali(d.getFullYear(), d.getMonth()+1, d.getDate());
+}
+function pad2(n){ return n<10 ? '0'+n : ''+n; }
+function formatJalali(j){
+  return j.jy + '/' + pad2(j.jm) + '/' + pad2(j.jd);
+}
+function parseJalali(str){
+  if(!str) return null;
+  var p = String(str).trim().split(/[\/\-]/);
+  if(p.length!==3) return null;
+  var jy=+p[0], jm=+p[1], jd=+p[2];
+  if(!jy || !jm || !jd) return null;
+  if(jm<1 || jm>12) return null;
+  if(jd<1 || jd>jalaliMonthLength(jy,jm)) return null;
+  return {jy:jy,jm:jm,jd:jd};
+}
+
+/* ============================================================
+   UTILITIES
+   ============================================================ */
+function $(sel,root){ return (root||document).querySelector(sel); }
+function esc(s){
+  return String(s==null?'':s)
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;')
+    .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+function newId(p){
+  return (p||'id') + '-' + Date.now().toString(36) + '-' +
+    Math.floor(Math.random()*1e6).toString(36);
+}
+function labelOf(list,val){
+  for(var i=0;i<list.length;i++) if(list[i][0]===val) return list[i][1];
+  return val||'';
+}
+function el(tag,attrs,children){
+  var n = document.createElement(tag);
+  if(attrs){
+    Object.keys(attrs).forEach(function(k){
+      var v = attrs[k];
+      if(k==='text') n.textContent = v;
+      else if(k==='html') n.innerHTML = v;
+      else if(k==='class') n.className = v;
+      else if(k.indexOf('on')===0 && typeof v==='function')
+        n.addEventListener(k.slice(2), v);
+      else if(v!==null && v!==undefined)
+        n.setAttribute(k, v);
+    });
+  }
+  (children||[]).forEach(function(c){
+    if(c === null || c === undefined || c === false) return;
+    if(typeof c === 'string' || typeof c === 'number'){
+      n.appendChild(document.createTextNode(String(c)));
+    } else if(c.nodeType){
+      n.appendChild(c);
+    }
+  });
+  return n;
+}
+function fillSelect(sel,list,selected){
+  sel.innerHTML = '';
+  list.forEach(function(p){
+    var o = document.createElement('option');
+    o.value = p[0]; o.textContent = p[1];
+    if(p[0]===selected) o.selected = true;
+    sel.appendChild(o);
+  });
+}
+function debounce(fn,ms){
+  var t;
+  return function(){
+    var a = arguments, s = this;
+    clearTimeout(t);
+    t = setTimeout(function(){ fn.apply(s,a); }, ms);
+  };
+}
+
+/* ============================================================
+   STATE
+   ============================================================ */
+var state = {
+  companyTitle: 'شرکت آرایه‌های معماری رضوی',
+  contacts: [],
+  meetingTypes: [],
+  meetings: [],
+  activeId: null,
+  view: 'editor'
+};
+
+/* ============================================================
+   STORAGE
+   ============================================================ */
+function normalizeMeetings(payload){
+  if(payload.meetings && payload.items){
+    return payload.meetings.map(function(m){
+      var items = (payload.items||[]).filter(function(it){
+        return it.meetingId === m.id;
+      });
+      return Object.assign({}, m, {
+        agendas: items.filter(function(it){ return it.kind==='agenda'; })
+          .map(function(it){ return {
+            id: it.id||newId('ag'), title: it.title||'',
+            presenter:'', status: it.status||'open', note:''
+          }; }),
+        resolutions: items.filter(function(it){ return it.kind==='followup'; })
+          .map(function(it){ return {
+            id: it.id||newId('rs'), title: it.title||'',
+            owner: it.owner||'', due: it.due||'',
+            status: it.status||'open', progress: Number(it.progress)||0,
+            history:[]
+          }; }),
+        attendees: [],
+        meetingTypeId: '',
+        number: 0
+      });
+    });
+  }
+  return (payload.meetings||[]).map(function(m){
+    return Object.assign({
+      agendas:[], resolutions:[], attendees:[],
+      meetingTypeId:'', number: 0
+    }, m, {
+      agendas: m.agendas||[],
+      resolutions: m.resolutions||[],
+      attendees: m.attendees||[]
+    });
+  });
+}
+
+var revision = 0;
+async function apiGet(){
+  return window.electronAPI.getData();
+}
+async function apiPost(data, revision){
+  return window.electronAPI.saveData(revision, data);
+}
+function storageMessage(text, error){
+  var box = $('#storage-status');
+  box.textContent = text;
+  box.classList.toggle('error', !!error);
+}
+async function loadFromStorage(){
+  var result = await apiGet();
+  revision = result.revision;
+  var p = result.data;
+  if(!p) return false;
+  state.companyTitle = p.companyTitle == null ? state.companyTitle : p.companyTitle;
+  state.contacts = p.contacts || [];
+  state.meetingTypes = p.meetingTypes || [];
+  state.meetings = normalizeMeetings(p);
+  state.activeId = p.activeId || (state.meetings[0] ? state.meetings[0].id : null);
+  return true;
+}
+
+async function saveToStorage(){
+  try{
+    var resp = await apiPost({format:'resa-meeting-minutes',version:4,companyTitle:state.companyTitle,
+      contacts:state.contacts,meetingTypes:state.meetingTypes,
+      meetings:state.meetings,activeId:state.activeId}, revision);
+    revision = resp.revision;
+    storageMessage('ذخیره شد — meeting-data.sqlite3');
+    return true;
+  }catch(e){
+    storageMessage('تغییرات ذخیره نشد. ' + e.message, true);
+    return false;
+  }
+}
+
+/* ============================================================
+   POPOVER LAYER
+   ============================================================ */
+var popoverLayer = $('#popover-layer');
+var modalLayer = $('#modal-layer');
+
+function closePopover(){
+  popoverLayer.innerHTML = '';
+  popoverLayer.classList.add('hidden');
+}
+function showPopover(content){
+  popoverLayer.innerHTML = '';
+  var bd = el('div', {
+    class:'popover-backdrop',
+    onclick: function(e){ if(e.target===bd) closePopover(); }
+  });
+  popoverLayer.appendChild(bd);
+  bd.appendChild(el('div', { class:'popover' }, [content]));
+  popoverLayer.classList.remove('hidden');
+}
+
+/* ============================================================
+   DATE PICKER
+   ============================================================ */
+function openDatePicker(initialStr, onSelect){
+  var cur = parseJalali(initialStr) || todayJalali();
+  var today = todayJalali();
+  var view = { jy: cur.jy, jm: cur.jm };
+
+  function render(){
+    var head = el('div', { class:'popover-head' }, [
+      el('h3', { text:'انتخاب تاریخ' }),
+      el('button', { type:'button', class:'popover-close', text:'×',
+        onclick: closePopover })
+    ]);
+
+    var nav = el('div', { class:'cal-nav' }, [
+      el('div', { class:'cal-nav-group' }, [
+        el('button', { type:'button', class:'cal-nav-btn', text:'«',
+          title:'سال قبل',
+          onclick: function(){ view.jy--; render(); } }),
+        el('button', { type:'button', class:'cal-nav-btn', text:'‹',
+          title:'ماه قبل',
+          onclick: function(){
+            view.jm--; if(view.jm<1){view.jm=12; view.jy--;} render();
+          } })
+      ]),
+      el('div', { class:'cal-title',
+        text: PERSIAN_MONTHS[view.jm-1] + ' ' + view.jy }),
+      el('div', { class:'cal-nav-group' }, [
+        el('button', { type:'button', class:'cal-nav-btn', text:'›',
+          title:'ماه بعد',
+          onclick: function(){
+            view.jm++; if(view.jm>12){view.jm=1; view.jy++;} render();
+          } }),
+        el('button', { type:'button', class:'cal-nav-btn', text:'»',
+          title:'سال بعد',
+          onclick: function(){ view.jy++; render(); } })
+      ])
+    ]);
+
+    var grid = el('div', { class:'cal-grid' });
+    PERSIAN_WEEKDAYS.forEach(function(w){
+      grid.appendChild(el('div', { class:'cal-weekday', text:w }));
+    });
+
+    var firstJdn = j2d(view.jy, view.jm, 1);
+    var firstG = d2g(firstJdn);
+    var jsDay = new Date(firstG.gy, firstG.gm-1, firstG.gd).getDay();
+    var offset = (jsDay + 1) % 7;
+    for(var i=0;i<offset;i++)
+      grid.appendChild(el('div', { class:'cal-day empty' }));
+
+    var len = jalaliMonthLength(view.jy, view.jm);
+    for(var d=1; d<=len; d++){
+      (function(day){
+        var cls = 'cal-day';
+        if(view.jy===today.jy && view.jm===today.jm && day===today.jd)
+          cls += ' today';
+        if(view.jy===cur.jy && view.jm===cur.jm && day===cur.jd)
+          cls += ' selected';
+        grid.appendChild(el('button', {
+          type:'button', class:cls, text:String(day),
+          onclick: function(){
+            onSelect({jy:view.jy,jm:view.jm,jd:day});
+            closePopover();
+          }
+        }));
+      })(d);
+    }
+
+    var footer = el('div', { class:'cal-footer' }, [
+      el('button', { type:'button', text:'امروز',
+        onclick: function(){ onSelect(today); closePopover(); } }),
+      el('button', { type:'button', text:'پاک کردن',
+        onclick: function(){ onSelect(null); closePopover(); } })
+    ]);
+
+    showPopover(el('div', {}, [head, nav, grid, footer]));
+  }
+  render();
+}
+
+/* ============================================================
+   TIME PICKER
+   ============================================================ */
+function openTimePicker(initialStr, onSelect){
+  var parts = String(initialStr||'').split(':');
+  var selH = parseInt(parts[0],10); if(isNaN(selH)||selH<0||selH>23) selH=8;
+  var selM = parseInt(parts[1],10); if(isNaN(selM)||selM<0||selM>59) selM=0;
+
+  function render(){
+    var head = el('div', { class:'popover-head' }, [
+      el('h3', { text:'انتخاب ساعت' }),
+      el('button', { type:'button', class:'popover-close', text:'×',
+        onclick: closePopover })
+    ]);
+
+    var hourGrid = el('div', { class:'time-grid' });
+    for(var h=0;h<24;h++){
+      (function(hh){
+        hourGrid.appendChild(el('button', {
+          type:'button',
+          class:'time-cell' + (hh===selH ? ' selected' : ''),
+          text: pad2(hh),
+          onclick: function(){ selH = hh; render(); }
+        }));
+      })(h);
+    }
+
+    var minGrid = el('div', { class:'time-grid' });
+    for(var m=0;m<60;m+=5){
+      (function(mm){
+        minGrid.appendChild(el('button', {
+          type:'button',
+          class:'time-cell' + (mm===selM ? ' selected' : ''),
+          text: pad2(mm),
+          onclick: function(){ selM = mm; render(); }
+        }));
+      })(m);
+    }
+
+    var cols = el('div', { class:'time-pickers' }, [
+      el('div', { class:'time-col' }, [
+        el('div', { class:'time-col-title', text:'ساعت' }),
+        hourGrid
+      ]),
+      el('div', { class:'time-col' }, [
+        el('div', { class:'time-col-title', text:'دقیقه' }),
+        minGrid
+      ])
+    ]);
+
+    var footer = el('div', { class:'time-footer' }, [
+      el('button', { type:'button', text:'پاک کردن',
+        onclick: function(){ onSelect(null); closePopover(); } }),
+      el('button', { type:'button', class:'primary', text:'تأیید',
+        onclick: function(){
+          onSelect(pad2(selH) + ':' + pad2(selM));
+          closePopover();
+        } })
+    ]);
+
+    showPopover(el('div', {}, [head, cols, footer]));
+  }
+  render();
+}
+
+function attachDateInput(input){
+  input.classList.add('pickable');
+  function open(){
+    openDatePicker(input.value, function(val){
+      input.value = val ? formatJalali(val) : '';
+      input.dispatchEvent(new Event('change', { bubbles:true }));
+    });
+  }
+  input.addEventListener('focus', open);
+  input.addEventListener('click', open);
+}
+function attachTimeInput(input){
+  input.classList.add('pickable','time');
+  function open(){
+    openTimePicker(input.value, function(val){
+      input.value = val || '';
+      input.dispatchEvent(new Event('change', { bubbles:true }));
+    });
+  }
+  input.addEventListener('focus', open);
+  input.addEventListener('click', open);
+}
+
+/* ============================================================
+   CONTACTS DATALIST
+   ============================================================ */
+function renderContacts(){
+  var dl = $('#contacts');
+  dl.innerHTML = '';
+  state.contacts.forEach(function(name){
+    var o = document.createElement('option');
+    o.value = name;
+    dl.appendChild(o);
+  });
+}
+
+/* ============================================================
+   MODAL — NEW MEETING TYPE CHOICE
+   ============================================================ */
+function openNewMeetingModal(){
+  modalLayer.innerHTML = '';
+  var bd = el('div', { class:'modal-backdrop',
+    onclick: function(e){ if(e.target===bd) closeModal(); } });
+
+  var modal = el('div', { class:'modal' });
+  modal.appendChild(el('h2', { text:'نوع جلسه را انتخاب کنید' }));
+  modal.appendChild(el('div', { class:'sub',
+    text:'با انتخاب نوع، اطلاعات پیش‌فرض به‌صورت خودکار پر می‌شوند.' }));
+
+  state.meetingTypes.forEach(function(type){
+    var optionBodyChildren = [
+      el('div', { class:'type-option-name', text: type.name || 'بی‌نام' })
+    ];
+
+    if(type.title){
+      optionBodyChildren.push(el('div', {
+        class:'type-option-default-title',
+        text:'📝 ' + type.title
+      }));
+    }
+
+    optionBodyChildren.push(el('div', { class:'type-option-info' }, [
+      type.startTime || type.endTime
+        ? el('span', { text:'🕐 ' + (type.startTime||'?') +
+          (type.endTime ? '–'+type.endTime : '') })
+        : null,
+      type.location
+        ? el('span', { text:'📍 ' + type.location })
+        : null,
+      type.members && type.members.length
+        ? el('span', { text:'👥 ' + type.members.length + ' عضو' })
+        : null,
+      type.agendaTemplate && type.agendaTemplate.length
+        ? el('span', { text:'📋 ' + type.agendaTemplate.length + ' بند' })
+        : null
+    ].filter(Boolean)));
+
+    var option = el('div', {
+      class:'type-option',
+      onclick: function(){
+        closeModal();
+        createNewMeeting(type.id);
+      }
+    }, [
+      el('div', { class:'type-option-icon', text:'📋' }),
+      el('div', { class:'type-option-body' }, optionBodyChildren)
+    ]);
+    modal.appendChild(option);
+  });
+
+  modal.appendChild(el('div', {
+    class:'type-option blank',
+    onclick: function(){
+      closeModal();
+      createNewMeeting(null);
+    }
+  }, [
+    el('div', { class:'type-option-icon', text:'📄' }),
+    el('div', { class:'type-option-body' }, [
+      el('div', { class:'type-option-name', text:'جلسه خام' }),
+      el('div', { class:'type-option-info' }, [
+        el('span', { text:'بدون پیش‌فرض — همه‌چیز دستی' })
+      ])
+    ])
+  ]));
+
+  modal.appendChild(el('button', {
+    type:'button', class:'ghost modal-close', text:'انصراف',
+    onclick: closeModal
+  }));
+
+  bd.appendChild(modal);
+  modalLayer.appendChild(bd);
+  modalLayer.classList.remove('hidden');
+}
+function closeModal(){
+  modalLayer.innerHTML = '';
+  modalLayer.classList.add('hidden');
+}
+
+/* ============================================================
+   ARCHIVE — categorized by meeting type
+   ============================================================ */
+var archiveList = $('#archive-list');
+var refreshArchive = debounce(function(){ renderArchive(); }, 250);
+
+function renderArchive(){
+  archiveList.innerHTML = '';
+
+  var groups = {};
+  var untyped = [];
+  state.meetings.forEach(function(m){
+    if(m.meetingTypeId){
+      if(!groups[m.meetingTypeId]) groups[m.meetingTypeId] = [];
+      groups[m.meetingTypeId].push(m);
+    } else {
+      untyped.push(m);
+    }
+  });
+
+  var hasAny = false;
+
+  state.meetingTypes.forEach(function(type){
+    var meetings = groups[type.id] || [];
+    if(meetings.length){
+      hasAny = true;
+      archiveList.appendChild(buildArchiveGroup(type.name, meetings));
+      delete groups[type.id];
+    }
+  });
+
+  Object.keys(groups).forEach(function(tid){
+    untyped = untyped.concat(groups[tid]);
+  });
+
+  if(untyped.length){
+    hasAny = true;
+    archiveList.appendChild(buildArchiveGroup(
+      state.meetingTypes.length ? 'سایر' : 'بدون دسته', untyped));
+  }
+
+  if(!hasAny){
+    archiveList.appendChild(el('p', { class:'empty',
+      text:'هنوز جلسه‌ای ثبت نشده. با دکمه بالا جلسه جدید بسازید.' }));
+  }
+}
+
+function buildArchiveGroup(title, meetings){
+  var group = el('div', { class:'type-group' });
+  group.appendChild(el('div', { class:'type-group-head' }, [
+    el('span', { text: title }),
+    el('span', { class:'type-group-count', text: String(meetings.length) })
+  ]));
+
+  var sorted = meetings.slice().sort(function(a,b){
+    return (b.number||0) - (a.number||0);
+  });
+
+  sorted.forEach(function(m){
+    var titleChildren = [];
+    if(m.number){
+      titleChildren.push(el('span', { class:'meeting-num',
+        text:'#' + m.number }));
+    }
+    titleChildren.push(el('span', { text: m.title || 'بدون عنوان' }));
+
+    var metaChildren = [
+      el('span', { text: m.date || '—' }),
+      ' · ',
+      el('span', { text: labelOf(MEETING_STATUS, m.status||'held') })
+    ];
+
+    var item = el('div', {
+      class:'archive-item' + (m.id===state.activeId ? ' active' : ''),
+      onclick: function(){
+        state.activeId = m.id;
+        state.view = 'editor';
+        saveToStorage();
+        render();
+      }
+    }, [
+      el('div', { class:'archive-item-title' }, titleChildren),
+      el('div', { class:'archive-item-meta' }, metaChildren)
+    ]);
+    group.appendChild(item);
+  });
+
+  return group;
+}
+
+/* ============================================================
+   MAIN VIEW ROUTER
+   ============================================================ */
+var viewEditor = $('#view-editor');
+var viewSettings = $('#view-settings');
+
+function render(){
+  renderArchive();
+  var dashboard = $('#view-dashboard');
+  dashboard.classList.toggle('hidden', state.view !== 'dashboard');
+  if(state.view === 'dashboard'){
+    viewEditor.classList.add('hidden');
+    viewSettings.classList.add('hidden');
+    renderDashboard(dashboard);
+  } else if(state.view === 'settings'){
+    viewEditor.classList.add('hidden');
+    viewSettings.classList.remove('hidden');
+    renderSettings();
+  } else {
+    viewSettings.classList.add('hidden');
+    viewEditor.classList.remove('hidden');
+    renderEditor();
+  }
+}
+
+function dateKey(value){
+  var s = String(value || '').replace(/[۰-۹٠-٩]/g,function(c){return c.charCodeAt(0)%16;});
+  if(!/^\d{4}[/-]\d{1,2}[/-]\d{1,2}$/.test(s.trim())) return '';
+  try{ var d = parseJalali(s); return d && d.jy >= 1000 ? formatJalali(d) : ''; }
+  catch(e){return '';}
+}
+var dashboardPerson = '', dashboardFilter = '';
+function renderDashboard(root){
+  root.replaceChildren();
+  var names = new Set(state.contacts), rows = [];
+  var today = formatJalali(todayJalali());
+  var clean = function(s){ return String(s || '').trim().replace(/ي/g,'ی').replace(/ك/g,'ک'); };
+  names = new Set(Array.from(names, clean).filter(Boolean));
+  state.meetings.forEach(function(m){
+    (m.attendees || []).forEach(function(a){if(clean(a.name)) names.add(clean(a.name));});
+    (m.resolutions || []).forEach(function(r){
+      var owner = clean(r.owner), hist = r.history || [], due = dateKey(r.due);
+      if(owner) names.add(owner);
+      var actors = hist.map(function(h){return clean(h.actor);}).filter(Boolean);
+      actors.forEach(function(n){names.add(n);});
+      var pending = r.status !== 'done' && r.status !== 'cancelled';
+      rows.push({m:m,r:r,owner:owner,actors:actors,hist:hist,late:!!(pending && due && due < today)});
+    });
+  });
+  var person = el('select'), filter = el('select');
+  fillSelect(person, [['','همه افراد']].concat(Array.from(names).sort(function(a,b){return a.localeCompare(b,'fa');}).map(function(n){return [n,n];})), dashboardPerson);
+  fillSelect(filter, [['','همه وضعیت‌ها'],['late','از مهلت گذشته'],['none','بدون اقدام ثبت‌شده']].concat(RESOLUTION_STATUS), dashboardFilter);
+  person.onchange = function(){dashboardPerson = person.value; renderDashboard(root);};
+  filter.onchange = function(){dashboardFilter = filter.value; renderDashboard(root);};
+  var relevant = rows.filter(function(x){return !dashboardPerson || x.owner === dashboardPerson || x.actors.includes(dashboardPerson);});
+  var meetings = state.meetings.filter(function(m){return !dashboardPerson ||
+    (m.attendees || []).some(function(a){return clean(a.name) === dashboardPerson && a.status !== 'absent' && a.status !== 'excused';}) ||
+    relevant.some(function(x){return x.m === m;});});
+  root.append(el('h2',{text:'داشبورد جلسات و مصوبات'}),
+    el('div',{class:'editor-toolbar'}, [el('label',{},[el('span',{text:'فرد: '}),person]),el('label',{},[el('span',{text:'فیلتر: '}),filter])]),
+    el('p',{text:'جلسات: '+ meetings.length +' | مصوبات: '+ relevant.length +' | اقدامات ثبت‌شده: '+ relevant.reduce(function(n,x){return n+x.hist.length;},0) +' | از مهلت گذشته: '+ relevant.filter(function(x){return x.late;}).length}),
+    el('p',{text:'«اقدامی به نام مسئول ثبت نشده» یعنی سابقه‌ای با نام او وجود ندارد؛ نه اینکه حتماً اقدامی انجام نشده باشد.'}));
+  var shown = relevant.filter(function(x){return !dashboardFilter || (dashboardFilter === 'late' ? x.late : dashboardFilter === 'none' ? !x.hist.length : (x.r.status || 'open') === dashboardFilter);});
+  shown.sort(function(a,b){return Number(b.late)-Number(a.late);});
+  if(!shown.length) root.append(el('p',{text:'مصوبه‌ای مطابق این فیلتر نیست.'}));
+  shown.forEach(function(x){
+    var r=x.r, m=x.m;
+    var actionList = x.hist.map(function(h){return el('li',{text:[h.date || 'بدون تاریخ',h.actor || 'انجام‌دهنده ثبت نشده',h.note || 'بدون شرح'].join(' — ')});});
+    var card = el('div',{class:'card'},[el('div',{class:'card-body'},[
+      el('h3',{text:r.title || 'مصوبه بدون عنوان'}),
+      el('p',{text:'مسئول: '+(r.owner || 'تعیین نشده')+' | وضعیت: '+labelOf(RESOLUTION_STATUS,r.status || 'open')+' | پیشرفت: '+(Number(r.progress)||0)+'٪ | مهلت: '+(r.due || 'تعیین نشده')+(x.late?' — از مهلت گذشته':'')+(r.due && !dateKey(r.due)?' — تاریخ نامعتبر':'')}),
+      el('p',{text:!x.owner ? 'مسئول تعیین نشده' : x.actors.includes(x.owner) ? 'اقدام به نام مسئول ثبت شده' : 'اقدامی به نام مسئول ثبت نشده'}),
+      actionList.length ? el('ul',{},actionList) : el('p',{text:'هیچ اقدامی ثبت نشده'}),
+      el('button',{text:'باز کردن جلسه: '+(m.title || 'بدون عنوان'),onclick:function(){state.activeId=m.id;state.view='editor';saveToStorage();render();}})
+    ])]);
+    root.append(card);
+  });
+}
+
+function currentMeeting(){
+  for(var i=0;i<state.meetings.length;i++)
+    if(state.meetings[i].id === state.activeId) return state.meetings[i];
+  return null;
+}
+
+/* ============================================================
+   EDITOR
+   ============================================================ */
+function renderEditor(){
+  viewEditor.innerHTML = '';
+  var m = currentMeeting();
+  if(!m){
+    viewEditor.appendChild(el('div', { class:'card' }, [
+      el('div', { class:'card-body', style:'text-align:center;padding:40px' }, [
+        el('p', { text:'هیچ جلسه‌ای انتخاب نشده.' }),
+        el('button', { class:'primary', text:'+ جلسه جدید',
+          onclick: openNewMeetingModal })
+      ])
+    ]));
+    return;
+  }
+  viewEditor.appendChild(buildEditor(m));
+}
+
+function buildEditor(m){
+  var frag = document.createDocumentFragment();
+
+  var titleInput = el('input', {
+    type:'text', class:'meeting-title',
+    value: m.title || '', placeholder:'موضوع جلسه'
+  });
+  titleInput.addEventListener('input', function(){
+    m.title = titleInput.value; saveToStorage(); refreshArchive();
+  });
+
+  frag.appendChild(el('div', { class:'editor-toolbar' }, [
+    titleInput,
+    el('button', { type:'button', class:'primary', text:'📤 خروجی برای ارسال',
+      onclick: exportCurrent }),
+    el('button', { type:'button', text:'🖨 چاپ', onclick: printCurrent }),
+    el('button', { type:'button', class:'danger', text:'حذف',
+      onclick: function(){
+        if(!confirm('این جلسه حذف شود؟')) return;
+        state.meetings = state.meetings.filter(function(x){
+          return x.id !== m.id;
+        });
+        state.activeId = state.meetings.length ? state.meetings[0].id : null;
+        saveToStorage(); render();
+      } })
+  ]));
+
+  frag.appendChild(buildInfoCard(m));
+  frag.appendChild(buildMinutesCard(m));
+  frag.appendChild(buildAttendeesCard(m));
+  frag.appendChild(buildAgendasCard(m));
+  frag.appendChild(buildResolutionsCard(m));
+
+  return frag;
+}
+
+function buildInfoCard(m){
+  var body = el('div', { class:'card-body' });
+  var grid = el('div', { class:'meta-grid' });
+
+  function field(label, key, ph, isDate, isTime){
+    var inp = el('input', {
+      type:'text', value: m[key] || '', placeholder: ph || ''
+    });
+    inp.addEventListener('input', function(){
+      m[key] = inp.value; saveToStorage(); refreshArchive();
+    });
+    if(isDate) attachDateInput(inp);
+    if(isTime) attachTimeInput(inp);
+    grid.appendChild(el('label', { class:'field' },
+      [el('span', { text: label }), inp]));
+    return inp;
+  }
+
+  field('تاریخ', 'date', '1405/09/25', true, false);
+  field('ساعت شروع', 'startTime', '08:00', false, true);
+  field('ساعت پایان', 'endTime', '09:00', false, true);
+  field('مکان', 'location', 'اتاق جلسات');
+  field('دبیر', 'secretary', 'نام دبیر');
+
+  var statusSel = el('select');
+  fillSelect(statusSel, MEETING_STATUS, m.status || 'held');
+  statusSel.addEventListener('change', function(){
+    m.status = statusSel.value; saveToStorage(); refreshArchive();
+  });
+  grid.appendChild(el('label', { class:'field' },
+    [el('span', { text:'وضعیت جلسه' }), statusSel]));
+
+  var typeSel = el('select');
+  var typeOptions = [['','— بدون نوع —']].concat(
+    state.meetingTypes.map(function(t){ return [t.id, t.name]; })
+  );
+  fillSelect(typeSel, typeOptions, m.meetingTypeId || '');
+  typeSel.addEventListener('change', function(){
+    m.meetingTypeId = typeSel.value; saveToStorage(); refreshArchive();
+  });
+  grid.appendChild(el('label', { class:'field' },
+    [el('span', { text:'نوع جلسه' }), typeSel]));
+
+  body.appendChild(grid);
+
+  var headChildren = [
+    el('span', { class:'card-icon', text:'📋' }),
+    el('span', { class:'card-title', text:'اطلاعات جلسه' })
+  ];
+  if(m.number){
+    headChildren.push(el('span', { class:'badge planned',
+      text:'جلسه #' + m.number }));
+  }
+
+  return el('section', { class:'card' }, [
+    el('div', { class:'card-head' }, headChildren),
+    body
+  ]);
+}
+
+function buildMinutesCard(m){
+  var body = el('div', { class:'card-body' });
+  var ta = el('textarea', {
+    placeholder:'متن صورت‌جلسه را اینجا بنویسید…',
+    style:'min-height:140px'
+  });
+  ta.value = m.minutes || '';
+  ta.addEventListener('input', function(){
+    m.minutes = ta.value; saveToStorage();
+  });
+  body.appendChild(ta);
+  return el('section', { class:'card' }, [
+    el('div', { class:'card-head' }, [
+      el('span', { class:'card-icon', text:'📝' }),
+      el('span', { class:'card-title', text:'متن صورت‌جلسه' })
+    ]),
+    body
+  ]);
+}
+
+function buildAttendeesCard(m){
+  m.attendees = m.attendees || [];
+  var body = el('div', { class:'card-body' });
+  var list = el('div', { class:'item-list' });
+
+  function renderRows(){
+    list.innerHTML = '';
+
+    m.attendees.forEach(function(att, idx){
+      var nameInput = el('input', {
+        type:'text', value: att.name || '',
+        placeholder:'نام و نام خانوادگی', list:'contacts'
+      });
+      nameInput.addEventListener('input', function(){
+        att.name = nameInput.value; saveToStorage();
+      });
+
+      var statusSel = el('select');
+      fillSelect(statusSel, ATTENDEE_STATUS, att.status || 'present');
+      statusSel.addEventListener('change', function(){
+        att.status = statusSel.value; saveToStorage();
+        renderRows();
+      });
+
+      var rowChildren = [
+        el('span', { class:'row-num', text: String(idx+1) }),
+        el('label', { class:'field' },
+          [el('span', { text:'نام' }), nameInput]),
+        el('label', { class:'field', style:'max-width:120px' },
+          [el('span', { text:'وضعیت' }), statusSel])
+      ];
+
+      if(att.status === 'late'){
+        var delayInput = el('input', {
+          type:'number', min:'0', max:'240',
+          value: String(att.delay||0), style:'width:70px'
+        });
+        delayInput.addEventListener('input', function(){
+          att.delay = Number(delayInput.value) || 0; saveToStorage();
+        });
+        rowChildren.push(el('label', { class:'field',
+          style:'max-width:90px;flex:0 0 90px' },
+          [el('span', { text:'دقیقه' }), delayInput]));
+      }
+
+      var rmBtn = el('button', {
+        type:'button', class:'icon-btn danger', text:'×',
+        onclick: function(){
+          m.attendees.splice(idx, 1); saveToStorage(); renderRows();
+        }
+      });
+      rowChildren.push(rmBtn);
+
+      list.appendChild(el('div', { class:'item-row' }, rowChildren));
+    });
+
+    list.appendChild(el('button', {
+      type:'button', class:'add-row', text:'+ افزودن نفر',
+      onclick: function(){
+        m.attendees.push({
+          id: newId('at'), name:'', status:'present', delay: 0
+        });
+        saveToStorage(); renderRows();
+      }
+    }));
+  }
+
+  renderRows();
+  body.appendChild(list);
+
+  return el('section', { class:'card' }, [
+    el('div', { class:'card-head' }, [
+      el('span', { class:'card-icon', text:'👥' }),
+      el('span', { class:'card-title', text:'حاضران و غایبان' }),
+      el('span', { class:'card-count', text: String(m.attendees.length) })
+    ]),
+    body
+  ]);
+}
+
+function buildAgendasCard(m){
+  m.agendas = m.agendas || [];
+  var body = el('div', { class:'card-body' });
+  var list = el('div', { class:'item-list' });
+
+  function renderRows(){
+    list.innerHTML = '';
+
+    m.agendas.forEach(function(ag, idx){
+      var titleInput = el('input', {
+        type:'text', value: ag.title || '', placeholder:'عنوان دستور کار'
+      });
+      titleInput.addEventListener('input', function(){
+        ag.title = titleInput.value; saveToStorage();
+      });
+
+      var presenterInput = el('input', {
+        type:'text', value: ag.presenter || '',
+        placeholder:'ارائه‌دهنده', list:'contacts'
+      });
+      presenterInput.addEventListener('input', function(){
+        ag.presenter = presenterInput.value; saveToStorage();
+      });
+
+      var statusSel = el('select');
+      fillSelect(statusSel, AGENDA_STATUS, ag.status || 'open');
+      statusSel.addEventListener('change', function(){
+        ag.status = statusSel.value; saveToStorage();
+        renderRows();
+      });
+
+      var noteInput = el('input', {
+        type:'text', value: ag.note || '', placeholder:'توضیح کوتاه…'
+      });
+      noteInput.addEventListener('input', function(){
+        ag.note = noteInput.value; saveToStorage();
+      });
+
+      var rmBtn = el('button', {
+        type:'button', class:'icon-btn danger', text:'×',
+        onclick: function(){
+          m.agendas.splice(idx, 1); saveToStorage(); renderRows();
+        }
+      });
+
+      var cardChildren = [
+        el('div', { class:'item-row' }, [
+          el('span', { class:'row-num', text: String(idx+1) }),
+          el('label', { class:'field' },
+            [el('span', { text:'عنوان' }), titleInput]),
+          el('label', { class:'field', style:'max-width:130px' },
+            [el('span', { text:'ارائه‌دهنده' }), presenterInput]),
+          el('label', { class:'field', style:'max-width:150px' },
+            [el('span', { text:'وضعیت' }), statusSel]),
+          rmBtn
+        ]),
+        el('div', { class:'item-row' }, [
+          el('label', { class:'field' },
+            [el('span', { text:'توضیح' }), noteInput])
+        ])
+      ];
+
+      if(ag.status === 'approved'){
+        cardChildren.push(el('div', { style:'padding:0 12px 10px' }, [
+          el('button', { type:'button', class:'ghost',
+            text:'↳ تبدیل به مصوبه',
+            onclick: function(){
+              m.resolutions = m.resolutions || [];
+              m.resolutions.push({
+                id: newId('rs'),
+                title: ag.title || 'مصوبه',
+                owner:'', due:'', status:'open', progress:0, history:[]
+              });
+              saveToStorage();
+              render();
+            } })
+        ]));
+      }
+
+      list.appendChild(el('div', {}, cardChildren));
+    });
+
+    list.appendChild(el('button', {
+      type:'button', class:'add-row', text:'+ افزودن دستور کار',
+      onclick: function(){
+        m.agendas.push({
+          id: newId('ag'), title:'', presenter:'',
+          status:'open', note:''
+        });
+        saveToStorage(); renderRows();
+      }
+    }));
+  }
+
+  renderRows();
+  body.appendChild(list);
+
+  return el('section', { class:'card' }, [
+    el('div', { class:'card-head' }, [
+      el('span', { class:'card-icon', text:'📋' }),
+      el('span', { class:'card-title', text:'دستور کارها' }),
+      el('span', { class:'card-count', text: String(m.agendas.length) })
+    ]),
+    body
+  ]);
+}
+
+function buildResolutionsCard(m){
+  m.resolutions = m.resolutions || [];
+  var body = el('div', { class:'card-body' });
+  var list = el('div', { class:'item-list' });
+
+  function renderRows(){
+    list.innerHTML = '';
+    m.resolutions.forEach(function(rs, idx){
+      list.appendChild(buildResolutionItem(m, rs, idx, renderRows));
+    });
+    list.appendChild(el('button', {
+      type:'button', class:'add-row', text:'+ افزودن مصوبه',
+      onclick: function(){
+        m.resolutions.push({
+          id: newId('rs'), title:'', owner:'', due:'',
+          status:'open', progress:0, history:[]
+        });
+        saveToStorage(); renderRows();
+      }
+    }));
+  }
+
+  renderRows();
+  body.appendChild(list);
+
+  return el('section', { class:'card' }, [
+    el('div', { class:'card-head' }, [
+      el('span', { class:'card-icon', text:'✅' }),
+      el('span', { class:'card-title', text:'مصوبات' }),
+      el('span', { class:'card-count', text: String(m.resolutions.length) })
+    ]),
+    body
+  ]);
+}
+
+var openHistories = new Set();
+function buildResolutionItem(m, rs, idx, rerender){
+  rs.history = rs.history || [];
+
+  var titleInput = el('input', {
+    type:'text', value: rs.title || '', placeholder:'عنوان مصوبه'
+  });
+  titleInput.addEventListener('input', function(){
+    rs.title = titleInput.value; saveToStorage();
+  });
+
+  var rmBtn = el('button', {
+    type:'button', class:'icon-btn danger', text:'×',
+    onclick: function(){
+      if(!confirm('این مصوبه حذف شود؟')) return;
+      m.resolutions.splice(idx, 1); saveToStorage(); rerender();
+    }
+  });
+
+  var head = el('div', { class:'resolution-head' }, [
+    el('span', { class:'row-num', text: String(idx+1) }),
+    el('label', { class:'field' },
+      [el('span', { text:'عنوان' }), titleInput]),
+    rmBtn
+  ]);
+
+  var ownerInput = el('input', {
+    type:'text', value: rs.owner || '',
+    placeholder:'مسئول اقدام', list:'contacts'
+  });
+  ownerInput.addEventListener('input', function(){
+    rs.owner = ownerInput.value; saveToStorage();
+  });
+
+  var dueInput = el('input', {
+    type:'text', value: rs.due || '', placeholder:'1405/10/01'
+  });
+  attachDateInput(dueInput);
+  dueInput.addEventListener('change', function(){
+    rs.due = dueInput.value; saveToStorage();
+  });
+
+  var statusSel = el('select');
+  fillSelect(statusSel, RESOLUTION_STATUS, rs.status || 'open');
+  statusSel.addEventListener('change', function(){
+    rs.status = statusSel.value; saveToStorage();
+  });
+
+  var progressInput = el('input', {
+    type:'number', min:'0', max:'100',
+    value: String(rs.progress == null ? 0 : rs.progress)
+  });
+  progressInput.addEventListener('input', function(){
+    rs.progress = Number(progressInput.value) || 0; saveToStorage();
+  });
+
+  var fields = el('div', { class:'resolution-fields' }, [
+    el('label', { class:'field' },
+      [el('span', { text:'مسئول' }), ownerInput]),
+    el('label', { class:'field' },
+      [el('span', { text:'مهلت' }), dueInput]),
+    el('label', { class:'field' },
+      [el('span', { text:'وضعیت' }), statusSel]),
+    el('label', { class:'field' },
+      [el('span', { text:'پیشرفت٪' }), progressInput])
+  ]);
+
+  var body = el('div', { class:'resolution-body' }, [fields]);
+
+  var histWrap = el('details', { class:'history' });
+  var historyKey = m.id + ':' + (rs.id || idx);
+  histWrap.open = openHistories.has(historyKey);
+  histWrap.addEventListener('toggle', function(){
+    if(histWrap.open) openHistories.add(historyKey);
+    else openHistories.delete(historyKey);
+  });
+  histWrap.appendChild(el('summary', { class:'history-title' }, [
+    el('span', { text:'تاریخچه اقدامات' }),
+    el('span', { class:'badge open', text: String(rs.history.length) })
+  ]));
+
+  if(!rs.history.length){
+    histWrap.appendChild(el('div', { class:'history-empty',
+      text:'هنوز اقدامی ثبت نشده.' }));
+  } else {
+    rs.history.forEach(function(h, hIdx){
+      var hDate = el('input', {
+        type:'text', value: h.date || '', placeholder:'1405/10/01'
+      });
+      attachDateInput(hDate);
+      hDate.addEventListener('change', function(){
+        h.date = hDate.value; saveToStorage();
+      });
+
+      var hPct = el('input', {
+        type:'number', min:'0', max:'100',
+        value: String(h.progress == null ? 0 : h.progress)
+      });
+      hPct.addEventListener('input', function(){
+        h.progress = Number(hPct.value) || 0; saveToStorage();
+      });
+
+      var hNote = el('input', {
+        type:'text', value: h.note || '', placeholder:'شرح اقدام…'
+      });
+      hNote.addEventListener('input', function(){
+        h.note = hNote.value; saveToStorage();
+      });
+
+      var actor = el('input', {type:'text', list:'contacts', value:h.actor || '', placeholder:'ثبت نشده'});
+      actor.addEventListener('input', function(){ h.actor = actor.value; saveToStorage(); });
+      var hRm = el('button', {
+        type:'button', class:'icon-btn danger', text:'×',
+        style:'width:28px;height:28px',
+        onclick: function(){
+          rs.history.splice(hIdx, 1); saveToStorage(); rerender();
+        }
+      });
+
+      histWrap.appendChild(el('div', { class:'history-entry' }, [
+        el('label', { class:'field' },
+          [el('span', { text:'تاریخ' }), hDate]),
+        el('label', { class:'field' },
+          [el('span', { text:'٪' }), hPct]),
+        el('label', { class:'field' },
+          [el('span', { text:'توضیح' }), hNote]),
+        el('label', { class:'field' }, [el('span', {text:'انجام‌دهنده'}), actor]),
+        hRm
+      ]));
+    });
+  }
+
+  var newDate = el('input', {
+    type:'text', value: formatJalali(todayJalali()),
+    placeholder:'1405/10/01'
+  });
+  attachDateInput(newDate);
+  var newPct = el('input', {
+    type:'number', min:'0', max:'100',
+    value: String(rs.progress || 0)
+  });
+  var newNote = el('input', {
+    type:'text', placeholder:'شرح اقدام…'
+  });
+  var newActor = el('input', {type:'text', list:'contacts', placeholder:'نام انجام‌دهنده'});
+  var addHistBtn = el('button', {
+    type:'button', class:'primary', text:'+ ثبت',
+    style:'padding:6px 12px;font-size:12px',
+    onclick: function(){
+      if(!newActor.value.trim() || !newNote.value.trim() || !dateKey(newDate.value)){
+        alert('تاریخ معتبر، نام انجام‌دهنده و شرح اقدام را وارد کنید.'); return;
+      }
+      openHistories.add(historyKey);
+      rs.history.push({
+        actor: newActor.value.trim(),
+        date: newDate.value,
+        progress: Number(newPct.value) || 0,
+        note: newNote.value
+      });
+      rs.progress = Number(newPct.value) || 0;
+      saveToStorage(); rerender();
+    }
+  });
+
+  histWrap.appendChild(el('div', { class:'history-add' }, [
+    el('label', { class:'field' },
+      [el('span', { text:'تاریخ' }), newDate]),
+    el('label', { class:'field' },
+      [el('span', { text:'٪' }), newPct]),
+    el('label', { class:'field' },
+      [el('span', { text:'توضیح' }), newNote]),
+    el('label', { class:'field' }, [el('span', {text:'انجام‌دهنده'}), newActor]),
+    addHistBtn
+  ]));
+
+  body.appendChild(histWrap);
+
+  return el('div', { class:'resolution-card' }, [head, body]);
+}
+
+/* ============================================================
+   SETTINGS
+   ============================================================ */
+function buildUpdateCard(){
+  var body = el('div', { class:'card-body' });
+  body.appendChild(el('p', { class:'settings-desc',
+    text:'بررسی و دریافت به‌روز‌رسانی از مخزن گیت‌هاب (RESA100x/meeting-desktop). نسخه فعلی: ' + APP_VERSION +
+      '. نسخه‌های جدید از بخش Releases همین مخزن دریافت و نصب می‌شوند.' }));
+  var info = el('div', { style:'margin-bottom:10px;color:var(--muted);font-size:12.5px' });
+  var btn = el('button', { type:'button', class:'primary', text:'بررسی بروز‌رسانی از گیت‌هاب' });
+  var result = el('div', { style:'margin-top:10px' });
+  body.appendChild(info);
+  body.appendChild(btn);
+  body.appendChild(result);
+
+  btn.addEventListener('click', async function(){
+    btn.disabled = true; btn.textContent = 'در حال بررسی…';
+    info.textContent = ''; result.innerHTML = '';
+    var r;
+    try{ r = await window.electronAPI.updateCheck(); }catch(e){
+      result.innerHTML = '<p style="color:#a40000">'+ (e && e.message ? e.message : String(e)) +'</p>';
+      btn.disabled = false; btn.textContent = 'بررسی بروز‌رسانی از گیت‌هاب';
+      return;
+    }
+    btn.disabled = false; btn.textContent = 'بررسی بروز‌رسانی از گیت‌هاب';
+    if(!r.configured){
+      info.textContent = 'بررسی بروز‌رسانی فقط در نسخهٔ نصب‌شده فعال است.';
+      return;
+    }
+    if(r.error){ info.textContent = r.error; return; }
+    var cur = r.current || APP_VERSION, lat = r.latest || '—';
+    info.innerHTML = 'نسخه فعلی: <b>'+esc(cur)+'</b> &nbsp;|&nbsp; آخرین نسخه: <b>'+esc(lat)+'</b>';
+    if(r.updateAvailable){
+      result.innerHTML = '<p style="color:#166534;font-weight:700;margin:6px 0">✅ به‌روز‌رسانی موجود است: ' + esc(r.tag||'') + '</p>' +
+        (r.body ? '<p style="font-size:12px;color:var(--muted);white-space:pre-wrap;max-height:220px;overflow:auto">' + esc(r.body).replace(/\n/g,'<br>') + '</p>' : '') +
+        (r.htmlUrl ? '<a href="'+esc(r.htmlUrl)+'" target="_blank" rel="noopener" style="color:var(--accent);font-weight:700">باز کردن صفحهٔ ریلیز در گیت‌هاب</a>' : '') +
+        '<button type="button" class="primary" style="margin-top:8px" id="btn-install-update">نصب به‌روز‌رسانی</button>';
+      $('#btn-install-update').addEventListener('click', function(){
+        installUpdate();
+      });
+    } else {
+      result.innerHTML = '<p style="color:#166534">برنامه به‌روز است.</p>';
+    }
+  });
+
+  function installUpdate(){
+    btn.disabled = true; btn.textContent = 'در حال دانلود…';
+    var progressLine = el('p', { style:'color:var(--muted)', text:'در حال دریافت فایل به‌روز‌رسانی…' });
+    result.replaceChildren(progressLine);
+    var offProgress = window.electronAPI.onUpdateProgress(function(p){
+      var pct = Math.max(0, Math.min(100, Math.round(p.percent || 0)));
+      progressLine.textContent = 'در حال دریافت فایل به‌روز‌رسانی… ' + pct + '٪';
+    });
+    window.electronAPI.updateDownload().then(function(r){
+      if(offProgress) offProgress();
+      btn.disabled = false; btn.textContent = 'نصب به‌روز‌رسانی';
+      if(r.downloaded){
+        result.innerHTML = '<p style="color:#166534;font-weight:700">✅ فایل به‌روز‌رسانی دانلود شد.</p>' +
+          '<p>برنامه را ببندید تا به‌روز‌رسانی اعمال شود.</p>' +
+          '<button type="button" class="primary" style="margin-top:8px" id="btn-install-now">نصب و راه‌اندازی دوباره</button>';
+        $('#btn-install-now').addEventListener('click', function(){
+          window.electronAPI.updateInstall();
+        });
+      } else if(r.error){
+        result.innerHTML = '<p style="color:#a40000">'+esc(r.error)+'</p>';
+      } else {
+        result.innerHTML = '<p style="color:#a40000">خطای نامعلوم.</p>';
+      }
+    }).catch(function(e){
+      if(offProgress) offProgress();
+      btn.disabled = false; btn.textContent = 'نصب به‌روز‌رسانی';
+      result.innerHTML = '<p style="color:#a40000">'+ esc(e && e.message ? e.message : String(e)) +'</p>';
+    });
+  }
+
+  return el('section', { class:'settings-card' }, [
+    el('div', { class:'settings-card-head' }, [
+      el('span', { class:'card-icon', text:'🔄' }),
+      el('span', { class:'card-title', text:'بروز‌رسانی برنامه' })
+    ]),
+    body
+  ]);
+}
+
+function renderSettings(){
+  viewSettings.innerHTML = '';
+
+  viewSettings.appendChild(el('div', { class:'settings-header' }, [
+    el('h2', { text:'تنظیمات' }),
+    el('button', { type:'button', text:'بازگشت به جلسه',
+      onclick: function(){ state.view = 'editor'; render(); } })
+  ]));
+
+  viewSettings.appendChild(buildCompanyCard());
+  viewSettings.appendChild(buildContactsCard());
+  viewSettings.appendChild(buildMeetingTypesCard());
+  viewSettings.appendChild(buildDataCard());
+  viewSettings.appendChild(buildUpdateCard());
+}
+
+function buildCompanyCard(){
+  var body = el('div', { class:'card-body' });
+  var inp = el('input', {
+    type:'text', value: state.companyTitle || '',
+    placeholder:'نام شرکت یا سازمان'
+  });
+  inp.addEventListener('input', function(){
+    state.companyTitle = inp.value; saveToStorage();
+  });
+  body.appendChild(el('p', { class:'settings-desc',
+    text:'این عنوان در سربرگ همهٔ پرینت‌ها و خروجی‌ها نمایش داده می‌شود.' }));
+  body.appendChild(el('label', { class:'field' }, [
+    el('span', { text:'عنوان شرکت / سازمان' }), inp
+  ]));
+  return el('section', { class:'settings-card' }, [
+    el('div', { class:'settings-card-head' }, [
+      el('span', { class:'card-icon', text:'🏢' }),
+      el('span', { class:'card-title', text:'عنوان شرکت' })
+    ]),
+    body
+  ]);
+}
+
+function buildContactsCard(){
+  var body = el('div', { class:'card-body' });
+  body.appendChild(el('p', { class:'settings-desc',
+    text:'نام‌ها در فیلدهای مسئول، حاضر، ارائه‌دهنده و... به‌صورت پیشنهاد نمایش داده می‌شوند. می‌توانید دستی هم نام جدید وارد کنید.' }));
+
+  function refresh(){
+    body.querySelectorAll('.contact-row, .contact-add').forEach(function(n){
+      n.remove();
+    });
+    state.contacts.forEach(function(name, idx){
+      body.appendChild(el('div', { class:'contact-row' }, [
+        el('span', { class:'contact-row-name', text: name }),
+        el('button', { type:'button', class:'ghost danger', text:'حذف',
+          onclick: function(){
+            state.contacts.splice(idx, 1);
+            saveToStorage(); renderContacts(); refresh();
+          } })
+      ]));
+    });
+    var newInp = el('input', {
+      type:'text', placeholder:'نام جدید',
+      style:'flex:1'
+    });
+    var addBtn = el('button', {
+      type:'button', class:'primary', text:'افزودن',
+      onclick: function(){
+        var n = newInp.value.trim();
+        if(!n) return;
+        if(state.contacts.indexOf(n) === -1){
+          state.contacts.push(n);
+          saveToStorage(); renderContacts(); refresh();
+        }
+      }
+    });
+    newInp.addEventListener('keypress', function(e){
+      if(e.key === 'Enter') addBtn.click();
+    });
+    body.appendChild(el('div', { class:'contact-add',
+      style:'display:flex;gap:8px;margin-top:8px' }, [newInp, addBtn]));
+  }
+  refresh();
+
+  return el('section', { class:'settings-card' }, [
+    el('div', { class:'settings-card-head' }, [
+      el('span', { class:'card-icon', text:'👤' }),
+      el('span', { class:'card-title', text:'مخاطبین' }),
+      el('span', { class:'card-count', text: String(state.contacts.length) })
+    ]),
+    body
+  ]);
+}
+
+function buildMeetingTypesCard(){
+  var body = el('div', { class:'card-body' });
+  body.appendChild(el('p', { class:'settings-desc',
+    text:'برای هر نوع جلسه، اطلاعات پیش‌فرض (عنوان، ساعت، مکان، اعضا و بندها) تعریف کنید. هنگام ساخت جلسه، این‌ها به‌صورت خودکار پر می‌شوند.' }));
+
+  var list = el('div');
+  body.appendChild(list);
+
+  function refresh(){
+    list.innerHTML = '';
+    state.meetingTypes.forEach(function(type, idx){
+      list.appendChild(buildMeetingTypeEditor(type, idx, refresh));
+    });
+    list.appendChild(el('button', {
+      type:'button', class:'add-row', text:'+ افزودن نوع جلسه',
+      onclick: function(){
+        state.meetingTypes.push({
+          id: newId('mt'),
+          name:'نوع جدید',
+          title:'',
+          startTime:'', endTime:'', location:'',
+          members: [], agendaTemplate: []
+        });
+        saveToStorage(); refresh();
+      }
+    }));
+  }
+  refresh();
+
+  return el('section', { class:'settings-card' }, [
+    el('div', { class:'settings-card-head' }, [
+      el('span', { class:'card-icon', text:'📂' }),
+      el('span', { class:'card-title', text:'انواع جلسه' }),
+      el('span', { class:'card-count', text: String(state.meetingTypes.length) })
+    ]),
+    body
+  ]);
+}
+
+function buildMeetingTypeEditor(type, idx, refresh){
+  var wrap = el('div', { class:'meeting-type-editor' });
+
+  var nameInp = el('input', {
+    type:'text', value: type.name || '', placeholder:'نام نوع جلسه'
+  });
+  nameInp.addEventListener('input', function(){
+    type.name = nameInp.value; saveToStorage();
+  });
+
+  var rmBtn = el('button', {
+    type:'button', class:'ghost danger', text:'حذف نوع',
+    onclick: function(){
+      if(!confirm('این نوع جلسه حذف شود؟')) return;
+      state.meetingTypes.splice(idx, 1);
+      saveToStorage(); refresh();
+    }
+  });
+
+  wrap.appendChild(el('div', { class:'meeting-type-title-row' },
+    [nameInp, rmBtn]));
+
+  /* Default meeting title */
+  var titleInp = el('input', {
+    type:'text', value: type.title || '',
+    placeholder:'مثلاً صورت‌جلسه جلسه هفتگی پایلوت'
+  });
+  titleInp.addEventListener('input', function(){
+    type.title = titleInp.value; saveToStorage();
+  });
+  wrap.appendChild(el('label', {
+    class:'field',
+    style:'margin-bottom:12px;font-size:11px;color:var(--muted);font-weight:600'
+  }, [
+    el('span', { text:'عنوان پیش‌فرض جلسه' }),
+    titleInp
+  ]));
+
+  var defGrid = el('div', { class:'meeting-type-defaults' });
+
+  function timeField(label, key){
+    var inp = el('input', {
+      type:'text', value: type[key] || '', placeholder:'08:00'
+    });
+    attachTimeInput(inp);
+    inp.addEventListener('change', function(){
+      type[key] = inp.value; saveToStorage();
+    });
+    defGrid.appendChild(el('label', { class:'field' },
+      [el('span', { text: label }), inp]));
+  }
+  timeField('ساعت شروع', 'startTime');
+  timeField('ساعت پایان', 'endTime');
+
+  var locInp = el('input', {
+    type:'text', value: type.location || '', placeholder:'اتاق جلسات'
+  });
+  locInp.addEventListener('input', function(){
+    type.location = locInp.value; saveToStorage();
+  });
+  defGrid.appendChild(el('label', { class:'field' },
+    [el('span', { text:'مکان پیش‌فرض' }), locInp]));
+
+  wrap.appendChild(defGrid);
+
+  wrap.appendChild(el('div', {
+    class:'field',
+    style:'margin-bottom:8px;font-size:11px;color:var(--muted);font-weight:600'
+  }, [el('span', { text:'اعضای پیش‌فرض' })]));
+  wrap.appendChild(buildChipEditor(
+    type.members || [],
+    'نام عضو جدید',
+    'contacts',
+    function(list){ type.members = list; saveToStorage(); }
+  ));
+
+  wrap.appendChild(el('div', {
+    class:'field',
+    style:'margin:12px 0 8px;font-size:11px;color:var(--muted);font-weight:600'
+  }, [el('span', { text:'بندهای پیش‌فرض دستور کار' })]));
+  wrap.appendChild(buildChipEditor(
+    type.agendaTemplate || [],
+    'عنوان بند',
+    null,
+    function(list){ type.agendaTemplate = list; saveToStorage(); }
+  ));
+
+  return wrap;
+}
+
+function buildChipEditor(list, placeholder, datalistId, onChange){
+  var wrap = el('div');
+  var chipWrap = el('div', { class:'chip-wrap' });
+
+  function refresh(){
+    chipWrap.innerHTML = '';
+    if(!list.length){
+      chipWrap.appendChild(el('span', { class:'chip-empty',
+        text:'هنوز چیزی اضافه نشده.' }));
+    } else {
+      list.forEach(function(item, i){
+        chipWrap.appendChild(el('span', { class:'chip' }, [
+          el('span', { text: item }),
+          el('button', { type:'button', text:'×',
+            onclick: function(){
+              list.splice(i, 1); onChange(list); refresh();
+            } })
+        ]));
+      });
+    }
+  }
+  refresh();
+  wrap.appendChild(chipWrap);
+
+  var inp = el('input', {
+    type:'text', placeholder: placeholder,
+    list: datalistId || null
+  });
+  var addBtn = el('button', {
+    type:'button', class:'primary', text:'افزودن',
+    onclick: function(){
+      var v = inp.value.trim();
+      if(!v) return;
+      if(list.indexOf(v) === -1){
+        list.push(v); onChange(list); refresh(); inp.value = '';
+      }
+    }
+  });
+  inp.addEventListener('keypress', function(e){
+    if(e.key === 'Enter'){ e.preventDefault(); addBtn.click(); }
+  });
+  wrap.appendChild(el('div', { class:'chip-add' }, [inp, addBtn]));
+  return wrap;
+}
+
+function buildDataCard(){
+  var body = el('div', { class:'card-body' });
+  body.appendChild(el('p', { class:'settings-desc',
+    text:'پشتیبان‌گیری از کل داده‌ها (جلسات، مخاطبین، انواع جلسه، عنوان شرکت).' }));
+  body.appendChild(el('div', { style:'display:flex;gap:8px;flex-wrap:wrap' }, [
+    el('button', { type:'button', text:'📥 پشتیبان JSON',
+      onclick: exportBackup }),
+    el('button', { type:'button', class:'danger', text:'🗑 پاک کردن همه‌چیز',
+      onclick: function(){
+        if(!confirm('همهٔ جلسات، مخاطبین و انواع جلسه حذف شوند؟')) return;
+        state.meetings = [];
+        state.meetingTypes = [];
+        state.activeId = null;
+        saveToStorage(); render();
+      } })
+  ]));
+  return el('section', { class:'settings-card' }, [
+    el('div', { class:'settings-card-head' }, [
+      el('span', { class:'card-icon', text:'💾' }),
+      el('span', { class:'card-title', text:'پشتیبان و داده‌ها' })
+    ]),
+    body
+  ]);
+}
+
+/* ============================================================
+   MEETING CREATION
+   ============================================================ */
+function nextNumber(typeId){
+  var max = 0;
+  state.meetings.forEach(function(m){
+    if((m.meetingTypeId || '') === (typeId || '')){
+      if((m.number || 0) > max) max = m.number;
+    }
+  });
+  return max + 1;
+}
+
+function createNewMeeting(typeId){
+  var type = typeId ? state.meetingTypes.filter(function(t){
+    return t.id === typeId;
+  })[0] : null;
+
+  var m = {
+    id: newId('m'),
+    title: type ? (type.title || '') : '',
+    date: formatJalali(todayJalali()),
+    startTime: type ? (type.startTime || '') : '',
+    endTime: type ? (type.endTime || '') : '',
+    location: type ? (type.location || '') : '',
+    secretary: '',
+    status: 'planned',
+    delayReason: '',
+    meetingTypeId: typeId || '',
+    number: nextNumber(typeId || ''),
+    minutes: '',
+    attendees: [],
+    agendas: [],
+    resolutions: []
+  };
+
+  if(type){
+    (type.members || []).forEach(function(name){
+      m.attendees.push({
+        id: newId('at'), name: name, status:'present', delay: 0
+      });
+    });
+    (type.agendaTemplate || []).forEach(function(title){
+      m.agendas.push({
+        id: newId('ag'), title: title, presenter:'',
+        status:'open', note:''
+      });
+    });
+  }
+
+  state.meetings.push(m);
+  state.activeId = m.id;
+  state.view = 'editor';
+  saveToStorage();
+  render();
+}
+
+/* ============================================================
+   EXPORT — standalone print-ready HTML
+   ============================================================ */
+function buildExportCss(){
+  return [
+    '@page { size: A4; margin: 12mm; }',
+    '* { box-sizing: border-box; }',
+    'body {',
+    '  font-family: Vazirmatn, "Segoe UI", Tahoma, sans-serif;',
+    '  margin: 0; padding: 0;',
+    '  background: #e5e7eb; color: #1f2937;',
+    '  line-height: 1.75; font-size: 12px;',
+    '}',
+    '.sheet {',
+    '  background: #fff; max-width: 210mm;',
+    '  margin: 20px auto; padding: 18mm 16mm;',
+    '  box-shadow: 0 4px 20px rgba(0,0,0,.1);',
+    '}',
+    '.company-header {',
+    '  text-align: center; padding-bottom: 12px;',
+    '  border-bottom: 3px double #4f46e5; margin-bottom: 16px;',
+    '}',
+    '.company-name {',
+    '  font-size: 16px; font-weight: 800; color: #4f46e5;',
+    '}',
+    '.company-sub {',
+    '  font-size: 11px; color: #6b7280; margin-top: 4px;',
+    '  letter-spacing: 2px;',
+    '}',
+    '.doc-title {',
+    '  text-align: center; font-size: 18px; font-weight: 800;',
+    '  margin: 0 0 4px;',
+    '}',
+    '.doc-subtitle {',
+    '  text-align: center; font-size: 12px; color: #6b7280;',
+    '  margin-bottom: 16px;',
+    '}',
+    '.meta-table {',
+    '  width: 100%; border-collapse: collapse; margin-bottom: 18px;',
+    '  font-size: 11.5px;',
+    '}',
+    '.meta-table td {',
+    '  padding: 6px 10px; border: 1px solid #d1d5db;',
+    '}',
+    '.meta-table td.label {',
+    '  background: #f9fafb; font-weight: 700; width: 100px;',
+    '  color: #4b5563;',
+    '}',
+    'h2 {',
+    '  font-size: 13.5px; font-weight: 800; margin: 20px 0 8px;',
+    '  padding-bottom: 6px; border-bottom: 2px solid #4f46e5;',
+    '  color: #3730a3;',
+    '}',
+    '.minutes-text {',
+    '  background: #fafbfd; border: 1px solid #e5e7eb;',
+    '  border-radius: 8px; padding: 12px 14px;',
+    '  line-height: 1.9; white-space: pre-wrap;',
+    '}',
+    'table.data {',
+    '  width: 100%; border-collapse: collapse;',
+    '  font-size: 11px; margin-top: 6px;',
+    '}',
+    'table.data th, table.data td {',
+    '  border: 1px solid #c7cdd6; padding: 6px 8px;',
+    '  text-align: right; vertical-align: top;',
+    '}',
+    'table.data th {',
+    '  background: #eef2ff; font-weight: 700; color: #3730a3;',
+    '  font-size: 11px;',
+    '}',
+    'table.data tr:nth-child(even) td { background: #fafbfd; }',
+    '.status-badge {',
+    '  display: inline-block; padding: 1px 7px;',
+    '  border-radius: 99px; font-size: 10px; font-weight: 700;',
+    '  white-space: nowrap;',
+    '}',
+    '.s-open { background: #f3f4f6; color: #4b5563; }',
+    '.s-presented { background: #dbeafe; color: #1e40af; }',
+    '.s-approved { background: #dcfce7; color: #166534; }',
+    '.s-rejected { background: #fee2e2; color: #991b1b; }',
+    '.s-dropped { background: #f3f4f6; color: #4b5563; }',
+    '.s-deferred { background: #fef3c7; color: #92400e; }',
+    '.s-in_progress { background: #dbeafe; color: #1e40af; }',
+    '.s-done { background: #dcfce7; color: #166534; }',
+    '.s-cancelled { background: #fee2e2; color: #991b1b; }',
+    '.s-present { background: #dcfce7; color: #166534; }',
+    '.s-absent { background: #fee2e2; color: #991b1b; }',
+    '.s-excused { background: #fef3c7; color: #92400e; }',
+    '.s-late { background: #fef3c7; color: #92400e; }',
+    '.history-block {',
+    '  background: #fafbfd; border: 1px solid #e5e7eb;',
+    '  border-radius: 8px; padding: 10px 12px;',
+    '  margin-top: 6px; font-size: 11px;',
+    '}',
+    '.history-block .h-title {',
+    '  font-weight: 700; margin-bottom: 4px; color: #4b5563;',
+    '}',
+    '.history-block .h-item {',
+    '  padding: 3px 0; border-bottom: 1px dashed #d1d5db;',
+    '}',
+    '.history-block .h-item:last-child { border-bottom: none; }',
+    '.history-block .h-date { font-weight: 700; color: #4f46e5; }',
+    '.history-block .h-pct {',
+    '  color: #4f46e5; font-weight: 700; margin: 0 6px;',
+    '}',
+    '.signatures-section {',
+    '  margin-top: 30px; padding-top: 16px;',
+    '  border-top: 3px double #4f46e5;',
+    '  page-break-inside: avoid;',
+    '}',
+    '.signatures-title {',
+    '  text-align: center; font-size: 14px; font-weight: 800;',
+    '  color: #3730a3; margin-bottom: 16px;',
+    '}',
+    '.sig-grid {',
+    '  display: grid;',
+    '  grid-template-columns: repeat(3, 1fr);',
+    '  gap: 14px;',
+    '}',
+    '.sig-box {',
+    '  border: 1px solid #9ca3af; border-radius: 8px;',
+    '  padding: 8px; text-align: center;',
+    '  min-height: 110px; display: flex;',
+    '  flex-direction: column;',
+    '}',
+    '.sig-space { flex: 1; min-height: 55px; }',
+    '.sig-name {',
+    '  font-size: 11px; font-weight: 700;',
+    '  border-top: 1px dashed #9ca3af;',
+    '  padding-top: 6px; margin-top: 4px;',
+    '}',
+    '.sig-role { font-size: 10px; color: #6b7280; }',
+    '.print-btn {',
+    '  position: fixed; bottom: 20px; left: 20px;',
+    '  padding: 10px 20px; border-radius: 10px;',
+    '  background: #4f46e5; color: #fff; border: none;',
+    '  font-family: inherit; font-size: 13px; font-weight: 700;',
+    '  cursor: pointer; box-shadow: 0 6px 20px rgba(79,70,229,.4);',
+    '  z-index: 10;',
+    '}',
+    '.print-btn:hover { background: #4338ca; }',
+    '@media print {',
+    '  body { background: #fff; }',
+    '  .sheet { box-shadow: none; margin: 0; padding: 0; max-width: none; }',
+    '  .print-btn { display: none !important; }',
+    '}',
+    '@media (max-width: 700px) {',
+    '  .sheet { margin: 0; padding: 14px; box-shadow: none; }',
+    '  .sig-grid { grid-template-columns: repeat(2, 1fr); }',
+    '}'
+  ].join('\n');
+}
+
+function buildMeetingPrintHtml(m, type, includeHistory){
+  var h = '';
+
+  if(state.companyTitle){
+    h += '<div class="company-header">';
+    h += '<div class="company-name">' + esc(state.companyTitle) + '</div>';
+    h += '<div class="company-sub">صورت‌جلسه</div>';
+    h += '</div>';
+  }
+
+  h += '<div class="doc-title">' + esc(m.title || 'صورت‌جلسه') + '</div>';
+  var sub = '';
+  if(type) sub += esc(type.name);
+  if(m.number) sub += (sub ? ' — ' : '') + 'جلسه #' + m.number;
+  if(sub) h += '<div class="doc-subtitle">' + sub + '</div>';
+
+  var metaRows = [];
+  function push(label, val){
+    if(val) metaRows.push([label, val]);
+  }
+  push('تاریخ', m.date);
+  if(m.startTime || m.endTime)
+    push('ساعت', (m.startTime||'') + (m.endTime ? '–'+m.endTime : ''));
+  push('مکان', m.location);
+  push('دبیر', m.secretary);
+  push('وضعیت', labelOf(MEETING_STATUS, m.status||'held'));
+  push('دلیل تأخیر', m.delayReason);
+
+  if(metaRows.length){
+    h += '<table class="meta-table"><tbody>';
+    for(var i=0;i<metaRows.length;i+=2){
+      h += '<tr>';
+      h += '<td class="label">' + esc(metaRows[i][0]) + '</td>';
+      h += '<td>' + esc(metaRows[i][1]) + '</td>';
+      if(metaRows[i+1]){
+        h += '<td class="label">' + esc(metaRows[i+1][0]) + '</td>';
+        h += '<td>' + esc(metaRows[i+1][1]) + '</td>';
+      } else {
+        h += '<td colspan="2"></td>';
+      }
+      h += '</tr>';
+    }
+    h += '</tbody></table>';
+  }
+
+  if(m.minutes){
+    h += '<h2>متن صورت‌جلسه</h2>';
+    h += '<div class="minutes-text">' +
+      esc(m.minutes).replace(/\n/g, '<br>') + '</div>';
+  }
+
+  if(m.agendas && m.agendas.length){
+    h += '<h2>دستور کارها</h2>';
+    h += '<table class="data"><thead><tr>' +
+      '<th style="width:30px">#</th>' +
+      '<th>عنوان</th>' +
+      '<th style="width:90px">ارائه‌دهنده</th>' +
+      '<th style="width:110px">وضعیت</th>' +
+      '<th style="width:120px">توضیح</th>' +
+      '</tr></thead><tbody>';
+    m.agendas.forEach(function(ag, i){
+      h += '<tr>' +
+        '<td>' + (i+1) + '</td>' +
+        '<td>' + esc(ag.title||'') + '</td>' +
+        '<td>' + esc(ag.presenter||'—') + '</td>' +
+        '<td><span class="status-badge s-' + esc(ag.status||'open') + '">' +
+          esc(labelOf(AGENDA_STATUS, ag.status)) + '</span></td>' +
+        '<td>' + esc(ag.note||'') + '</td>' +
+        '</tr>';
+    });
+    h += '</tbody></table>';
+  }
+
+  if(m.resolutions && m.resolutions.length){
+    h += '<h2>مصوبات</h2>';
+    h += '<table class="data"><thead><tr>' +
+      '<th style="width:30px">#</th>' +
+      '<th>عنوان</th>' +
+      '<th style="width:90px">مسئول</th>' +
+      '<th style="width:85px">مهلت</th>' +
+      '<th style="width:95px">وضعیت</th>' +
+      '<th style="width:60px">پیشرفت</th>' +
+      '</tr></thead><tbody>';
+    m.resolutions.forEach(function(rs, i){
+      h += '<tr>' +
+        '<td>' + (i+1) + '</td>' +
+        '<td>' + esc(rs.title||'') + '</td>' +
+        '<td>' + esc(rs.owner||'—') + '</td>' +
+        '<td>' + esc(rs.due||'—') + '</td>' +
+        '<td><span class="status-badge s-' + esc(rs.status||'open') + '">' +
+          esc(labelOf(RESOLUTION_STATUS, rs.status)) + '</span></td>' +
+        '<td>' + (Number(rs.progress)||0) + '٪</td>' +
+        '</tr>';
+    });
+    h += '</tbody></table>';
+
+    var withHist = m.resolutions.filter(function(rs){
+      return rs.history && rs.history.length;
+    });
+    if(includeHistory && withHist.length){
+      h += '<h2>تاریخچه اقدامات مصوبات</h2>';
+      withHist.forEach(function(rs){
+        h += '<div class="history-block">';
+        h += '<div class="h-title">' + esc(rs.title) + '</div>';
+        rs.history.forEach(function(hist){
+          h += '<div class="h-item">' +
+            '<span class="h-date">' + esc(hist.date||'—') + '</span>' +
+            '<span class="h-pct">' + (Number(hist.progress)||0) + '٪</span>' +
+            (hist.actor ? ' — ' + esc(hist.actor) : '') +
+            (hist.note ? ' — ' + esc(hist.note) : '') +
+            '</div>';
+        });
+        h += '</div>';
+      });
+    }
+  }
+
+  if(m.attendees && m.attendees.length){
+    h += '<div class="signatures-section">';
+    h += '<div class="signatures-title">✍ امضای حاضران</div>';
+    h += '<div class="sig-grid">';
+    m.attendees.forEach(function(att){
+      if(att.status === 'absent') return;
+      h += '<div class="sig-box">';
+      h += '<div class="sig-space"></div>';
+      h += '<div class="sig-name">' + esc(att.name || '—') + '</div>';
+      h += '<div class="sig-role">' +
+        esc(labelOf(ATTENDEE_STATUS, att.status||'present')) + '</div>';
+      h += '</div>';
+    });
+    h += '</div></div>';
+  }
+
+  return h;
+}
+
+function buildExportHtml(m, includeHistory){
+  var companyTitle = state.companyTitle || '';
+  var type = null;
+  if(m.meetingTypeId){
+    type = state.meetingTypes.filter(function(t){
+      return t.id === m.meetingTypeId;
+    })[0] || null;
+  }
+
+  var payload = {
+    format: 'resa-meeting-minutes',
+    version: 4,
+    exportedAt: new Date().toISOString(),
+    companyTitle: companyTitle,
+    contacts: state.contacts,
+    meetingTypes: type ? [type] : [],
+    meetings: [includeHistory ? m : Object.assign({}, m, {
+      resolutions: (m.resolutions || []).map(function(rs){return Object.assign({}, rs, {history:[]});})
+    })]
+  };
+  var jsonStr = JSON.stringify(payload).replace(/</g, '\\u003c');
+
+  var mHtml = buildMeetingPrintHtml(m, type, includeHistory);
+  var css = buildExportCss();
+
+  return '<!doctype html>\n<html lang="fa" dir="rtl">\n<head>\n' +
+    '<meta charset="utf-8">\n' +
+    '<meta name="viewport" content="width=device-width, initial-scale=1">\n' +
+    '<title>' + esc(m.title || 'صورت‌جلسه') + '</title>\n' +
+    '<style>\n' + css + '\n</style>\n' +
+    '</head>\n<body>\n' +
+    '<div class="sheet">\n' + mHtml + '\n</div>\n' +
+    '<button class="print-btn" onclick="window.print()">🖨 چاپ</button>\n' +
+    '<script type="application/json" id="resa-data">' + jsonStr + '<\/script>\n' +
+    '</body>\n</html>';
+}
+
+function chooseHistory(buttonText, action){
+  var checkbox = el('input', {type:'checkbox', style:'width:auto'});
+  modalLayer.replaceChildren(el('div', {class:'modal-backdrop'}, [el('div', {class:'modal', role:'dialog', 'aria-modal':'true', 'aria-label':'تنظیمات نسخهٔ صورت‌جلسه'}, [
+    el('h2', {text:'تنظیمات نسخهٔ صورت‌جلسه'}),
+    el('label', {}, [checkbox, el('span', {text:' تاریخچهٔ اقدامات نمایش داده شود'})]),
+    el('div', {style:'margin-top:16px;display:flex;gap:8px'}, [
+      el('button', {class:'primary', text:buttonText, onclick:function(){
+        var include = checkbox.checked; closeModal(); action(include);
+      }}),
+      el('button', {text:'انصراف', onclick:closeModal})
+    ])
+  ])]));
+  modalLayer.classList.remove('hidden');
+  checkbox.focus();
+}
+function exportCurrent(){
+  var m = currentMeeting();
+  if(!m){ alert('جلسه‌ای برای خروجی انتخاب نشده.'); return; }
+  chooseHistory('انتخاب محل ذخیره', async function(include){
+    var date = dateKey(m.date);
+    var filename = [date ? date.replace(/\//g,'-') : 'بدون تاریخ',
+      'جلسه ' + (m.number || 'بدون شماره'), m.title || 'بدون عنوان'].join(' - ')
+      .replace(/[<>:"/\\|?*\x00-\x1f]/g,'-').slice(0,85).replace(/[.\s]+$/,'') + '.html';
+    var html = buildExportHtml(m, include);
+    try{
+      var result = await window.electronAPI.saveFile(filename, html);
+      if(!result.saved) return;
+    }catch(e){alert('فایل ذخیره نشد. ' + (e && e.message ? e.message : String(e)));}
+  });
+}
+
+function exportBackup(){
+  var payload = {
+    format: 'resa-meeting-minutes',
+    version: 4,
+    exportedAt: new Date().toISOString(),
+    companyTitle: state.companyTitle,
+    contacts: state.contacts,
+    meetingTypes: state.meetingTypes,
+    meetings: state.meetings
+  };
+  window.electronAPI.backupJson(payload).then(function(result){
+    if(!result.saved){
+      alert('پشتیبان ذخیره نشد.');
+    }
+  }).catch(function(e){
+    alert('خطا در ذخیره پشتیبان: ' + (e && e.message ? e.message : String(e)));
+  });
+}
+
+/* ============================================================
+   IMPORT
+   ============================================================ */
+function importFile(file){
+  var reader = new FileReader();
+  reader.onload = async function(){
+    var content = String(reader.result||'');
+    var payload = null;
+    try{
+      if(content.replace(/^\s+/,'').charAt(0) === '{'){
+        payload = JSON.parse(content);
+      } else {
+        var match = content.match(/id="resa-data"[^>]*>([\s\S]*?)<\/script>/);
+        if(match) payload = JSON.parse(match[1]);
+      }
+    }catch(e){ payload = null; }
+    if(!payload || payload.format !== 'resa-meeting-minutes' || !Array.isArray(payload.meetings) ||
+        !payload.meetings.every(function(m){return m && typeof m.id === 'string';})){
+      alert('فایل معتبر جلسه‌ساز نیست.'); return;
+    }
+    if(payload.meetings.some(function(m){return state.meetings.some(function(x){return x.id === m.id;});}) &&
+        !confirm('برخی جلسات از قبل وجود دارند. با ورود فایل، اطلاعات آن جلسات جایگزین می‌شود. ادامه می‌دهید؟')) return;
+
+    if(typeof payload.companyTitle === 'string' && !state.meetings.length){
+      state.companyTitle = payload.companyTitle;
+    }
+
+    if(payload.contacts && payload.contacts.length){
+      var seen = Object.create(null);
+      state.contacts.forEach(function(c){ seen[c]=true; });
+      payload.contacts.forEach(function(c){
+        if(!seen[c]){ state.contacts.push(c); seen[c]=true; }
+      });
+      renderContacts();
+    }
+
+    if(payload.meetingTypes && payload.meetingTypes.length){
+      var seenT = Object.create(null);
+      state.meetingTypes.forEach(function(t){ seenT[t.id]=true; });
+      payload.meetingTypes.forEach(function(t){
+        if(!seenT[t.id]) state.meetingTypes.push(t);
+      });
+    }
+
+    var imported = normalizeMeetings(payload);
+    var added = 0;
+    imported.forEach(function(m){
+      var idx = -1;
+      for(var i=0;i<state.meetings.length;i++){
+        if(state.meetings[i].id === m.id){ idx = i; break; }
+      }
+      if(idx >= 0) state.meetings[idx] = m;
+      else { state.meetings.push(m); added++; }
+    });
+
+    if(!state.activeId && state.meetings.length)
+      state.activeId = state.meetings[0].id;
+
+    var saved = await saveToStorage();
+    render();
+    if(saved) alert(added ? '✅ ' + added + ' جلسه اضافه شد.' : '✅ اطلاعات فایل وارد شد.');
+  };
+  reader.readAsText(file, 'utf-8');
+}
+
+/* ============================================================
+   PRINT (in-app) — uses DOMParser
+   ============================================================ */
+function printCurrent(){
+  var m = currentMeeting();
+  if(!m){ alert('جلسه‌ای برای چاپ انتخاب نشده.'); return; }
+  chooseHistory('ادامه به چاپ', function(include){ renderPrint(m, include); window.print(); });
+}
+function renderPrint(m, include){
+  var html = buildExportHtml(m, include);
+  var doc = new DOMParser().parseFromString(html, 'text/html');
+  var styleEl = doc.querySelector('style');
+  var sheetEl = doc.querySelector('.sheet');
+  var printRoot = $('#print');
+  printRoot.innerHTML = '';
+  if(styleEl){
+    var newStyle = document.createElement('style');
+    newStyle.textContent = styleEl.textContent;
+    printRoot.appendChild(newStyle);
+  }
+  if(sheetEl){
+    printRoot.appendChild(document.importNode(sheetEl, true));
+  }
+}
+window.addEventListener('beforeprint', function(){
+  if(!$('#print .sheet') && currentMeeting()) renderPrint(currentMeeting(), false);
+});
+window.addEventListener('afterprint', function(){ $('#print').replaceChildren(); });
+
+/* Print styles — hide app when printing */
+var printStyle = document.createElement('style');
+printStyle.textContent =
+  '@media print { .app, #modal-layer, #popover-layer { display: none !important; } #print { display: block !important; } body { background: #fff !important; } }';
+document.head.appendChild(printStyle);
+
+/* ============================================================
+   INIT
+   ============================================================ */
+async function init(){
+  /* Bind buttons FIRST — defensive */
+  $('#btn-dashboard').addEventListener('click', function(){state.view = 'dashboard'; render();});
+  $('#btn-new').addEventListener('click', openNewMeetingModal);
+  $('#btn-settings').addEventListener('click', function(){
+    state.view = 'settings'; render();
+  });
+  $('#btn-import').addEventListener('click', function(){
+    $('#file-input').click();
+  });
+  $('#file-input').addEventListener('change', function(e){
+    var f = e.target.files && e.target.files[0];
+    if(f) importFile(f);
+    e.target.value = '';
+  });
+
+  /* App version + background update notification */
+  try{
+    var ver = await window.electronAPI.getVersion();
+    if(ver) APP_VERSION = ver;
+  }catch(e){ /* keep fallback */ }
+  if(window.electronAPI.onUpdateAvailable){
+    window.electronAPI.onUpdateAvailable(function(info){
+      storageMessage('نسخهٔ جدید ' + (info && info.version ? info.version : '') + ' موجود است — تنظیمات ← بروز‌رسانی برنامه');
+    });
+  }
+
+  /* Load embedded data */
+  var embedded = null;
+  try{
+    embedded = JSON.parse($('#resa-data').textContent || '{}');
+  }catch(e){ embedded = null; }
+
+  if(embedded){
+    if(embedded.companyTitle) state.companyTitle = embedded.companyTitle;
+    if(embedded.contacts) state.contacts = embedded.contacts.slice();
+    if(embedded.meetingTypes)
+      state.meetingTypes = embedded.meetingTypes.slice();
+  }
+
+  var hadStoredData;
+  try{ hadStoredData = await loadFromStorage(); }
+  catch(e){
+    storageMessage('داده‌ها بارگیری نشدند. برنامه را دوباره باز کنید. ' + e.message, true);
+    document.querySelectorAll('.sidebar button').forEach(function(b){b.disabled = true;});
+    return;
+  }
+
+  /* Merge embedded meetings (when opening an export) */
+  if(embedded && embedded.meetings && embedded.meetings.length){
+    var imported = normalizeMeetings(embedded);
+    imported.forEach(function(m){
+      var exists = state.meetings.some(function(x){ return x.id === m.id; });
+      if(!exists) state.meetings.push(m);
+    });
+  }
+
+  /* Seed default "general" type ONLY on very first run (no localStorage yet).
+     Once user saves anything, deleting all types will persist across reloads. */
+  if(!hadStoredData && !state.meetingTypes.length){
+    state.meetingTypes = [
+      { id:'general', name:'عمومی', title:'',
+        startTime:'', endTime:'',
+        location:'', members:[], agendaTemplate:[] }
+    ];
+  }
+
+  if(!state.activeId && state.meetings.length){
+    state.activeId = state.meetings[0].id;
+  }
+
+  if(!hadStoredData) saveToStorage();
+  else storageMessage('داده‌ها از meeting-data.sqlite3 بارگیری شدند.');
+  renderContacts();
+  render();
+}
+
+init().catch(function(e){
+  console.error('Init error', e);
+});
+})();
+</script>
+</body>
+</html>
