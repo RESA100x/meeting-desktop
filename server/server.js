@@ -559,6 +559,7 @@ async function runCli(args, cfg, db) {
       '  node server.js                                   اجرای سرور',
       '  node server.js --set-password <user> [--role admin|manager|user] [--name "نام"] [--password <pw>]',
       '  node server.js --list-users',
+      '  node server.js --backup <file.db>                  بکاپ امن دیتابیس (VACUUM INTO)',
       '  node server.js --port <n>                        اجرا روی پورت دیگر',
     ].join('\n'));
     return true;
@@ -570,6 +571,19 @@ async function runCli(args, cfg, db) {
     for (const r of rows) {
       console.log(`${r.id}\t${r.username}\t${r.role}\t${r.disabled ? 'disabled' : 'active'}\t${r.display_name}\t${r.updated_at}`);
     }
+    return true;
+  }
+
+  if (args.backup) {
+    const target = path.resolve(String(args.backup));
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    if (fs.existsSync(target)) {
+      console.error('فایل بکاپ از قبل وجود دارد: ' + target);
+      process.exitCode = 1;
+      return true;
+    }
+    db.exec("VACUUM INTO '" + target.replace(/'/g, "''") + "'");
+    console.log('بکاپ ساخته شد: ' + target);
     return true;
   }
 
