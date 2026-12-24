@@ -484,6 +484,24 @@
   #storage-status.error{color:#a40000;background:#ffe8e8}
   #print{display:none}
 
+  .sync-status{padding:2px 4px 6px;font-size:11px;color:var(--muted);line-height:1.6}
+  .sync-status.online{color:var(--ok-ink)}
+  .sync-status.error{color:var(--bad-ink)}
+  .admin-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:16px}
+  .admin-stat{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 13px}
+  .admin-stat b{display:block;font-size:20px}
+  .admin-stat span{font-size:11.5px;color:var(--muted)}
+  .admin-table{width:100%;border-collapse:collapse;font-size:12.5px}
+  .admin-table th,.admin-table td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:right;vertical-align:top}
+  .admin-table th{color:var(--muted);font-size:11.5px;white-space:nowrap}
+  .pill{display:inline-block;border-radius:99px;padding:1px 9px;font-size:11px;font-weight:700;white-space:nowrap}
+  .pill.open{background:var(--gray-soft);color:var(--gray-ink)}
+  .pill.in_progress{background:var(--info-soft);color:var(--info-ink)}
+  .pill.done{background:var(--ok-soft);color:var(--ok-ink)}
+  .pill.cancelled{background:var(--bad-soft);color:var(--bad-ink)}
+  .pill.late{background:var(--warn-soft);color:var(--warn-ink)}
+  .table-wrap{overflow-x:auto}
+
   @media (max-width:820px){
     .app{flex-direction:column;height:auto}
     .sidebar{width:100%;height:auto;position:static;
@@ -512,6 +530,8 @@
       <div id="archive-list"></div>
     </div>
     <div class="sidebar-footer">
+      <div id="sync-status" class="sync-status"></div>
+      <button id="btn-admin" class="hidden">👥 مدیریت</button>
       <button id="btn-dashboard">داشبورد</button>
       <button id="btn-settings">⚙ تنظیمات</button>
       <button id="btn-import">📥 ورود فایل</button>
@@ -524,6 +544,7 @@
       <div id="storage-status" role="status"></div>
       <div id="view-editor"></div>
       <div id="view-dashboard" class="hidden"></div>
+      <div id="view-admin" class="hidden"></div>
       <div id="view-settings" class="hidden"></div>
     </div>
   </main>
@@ -546,7 +567,7 @@
 var PERSIAN_MONTHS = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور',
                      'مهر','آبان','آذر','دی','بهمن','اسفند'];
 var PERSIAN_WEEKDAYS = ['ش','ی','د','س','چ','پ','ج'];
-var APP_VERSION = '1.0.0';
+var APP_VERSION = '1.1.0';
 
 var MEETING_STATUS = [
   ['planned','برنامه‌ریزی‌شده'],
@@ -795,13 +816,18 @@ async function loadFromStorage(){
   return true;
 }
 
+function buildPayload(){
+  return {format:'resa-meeting-minutes',version:4,companyTitle:state.companyTitle,
+    contacts:state.contacts,meetingTypes:state.meetingTypes,
+    meetings:state.meetings,activeId:state.activeId};
+}
+
 async function saveToStorage(){
   try{
-    var resp = await apiPost({format:'resa-meeting-minutes',version:4,companyTitle:state.companyTitle,
-      contacts:state.contacts,meetingTypes:state.meetingTypes,
-      meetings:state.meetings,activeId:state.activeId}, revision);
+    var resp = await apiPost(buildPayload(), revision);
     revision = resp.revision;
     storageMessage('ذخیره شد — meeting-data.sqlite3');
+    scheduleSync();
     return true;
   }catch(e){
     storageMessage('تغییرات ذخیره نشد. ' + e.message, true);
@@ -1192,6 +1218,7 @@ function buildArchiveGroup(title, meetings){
    ============================================================ */
 var viewEditor = $('#view-editor');
 var viewSettings = $('#view-settings');
+var viewAdmin = $('#view-admin');
 
 function render(){
   renderArchive();
@@ -1200,13 +1227,22 @@ function render(){
   if(state.view === 'dashboard'){
     viewEditor.classList.add('hidden');
     viewSettings.classList.add('hidden');
+    viewAdmin.classList.add('hidden');
     renderDashboard(dashboard);
+  } else if(state.view === 'admin'){
+    viewEditor.classList.add('hidden');
+    viewSettings.classList.add('hidden');
+    dashboard.classList.add('hidden');
+    viewAdmin.classList.remove('hidden');
+    renderAdmin();
   } else if(state.view === 'settings'){
     viewEditor.classList.add('hidden');
+    viewAdmin.classList.add('hidden');
     viewSettings.classList.remove('hidden');
     renderSettings();
   } else {
     viewSettings.classList.add('hidden');
+    viewAdmin.classList.add('hidden');
     viewEditor.classList.remove('hidden');
     renderEditor();
   }
@@ -1905,6 +1941,7 @@ function renderSettings(){
   viewSettings.appendChild(buildCompanyCard());
   viewSettings.appendChild(buildContactsCard());
   viewSettings.appendChild(buildMeetingTypesCard());
+  viewSettings.appendChild(buildServerCard());
   viewSettings.appendChild(buildDataCard());
   viewSettings.appendChild(buildUpdateCard());
 }
@@ -2717,11 +2754,500 @@ printStyle.textContent =
 document.head.appendChild(printStyle);
 
 /* ============================================================
+   SYNC SERVER + MANAGEMENT
+   ============================================================ */
+var SERVER_URL_KEY = 'mm_server_url';
+var syncState = { serverUrl:'', loggedIn:false, user:null, serverRevision:0, lastSyncAt:null, lastError:null };
+var syncTimer = null;
+var syncInFlight = false;
+
+function syncRoleLabel(role){
+  return role === 'admin' ? 'مدیر سیستم' : role === 'manager' ? 'مدیرعامل' : 'کاربر';
+}
+
+function fmtSyncDateTime(iso){
+  if(!iso) return '—';
+  try{
+    var d = new Date(iso);
+    var j = toJalaali(d.getFullYear(), d.getMonth()+1, d.getDate());
+    return formatJalali(j) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  }catch(e){ return iso; }
+}
+
+function canManage(){
+  return !!(syncState.loggedIn && syncState.user &&
+    (syncState.user.role === 'admin' || syncState.user.role === 'manager'));
+}
+
+function refreshSyncStatus(){
+  return window.electronAPI.syncStatus().then(function(st){
+    syncState = st;
+    renderSyncStatusUI();
+    return st;
+  }).catch(function(){ return syncState; });
+}
+
+function renderSyncStatusUI(){
+  var box = $('#sync-status');
+  if(!box) return;
+  box.className = 'sync-status';
+  if(!syncState.serverUrl){
+    box.textContent = 'آفلاین — سرور تنظیم نشده';
+  } else if(!syncState.loggedIn){
+    box.textContent = 'آفلاین — وارد حساب سرور نشده‌اید';
+  } else {
+    box.classList.add('online');
+    box.textContent = 'متصل: ' + (syncState.user.displayName || syncState.user.username) +
+      ' — ' + fmtSyncDateTime(syncState.lastSyncAt);
+    if(syncState.lastError){
+      box.classList.remove('online');
+      box.classList.add('error');
+      box.textContent += ' — ' + syncState.lastError;
+    }
+  }
+  var adminBtn = $('#btn-admin');
+  if(adminBtn) adminBtn.classList.toggle('hidden', !canManage());
+}
+
+function scheduleSync(){
+  if(!syncState.loggedIn) return;
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(function(){ pushToServer(); }, 1500);
+}
+
+async function pushToServer(){
+  if(!syncState.loggedIn || syncInFlight) return;
+  syncInFlight = true;
+  var result = null;
+  try{
+    result = await window.electronAPI.syncPush(buildPayload());
+  }catch(e){
+    syncState.lastError = e && e.message ? e.message : String(e);
+    renderSyncStatusUI();
+    syncInFlight = false;
+    return;
+  }
+  syncInFlight = false;
+  if(result && result.conflict){
+    showConflictModal(result.server);
+    return;
+  }
+  await refreshSyncStatus();
+}
+
+function applyServerData(data){
+  if(!data) return;
+  state.companyTitle = data.companyTitle == null ? state.companyTitle : data.companyTitle;
+  state.contacts = data.contacts || [];
+  state.meetingTypes = data.meetingTypes || [];
+  state.meetings = normalizeMeetings(data);
+  state.activeId = data.activeId || (state.meetings[0] ? state.meetings[0].id : null);
+  renderContacts();
+  render();
+}
+
+async function pullFromServer(){
+  var r = await window.electronAPI.syncPull();
+  if(r && r.data){
+    applyServerData(r.data);
+    await saveToStorage();
+  }
+  await refreshSyncStatus();
+  return r;
+}
+
+function showSyncChoiceModal(remoteData){
+  modalLayer.replaceChildren(el('div', { class:'modal-backdrop' }, [el('div', { class:'modal', role:'dialog', 'aria-modal':'true' }, [
+    el('h2', { text:'داده روی سرور وجود دارد' }),
+    el('p', { text:'برای این حساب کاربری روی سرور داده ذخیره شده و روی این سیستم هم داده محلی دارید. کدام را نگه داریم؟' }),
+    el('div', { style:'margin-top:14px;display:flex;gap:8px;flex-wrap:wrap' }, [
+      el('button', { class:'primary', text:'بارگیری داده‌های سرور', onclick: async function(){
+        closeModal();
+        applyServerData(remoteData);
+        await saveToStorage();
+        await refreshSyncStatus();
+      } }),
+      el('button', { text:'ارسال داده‌های محلی به سرور', onclick: async function(){
+        closeModal();
+        await pushToServer();
+      } }),
+      el('button', { text:'انصراف', onclick: closeModal })
+    ])
+  ])]));
+  modalLayer.classList.remove('hidden');
+}
+
+function showConflictModal(server){
+  modalLayer.replaceChildren(el('div', { class:'modal-backdrop' }, [el('div', { class:'modal', role:'dialog', 'aria-modal':'true' }, [
+    el('h2', { text:'داده روی سرور تغییر کرده است' }),
+    el('p', { text:'نسخهٔ سرور با نسخهٔ محلی فرق دارد (مثلاً از دستگاه دیگری ارسال شده). کدام را نگه داریم؟' }),
+    el('div', { style:'margin-top:14px;display:flex;gap:8px;flex-wrap:wrap' }, [
+      el('button', { class:'primary', text:'بارگیری از سرور', onclick: async function(){
+        closeModal();
+        if(server && server.data){ applyServerData(server.data); await saveToStorage(); }
+        await refreshSyncStatus();
+      } }),
+      el('button', { text:'ارسال نسخهٔ محلی (جایگزینی سرور)', onclick: async function(){
+        closeModal();
+        await pushToServer();
+      } }),
+      el('button', { text:'انصراف', onclick: closeModal })
+    ])
+  ])]));
+  modalLayer.classList.remove('hidden');
+}
+
+async function doServerLogin(serverUrl, username, password){
+  var st = await window.electronAPI.syncLogin(serverUrl, username, password);
+  syncState = st;
+  localStorage.setItem(SERVER_URL_KEY, st.serverUrl || serverUrl);
+  renderSyncStatusUI();
+  var remote = await window.electronAPI.syncPull();
+  var localHasData = state.meetings.length > 0;
+  if(remote && remote.data && localHasData){
+    showSyncChoiceModal(remote.data);
+  } else if(remote && remote.data && !localHasData){
+    applyServerData(remote.data);
+    await saveToStorage();
+  } else if(localHasData){
+    await pushToServer();
+  }
+  await refreshSyncStatus();
+}
+
+function buildServerCard(){
+  var body = el('div', { class:'card-body' });
+  body.appendChild(el('p', { class:'settings-desc',
+    text:'اتصال اختیاری به سرور داخلی برای همگام‌سازی و داشبورد مدیریتی. پیش‌فرض برنامه کاملاً آفلاین است؛ تا وقتی آدرس سرور را وارد نکنید هیچ داده‌ای ارسال نمی‌شود.' }));
+
+  var msg = el('div', { style:'font-size:12px;margin-top:8px;color:var(--muted)' });
+
+  if(syncState.loggedIn && syncState.user){
+    body.appendChild(el('p', { style:'margin:0 0 10px;font-size:13px' }, [
+      el('b', { text: (syncState.user.displayName || syncState.user.username) }),
+      el('span', { text:' (' + syncRoleLabel(syncState.user.role) + ') — ' + syncState.serverUrl })
+    ]));
+    body.appendChild(el('p', { style:'margin:0 0 12px;font-size:12px;color:var(--muted)',
+      text:'آخرین همگام‌سازی: ' + fmtSyncDateTime(syncState.lastSyncAt) +
+        (syncState.lastError ? ' — ' + syncState.lastError : '') }));
+    body.appendChild(el('div', { style:'display:flex;gap:8px;flex-wrap:wrap' }, [
+      el('button', { type:'button', class:'primary', text:'ارسال به سرور', onclick: async function(){
+        msg.textContent = 'در حال ارسال…';
+        await pushToServer();
+        msg.textContent = syncState.lastError ? ('خطا: ' + syncState.lastError) : 'ارسال شد.';
+        renderSettings();
+      } }),
+      el('button', { type:'button', text:'دریافت از سرور', onclick: async function(){
+        if(state.meetings.length && !confirm('داده‌های محلی با داده‌های سرور جایگزین شود؟')) return;
+        try{ await pullFromServer(); renderSettings(); }
+        catch(e){ alert('دریافت ناموفق بود: ' + (e && e.message ? e.message : String(e))); }
+      } }),
+      el('button', { type:'button', class:'danger', text:'خروج از حساب', onclick: async function(){
+        await window.electronAPI.syncLogout();
+        await refreshSyncStatus();
+        renderSettings();
+      } })
+    ]));
+    body.appendChild(msg);
+  } else {
+    var urlInput = el('input', { type:'text', placeholder:'http://192.168.107.2:8787',
+      value: localStorage.getItem(SERVER_URL_KEY) || syncState.serverUrl || '' });
+    var userInput = el('input', { type:'text', placeholder:'نام کاربری', autocomplete:'username' });
+    var passInput = el('input', { type:'password', placeholder:'رمز عبور', autocomplete:'current-password' });
+    var loginBtn = el('button', { type:'button', class:'primary', text:'ورود به سرور' });
+    loginBtn.addEventListener('click', async function(){
+      msg.textContent = 'در حال ورود…';
+      loginBtn.disabled = true;
+      try{
+        await doServerLogin(urlInput.value, userInput.value.trim(), passInput.value);
+        renderSettings();
+      }catch(e){
+        msg.textContent = e && e.message ? e.message : String(e);
+        msg.style.color = 'var(--bad-ink)';
+        loginBtn.disabled = false;
+      }
+    });
+    body.appendChild(el('div', { class:'meta-grid' }, [
+      el('label', { class:'field' }, [el('span', { text:'آدرس سرور' }), urlInput]),
+      el('label', { class:'field' }, [el('span', { text:'نام کاربری' }), userInput]),
+      el('label', { class:'field' }, [el('span', { text:'رمز عبور' }), passInput])
+    ]));
+    body.appendChild(el('div', { style:'margin-top:12px' }, [loginBtn]));
+    body.appendChild(msg);
+  }
+
+  return el('section', { class:'settings-card' }, [
+    el('div', { class:'settings-card-head' }, [
+      el('span', { class:'card-icon', text:'🔗' }),
+      el('span', { class:'card-title', text:'سرور و حساب کاربری' })
+    ]),
+    body
+  ]);
+}
+
+/* ---------------- management view (admin / manager) ---------------- */
+
+var adminState = { users: [], workspaces: [], filterUser:'', filterPerson:'', filterStatus:'', filterLate:false, filterQ:'', error:'' };
+var adminContent = null;
+
+function renderAdmin(){
+  viewAdmin.innerHTML = '';
+  adminContent = null;
+  if(!canManage()){
+    viewAdmin.appendChild(el('div', { class:'card' }, [el('div', { class:'card-body' }, [
+      el('p', { text:'برای مشاهدهٔ بخش مدیریت باید با حساب مدیر سیستم یا مدیرعامل وارد سرور شوید.' }),
+      el('button', { class:'primary', text:'رفتن به تنظیمات', onclick: function(){ state.view = 'settings'; render(); } })
+    ])]));
+    return;
+  }
+  viewAdmin.appendChild(el('div', { class:'editor-toolbar' }, [
+    el('h2', { text:'مدیریت و جمع‌بندی', style:'margin:0;flex:1' }),
+    el('button', { type:'button', text:'به‌روزرسانی', onclick: function(){ loadAdminData(); } })
+  ]));
+  adminContent = el('div');
+  viewAdmin.appendChild(adminContent);
+  adminContent.appendChild(el('p', { class:'settings-desc', text:'در حال بارگیری داده‌ها از سرور…' }));
+  loadAdminData();
+}
+
+async function loadAdminData(){
+  try{
+    var res = await Promise.all([window.electronAPI.adminUsers(), window.electronAPI.adminWorkspaces()]);
+    adminState.users = res[0] || [];
+    adminState.workspaces = res[1] || [];
+    adminState.error = '';
+  }catch(e){
+    adminState.error = e && e.message ? e.message : String(e);
+  }
+  renderAdminContent();
+}
+
+function adminCollectRows(){
+  var today = formatJalali(todayJalali());
+  var rows = [];
+  adminState.workspaces.forEach(function(ws){
+    var data = ws.data || {};
+    (data.meetings || []).forEach(function(m){
+      (m.resolutions || []).forEach(function(r){
+        var hist = r.history || [];
+        var owner = String(r.owner || '').trim().replace(/ي/g,'ی').replace(/ك/g,'ک');
+        var actors = hist.map(function(h){ return String(h.actor || '').trim().replace(/ي/g,'ی').replace(/ك/g,'ک'); }).filter(Boolean);
+        var due = dateKey(r.due);
+        var pending = r.status !== 'done' && r.status !== 'cancelled';
+        rows.push({ ws: ws, m: m, r: r, owner: owner, actors: actors, hist: hist, due: due,
+          late: !!(pending && due && due < today) });
+      });
+    });
+  });
+  return rows;
+}
+
+function renderAdminContent(){
+  if(!adminContent) return;
+  adminContent.innerHTML = '';
+  if(adminState.error){
+    adminContent.appendChild(el('p', { style:'color:var(--bad-ink)', text:'بارگیری ناموفق بود: ' + adminState.error }));
+    return;
+  }
+  var rows = adminCollectRows();
+
+  var persons = {};
+  rows.forEach(function(x){
+    if(x.owner) persons[x.owner] = true;
+    x.actors.forEach(function(a){ persons[a] = true; });
+  });
+  var personList = Object.keys(persons).sort(function(a,b){ return a.localeCompare(b,'fa'); });
+
+  var userSel = el('select'), personSel = el('select'), statusSel = el('select');
+  fillSelect(userSel, [['','همه کاربران']].concat(adminState.workspaces.map(function(w){
+    return [String(w.userId), (w.displayName || w.username) + ' (' + w.username + ')'];
+  })), adminState.filterUser);
+  fillSelect(personSel, [['','همه افراد']].concat(personList.map(function(p){ return [p,p]; })), adminState.filterPerson);
+  fillSelect(statusSel, [['','همه وضعیت‌ها']].concat(RESOLUTION_STATUS), adminState.filterStatus);
+  userSel.onchange = function(){ adminState.filterUser = userSel.value; renderAdminContent(); };
+  personSel.onchange = function(){ adminState.filterPerson = personSel.value; renderAdminContent(); };
+  statusSel.onchange = function(){ adminState.filterStatus = statusSel.value; renderAdminContent(); };
+  var lateBox = el('input', { type:'checkbox', style:'width:auto' });
+  lateBox.checked = adminState.filterLate;
+  lateBox.onchange = function(){ adminState.filterLate = lateBox.checked; renderAdminContent(); };
+  var qInput = el('input', { type:'text', placeholder:'عنوان، مسئول، جلسه…', value: adminState.filterQ });
+  qInput.oninput = function(){ adminState.filterQ = qInput.value; renderAdminContent(); };
+
+  adminContent.appendChild(el('div', { class:'card' }, [el('div', { class:'card-body' }, [
+    el('div', { class:'meta-grid' }, [
+      el('label', { class:'field' }, [el('span', { text:'کاربر' }), userSel]),
+      el('label', { class:'field' }, [el('span', { text:'فرد' }), personSel]),
+      el('label', { class:'field' }, [el('span', { text:'وضعیت مصوبه' }), statusSel]),
+      el('label', { class:'field' }, [el('span', { text:'جست‌وجو' }), qInput]),
+      el('label', { class:'field', style:'flex-direction:row;align-items:center;gap:6px' }, [lateBox, el('span', { text:'فقط از مهلت گذشته' })])
+    ])
+  ])]));
+
+  var q = adminState.filterQ.trim().toLowerCase();
+  var shown = rows.filter(function(x){
+    if(adminState.filterUser && String(x.ws.userId) !== adminState.filterUser) return false;
+    if(adminState.filterPerson && x.owner !== adminState.filterPerson && x.actors.indexOf(adminState.filterPerson) === -1) return false;
+    if(adminState.filterStatus && (x.r.status || 'open') !== adminState.filterStatus) return false;
+    if(adminState.filterLate && !x.late) return false;
+    if(q){
+      var hay = [x.r.title, x.r.owner, x.m.title, x.ws.displayName, x.ws.username].join(' ').toLowerCase();
+      if(hay.indexOf(q) === -1) return false;
+    }
+    return true;
+  });
+  shown.sort(function(a,b){ return Number(b.late) - Number(a.late); });
+
+  var countStatus = function(st){ return shown.filter(function(x){ return (x.r.status || 'open') === st; }).length; };
+  var actions = shown.reduce(function(n,x){ return n + x.hist.length; }, 0);
+  var lateCount = shown.filter(function(x){ return x.late; }).length;
+  var meetingsCount = 0;
+  adminState.workspaces.forEach(function(w){
+    if(adminState.filterUser && String(w.userId) !== adminState.filterUser) return;
+    meetingsCount += (w.data && w.data.meetings ? w.data.meetings.length : 0);
+  });
+
+  adminContent.appendChild(el('div', { class:'admin-stats' }, [
+    ['کاربران با داده', adminState.workspaces.length],
+    ['کل کاربران', adminState.users.length],
+    ['جلسات', meetingsCount],
+    ['مصوبات', shown.length],
+    ['باز', countStatus('open')],
+    ['در جریان', countStatus('in_progress')],
+    ['انجام شد', countStatus('done')],
+    ['لغو شد', countStatus('cancelled')],
+    ['از مهلت گذشته', lateCount],
+    ['اقدامات ثبت‌شده', actions]
+  ].map(function(s){
+    return el('div', { class:'admin-stat' }, [el('b', { text:String(s[1]) }), el('span', { text:s[0] })]);
+  })));
+
+  var tableWrap = el('div', { class:'table-wrap' });
+  var table = el('table', { class:'admin-table' });
+  table.appendChild(el('thead', {}, [el('tr', {}, ['کاربر','جلسه','مصوبه','مسئول','وضعیت','پیشرفت','مهلت','اقدامات','آخرین همگام‌سازی'].map(function(h){
+    return el('th', { text:h });
+  }))]));
+  var tbody = el('tbody');
+  shown.forEach(function(x){
+    var st = x.r.status || 'open';
+    tbody.appendChild(el('tr', {}, [
+      el('td', { text: x.ws.displayName || x.ws.username }),
+      el('td', { text: x.m.title || 'بدون عنوان' }),
+      el('td', { text: x.r.title || 'بدون عنوان' }),
+      el('td', { text: x.r.owner || '—' }),
+      el('td', {}, [
+        el('span', { class:'pill ' + st, text: labelOf(RESOLUTION_STATUS, st) }),
+        x.late ? el('span', { class:'pill late', text:'از مهلت گذشته', style:'margin-right:4px' }) : null
+      ]),
+      el('td', { text:(Number(x.r.progress) || 0) + '٪' }),
+      el('td', { text: x.due || x.r.due || '—' }),
+      el('td', {}, x.hist.length ? x.hist.map(function(h){
+        return el('div', { text:[h.date || 'بدون تاریخ', h.actor || 'بدون نام', h.note || ''].join(' — ') });
+      }) : [el('span', { class:'muted', text:'—' })]),
+      el('td', { text: fmtSyncDateTime(x.ws.updatedAt) })
+    ]));
+  });
+  table.appendChild(tbody);
+  tableWrap.appendChild(table);
+  adminContent.appendChild(el('section', { class:'card' }, [
+    el('div', { class:'card-head' }, [el('span', { class:'card-title', text:'مصوبات و اقدامات' })]),
+    el('div', { class:'card-body' }, [shown.length ? tableWrap : el('p', { class:'muted', text:'مصوبه‌ای مطابق این فیلتر نیست.' })])
+  ]));
+
+  /* users table */
+  var utbody = el('tbody');
+  adminState.users.forEach(function(u){
+    var ws = null;
+    for(var i=0;i<adminState.workspaces.length;i++) if(adminState.workspaces[i].userId === u.id) ws = adminState.workspaces[i];
+    var meetings = ws && ws.data && ws.data.meetings ? ws.data.meetings.length : 0;
+    var resolutions = 0;
+    if(ws && ws.data && ws.data.meetings){
+      ws.data.meetings.forEach(function(m){ resolutions += (m.resolutions || []).length; });
+    }
+    var cells = [
+      el('td', { text: u.username }),
+      el('td', { text: u.displayName || '—' }),
+      el('td', { text: syncRoleLabel(u.role) }),
+      el('td', {}, [el('span', { class:'pill ' + (u.disabled ? 'cancelled' : 'done'), text: u.disabled ? 'غیرفعال' : 'فعال' })]),
+      el('td', { text: String(meetings) }),
+      el('td', { text: String(resolutions) }),
+      el('td', { text: fmtSyncDateTime(u.lastSync) }),
+      el('td', { text: u.deviceName || '—' })
+    ];
+    if(syncState.user && syncState.user.role === 'admin'){
+      var actionsCell = el('td', { style:'white-space:nowrap' });
+      actionsCell.appendChild(el('button', { class:'ghost', text: u.disabled ? 'فعال‌سازی' : 'غیرفعال‌سازی', onclick: async function(){
+        try{ await window.electronAPI.adminUpdateUser(u.id, { disabled: !u.disabled }); loadAdminData(); }
+        catch(e){ alert('خطا: ' + (e && e.message ? e.message : String(e))); }
+      } }));
+      actionsCell.appendChild(el('button', { class:'ghost', text:'تغییر رمز', onclick: async function(){
+        var pw = prompt('رمز جدید برای ' + u.username + ' (حداقل ۶ کاراکتر):');
+        if(!pw) return;
+        try{ await window.electronAPI.adminUpdateUser(u.id, { password: pw }); alert('رمز تغییر کرد.'); }
+        catch(e){ alert('خطا: ' + (e && e.message ? e.message : String(e))); }
+      } }));
+      if(!syncState.user || syncState.user.username !== u.username){
+        actionsCell.appendChild(el('button', { class:'ghost danger', text:'حذف', onclick: async function(){
+          if(!confirm('کاربر ' + u.username + ' و داده‌هایش حذف شود؟')) return;
+          try{ await window.electronAPI.adminDeleteUser(u.id); loadAdminData(); }
+          catch(e){ alert('خطا: ' + (e && e.message ? e.message : String(e))); }
+        } }));
+      }
+      cells.push(actionsCell);
+    }
+    utbody.appendChild(el('tr', {}, cells));
+  });
+  var utable = el('table', { class:'admin-table' });
+  var uheads = ['نام کاربری','نام','نقش','وضعیت','جلسات','مصوبات','آخرین همگام‌سازی','دستگاه'];
+  if(syncState.user && syncState.user.role === 'admin') uheads.push('عملیات');
+  utable.appendChild(el('thead', {}, [el('tr', {}, uheads.map(function(h){ return el('th', { text:h }); }))]));
+  utable.appendChild(utbody);
+  adminContent.appendChild(el('section', { class:'card' }, [
+    el('div', { class:'card-head' }, [el('span', { class:'card-title', text:'کاربران و وضعیت همگام‌سازی' })]),
+    el('div', { class:'card-body' }, [el('div', { class:'table-wrap' }, [utable])])
+  ]));
+
+  /* create user form (admin only) */
+  if(syncState.user && syncState.user.role === 'admin'){
+    var nu = el('input', { type:'text', placeholder:'نام کاربری (لاتین)' });
+    var nd = el('input', { type:'text', placeholder:'نام نمایشی' });
+    var nr = el('select');
+    fillSelect(nr, [['user','کاربر'],['manager','مدیرعامل'],['admin','مدیر سیستم']], 'user');
+    var np = el('input', { type:'password', placeholder:'رمز عبور (حداقل ۶ کاراکتر)' });
+    var nmsg = el('div', { style:'font-size:12px;margin-top:8px;color:var(--muted)' });
+    var addBtn = el('button', { class:'primary', text:'ساخت کاربر', onclick: async function(){
+      nmsg.textContent = 'در حال ساخت…';
+      try{
+        await window.electronAPI.adminCreateUser({ username: nu.value.trim(), displayName: nd.value.trim(), role: nr.value, password: np.value });
+        nmsg.textContent = 'کاربر ساخته شد.';
+        loadAdminData();
+      }catch(e){
+        nmsg.textContent = 'خطا: ' + (e && e.message ? e.message : String(e));
+        nmsg.style.color = 'var(--bad-ink)';
+      }
+    } });
+    adminContent.appendChild(el('section', { class:'card' }, [
+      el('div', { class:'card-head' }, [el('span', { class:'card-title', text:'ساخت کاربر جدید' })]),
+      el('div', { class:'card-body' }, [
+        el('div', { class:'meta-grid' }, [
+          el('label', { class:'field' }, [el('span', { text:'نام کاربری' }), nu]),
+          el('label', { class:'field' }, [el('span', { text:'نام نمایشی' }), nd]),
+          el('label', { class:'field' }, [el('span', { text:'نقش' }), nr]),
+          el('label', { class:'field' }, [el('span', { text:'رمز عبور' }), np])
+        ]),
+        el('div', { style:'margin-top:12px' }, [addBtn]),
+        nmsg
+      ])
+    ]));
+  }
+}
+
+/* ============================================================
    INIT
    ============================================================ */
 async function init(){
   /* Bind buttons FIRST — defensive */
   $('#btn-dashboard').addEventListener('click', function(){state.view = 'dashboard'; render();});
+  $('#btn-admin').addEventListener('click', function(){state.view = 'admin'; render();});
   $('#btn-new').addEventListener('click', openNewMeetingModal);
   $('#btn-settings').addEventListener('click', function(){
     state.view = 'settings'; render();
@@ -2792,6 +3318,7 @@ async function init(){
 
   if(!hadStoredData) saveToStorage();
   else storageMessage('داده‌ها از meeting-data.sqlite3 بارگیری شدند.');
+  try{ await refreshSyncStatus(); }catch(e){ /* ignore */ }
   renderContacts();
   render();
 }

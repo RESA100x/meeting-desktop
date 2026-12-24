@@ -3,6 +3,7 @@ import { autoUpdater } from 'electron-updater';
 import initSqlJs from 'sql.js';
 import fs from 'fs';
 import path from 'path';
+import os from 'os';
 
 const APP_NAME = 'جلسه‌ساز';
 const APP_ID = 'com.resa.meeting-desktop';
@@ -279,4 +280,269 @@ ipcMain.handle('update-download', async () => {
 
 ipcMain.handle('update-install', () => {
   setImmediate(() => autoUpdater.quitAndInstall(false, true));
+});
+
+/* ---------------- sync server (optional, off by default) ---------------- */
+
+interface SyncUser {
+  username: string;
+  displayName: string;
+  role: string;
+}
+
+interface SyncConfig {
+  serverUrl: string;
+  token: string;
+  user: SyncUser | null;
+  serverRevision: number;
+  lastSyncAt: string | null;
+  lastError: string | null;
+}
+
+const EMPTY_SYNC: SyncConfig = {
+  serverUrl: '',
+  token: '',
+  user: null,
+  serverRevision: 0,
+  lastSyncAt: null,
+  lastError: null,
+};
+
+function getSyncConfigPath(): string {
+  return path.join(getDataDir(), 'sync-config.json');
+}
+
+function readSyncConfig(): SyncConfig {
+  try {
+    const raw = JSON.parse(fs.readFileSync(getSyncConfigPath(), 'utf-8'));
+    return {
+      serverUrl: typeof raw.serverUrl === 'string' ? raw.serverUrl : '',
+      token: typeof raw.token === 'string' ? raw.token : '',
+      user: raw.user && typeof raw.user.username === 'string' ? raw.user : null,
+      serverRevision: Number.isInteger(raw.serverRevision) ? raw.serverRevision : 0,
+      lastSyncAt: typeof raw.lastSyncAt === 'string' ? raw.lastSyncAt : null,
+      lastError: typeof raw.lastError === 'string' ? raw.lastError : null,
+    };
+  } catch {
+    return { ...EMPTY_SYNC };
+  }
+}
+
+function writeSyncConfig(cfg: SyncConfig): void {
+  fs.writeFileSync(getSyncConfigPath(), JSON.stringify(cfg, null, 2), 'utf-8');
+}
+
+function syncStatus() {
+  const cfg = readSyncConfig();
+  return {
+    serverUrl: cfg.serverUrl,
+    loggedIn: Boolean(cfg.token && cfg.user),
+    user: cfg.user,
+    serverRevision: cfg.serverRevision,
+    lastSyncAt: cfg.lastSyncAt,
+    lastError: cfg.lastError,
+  };
+}
+
+function normalizeServerUrl(raw: string): string {
+  let url = String(raw || '').trim();
+  if (!url) throw new Error('آدرس سرور را وارد کنید.');
+  if (!/^https?:\/\//i.test(url)) url = 'http://' + url;
+  url = url.replace(/\/+$/, '');
+  try {
+    const parsed = new URL(url);
+    if (!parsed.hostname) throw new Error('bad');
+  } catch {
+    throw new Error('آدرس سرور نامعتبر است.');
+  }
+  return url;
+}
+
+interface ServerResponse {
+  status: number;
+  ok: boolean;
+  data: any;
+}
+
+async function serverRequest(
+  method: string,
+  apiPath: string,
+  body?: any,
+  tokenOverride?: string,
+): Promise<ServerResponse> {
+  const cfg = readSyncConfig();
+  if (!cfg.serverUrl) throw new Error('آدرس سرور تنظیم نشده است.');
+  const url = cfg.serverUrl + apiPath;
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  const token = tokenOverride !== undefined ? tokenOverride : cfg.token;
+  if (token) headers.Authorization = 'Bearer ' + token;
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 20000);
+  try {
+    const res = await fetch(url, {
+      method,
+      headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+      signal: controller.signal,
+    });
+    const text = await res.text();
+    let data: any = null;
+    try {
+      data = text ? JSON.parse(text) : null;
+    } catch {
+      data = null;
+    }
+    return { status: res.status, ok: res.ok, data };
+  } catch (err) {
+    const msg = errorMessage(err);
+    throw new Error('اتصال به سرور برقرار نشد (' + cfg.serverUrl + '): ' + msg);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function serverErrorText(resp: ServerResponse): string {
+  if (resp.data && typeof resp.data.error === 'string') return resp.data.error;
+  return 'خطای سرور (' + resp.status + ')';
+}
+
+ipcMain.handle('sync-status', () => syncStatus());
+
+ipcMain.handle('sync-login', async (_event, { serverUrl, username, password }: { serverUrl: string; username: string; password: string }) => {
+  const url = normalizeServerUrl(serverUrl);
+  const cfg = readSyncConfig();
+  cfg.serverUrl = url;
+  writeSyncConfig(cfg);
+  const resp = await serverRequest('POST', '/api/auth/login', { username, password }, '');
+  if (!resp.ok) {
+    throw new Error(serverErrorText(resp));
+  }
+  const previous = readSyncConfig();
+  const sameUser = previous.user && previous.user.username === resp.data.user.username;
+  const next: SyncConfig = {
+    serverUrl: url,
+    token: resp.data.token,
+    user: {
+      username: resp.data.user.username,
+      displayName: resp.data.user.displayName || resp.data.user.username,
+      role: resp.data.user.role,
+    },
+    serverRevision: sameUser ? previous.serverRevision : 0,
+    lastSyncAt: sameUser ? previous.lastSyncAt : null,
+    lastError: null,
+  };
+  writeSyncConfig(next);
+  return syncStatus();
+});
+
+ipcMain.handle('sync-logout', async () => {
+  const cfg = readSyncConfig();
+  if (cfg.token) {
+    try {
+      await serverRequest('POST', '/api/auth/logout', {});
+    } catch {
+      /* best effort */
+    }
+  }
+  const next: SyncConfig = {
+    serverUrl: cfg.serverUrl,
+    token: '',
+    user: null,
+    serverRevision: 0,
+    lastSyncAt: null,
+    lastError: null,
+  };
+  writeSyncConfig(next);
+  return syncStatus();
+});
+
+ipcMain.handle('sync-pull', async () => {
+  const resp = await serverRequest('GET', '/api/workspace');
+  if (resp.status === 401) {
+    const cfg = readSyncConfig();
+    cfg.lastError = 'نشست منقضی شده است؛ دوباره وارد شوید.';
+    writeSyncConfig(cfg);
+    throw new Error(cfg.lastError);
+  }
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  const cfg = readSyncConfig();
+  cfg.serverRevision = resp.data.revision || 0;
+  cfg.lastError = null;
+  writeSyncConfig(cfg);
+  return {
+    revision: resp.data.revision || 0,
+    data: resp.data.data || null,
+    updatedAt: resp.data.updatedAt || null,
+  };
+});
+
+ipcMain.handle('sync-push', async (_event, { data }: { data: any }) => {
+  const cfg = readSyncConfig();
+  if (!cfg.token) throw new Error('ابتدا وارد حساب کاربری شوید.');
+  if (!data || data.format !== 'resa-meeting-minutes' || !Array.isArray(data.meetings)) {
+    throw new Error('ساختار داده نامعتبر است.');
+  }
+  const resp = await serverRequest('PUT', '/api/workspace', {
+    revision: cfg.serverRevision,
+    data,
+    deviceName: os.hostname(),
+  });
+  if (resp.status === 409) {
+    const server = await serverRequest('GET', '/api/workspace');
+    const fresh = readSyncConfig();
+    fresh.serverRevision = (server.data && server.data.revision) || 0;
+    fresh.lastError = 'تداخل: داده روی سرور تغییر کرده است.';
+    writeSyncConfig(fresh);
+    return {
+      conflict: true,
+      server: {
+        revision: fresh.serverRevision,
+        data: (server.data && server.data.data) || null,
+        updatedAt: (server.data && server.data.updatedAt) || null,
+      },
+    };
+  }
+  if (!resp.ok) {
+    const fresh = readSyncConfig();
+    fresh.lastError = serverErrorText(resp);
+    writeSyncConfig(fresh);
+    throw new Error(fresh.lastError);
+  }
+  const updated = readSyncConfig();
+  updated.serverRevision = resp.data.revision;
+  updated.lastSyncAt = resp.data.updatedAt || new Date().toISOString();
+  updated.lastError = null;
+  writeSyncConfig(updated);
+  return { ok: true, revision: updated.serverRevision, updatedAt: updated.lastSyncAt };
+});
+
+ipcMain.handle('admin-users', async () => {
+  const resp = await serverRequest('GET', '/api/admin/users');
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  return resp.data.users || [];
+});
+
+ipcMain.handle('admin-workspaces', async () => {
+  const resp = await serverRequest('GET', '/api/admin/workspaces');
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  return resp.data.workspaces || [];
+});
+
+ipcMain.handle('admin-create-user', async (_event, payload: { username: string; displayName: string; role: string; password: string }) => {
+  const resp = await serverRequest('POST', '/api/admin/users', payload);
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  return resp.data.user;
+});
+
+ipcMain.handle('admin-update-user', async (_event, payload: { id: number; patch: any }) => {
+  const resp = await serverRequest('PATCH', '/api/admin/users/' + payload.id, payload.patch);
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  return resp.data.user;
+});
+
+ipcMain.handle('admin-delete-user', async (_event, payload: { id: number }) => {
+  const resp = await serverRequest('DELETE', '/api/admin/users/' + payload.id);
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  return { ok: true };
 });

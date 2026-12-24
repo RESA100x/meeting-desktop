@@ -9,6 +9,17 @@ contextBridge.exposeInMainWorld('electronAPI', {
   updateCheck: () => ipcRenderer.invoke('update-check'),
   updateDownload: () => ipcRenderer.invoke('update-download'),
   updateInstall: () => ipcRenderer.invoke('update-install'),
+  syncStatus: () => ipcRenderer.invoke('sync-status'),
+  syncLogin: (serverUrl: string, username: string, password: string) =>
+    ipcRenderer.invoke('sync-login', { serverUrl, username, password }),
+  syncLogout: () => ipcRenderer.invoke('sync-logout'),
+  syncPull: () => ipcRenderer.invoke('sync-pull'),
+  syncPush: (data: any) => ipcRenderer.invoke('sync-push', { data }),
+  adminUsers: () => ipcRenderer.invoke('admin-users'),
+  adminWorkspaces: () => ipcRenderer.invoke('admin-workspaces'),
+  adminCreateUser: (payload: any) => ipcRenderer.invoke('admin-create-user', payload),
+  adminUpdateUser: (id: number, patch: any) => ipcRenderer.invoke('admin-update-user', { id, patch }),
+  adminDeleteUser: (id: number) => ipcRenderer.invoke('admin-delete-user', { id }),
   onUpdateProgress: (func: (progress: { percent: number; transferred: number; total: number }) => void) => {
     const handler = (_event: any, progress: any) => func(progress);
     ipcRenderer.on('update-progress', handler);

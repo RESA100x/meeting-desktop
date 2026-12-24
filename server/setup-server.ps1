@@ -1,0 +1,97 @@
+<#
+  One-shot setup for the Meeting Maker sync server on Windows Server.
+  Run in an elevated PowerShell (Administrator):
+
+    cd D:\apps\meeting
+    powershell -ExecutionPolicy Bypass -File .\setup-server.ps1
+
+  It configures:
+    - Windows Firewall inbound rule for the port
+    - Scheduled task "MeetingMakerServer" (starts server.js at boot, as SYSTEM)
+    - Scheduled task "MeetingMakerBackup" (daily VACUUM INTO backup, keeps 30 days)
+    - Starts the server task immediately
+#>
+param(
+  [string]$AppDir = 'D:\apps\meeting',
+  [string]$NodeExe = 'D:\apps\node\node.exe',
+  [int]$Port = 8787,
+  [string]$BackupDir = 'D:\apps\backups',
+  [string]$BackupTime = '02:00',
+  [int]$KeepDays = 30,
+  [switch]$NoStart
+)
+
+$ErrorActionPreference = 'Stop'
+
+function Test-Admin {
+  $id = [Security.Principal.WindowsIdentity]::GetCurrent()
+  $p = New-Object Security.Principal.WindowsPrincipal($id)
+  return $p.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+}
+
+if (-not (Test-Admin)) {
+  throw 'Run this script in an elevated PowerShell (Run as Administrator).'
+}
+
+if (-not (Test-Path -LiteralPath $NodeExe)) { throw "Node not found: $NodeExe" }
+$serverJs = Join-Path $AppDir 'server.js'
+if (-not (Test-Path -LiteralPath $serverJs)) { throw "Server not found: $serverJs" }
+$backupScript = Join-Path $AppDir 'backup-data.ps1'
+if (-not (Test-Path -LiteralPath $backupScript)) { throw "Backup script not found: $backupScript" }
+
+Write-Host "[1/5] Firewall rule for TCP $Port ..."
+$ruleName = "MeetingMaker $Port"
+$existingRule = Get-NetFirewallRule -DisplayName $ruleName -ErrorAction SilentlyContinue
+if (-not $existingRule) {
+  New-NetFirewallRule -DisplayName $ruleName -Direction Inbound -Protocol TCP -LocalPort $Port -Action Allow -Profile Any | Out-Null
+  Write-Host "      created."
+} else {
+  Write-Host "      already exists."
+}
+
+Write-Host "[2/5] Scheduled task: server at startup ..."
+$serverTaskName = 'MeetingMakerServer'
+$action = New-ScheduledTaskAction -Execute $NodeExe -Argument 'server.js' -WorkingDirectory $AppDir
+$trigger = New-ScheduledTaskTrigger -AtStartup
+$principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
+$settings = New-ScheduledTaskSettingsSet `
+  -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
+  -StartWhenAvailable -RestartCount 5 -RestartInterval (New-TimeSpan -Minutes 1) `
+  -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew
+Register-ScheduledTask -TaskName $serverTaskName -Action $action -Trigger $trigger `
+  -Principal $principal -Settings $settings -Description 'Meeting Maker sync server' -Force | Out-Null
+Write-Host "      registered."
+
+Write-Host "[3/5] Scheduled task: daily backup at $BackupTime ..."
+$backupTaskName = 'MeetingMakerBackup'
+$psExe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+$backupArgs = "-NoProfile -ExecutionPolicy Bypass -File `"$backupScript`" -AppDir `"$AppDir`" -NodeExe `"$NodeExe`" -BackupDir `"$BackupDir`" -KeepDays $KeepDays"
+$bAction = New-ScheduledTaskAction -Execute $psExe -Argument $backupArgs -WorkingDirectory $AppDir
+$bTrigger = New-ScheduledTaskTrigger -Daily -At $BackupTime
+$bPrincipal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
+$bSettings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable
+Register-ScheduledTask -TaskName $backupTaskName -Action $bAction -Trigger $bTrigger `
+  -Principal $bPrincipal -Settings $bSettings -Description 'Meeting Maker daily database backup' -Force | Out-Null
+Write-Host "      registered."
+
+Write-Host "[4/5] Starting server task ..."
+if (-not $NoStart) {
+  Start-ScheduledTask -TaskName $serverTaskName
+  Start-Sleep -Seconds 2
+  $state = (Get-ScheduledTask -TaskName $serverTaskName).State
+  Write-Host "      task state: $state"
+}
+
+Write-Host "[5/5] Health check ..."
+try {
+  $health = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/api/health" -TimeoutSec 5
+  Write-Host "      OK: $($health.name) v$($health.version)"
+} catch {
+  Write-Host "      server not responding yet. Check: Get-ScheduledTaskInfo -TaskName $serverTaskName"
+}
+
+Write-Host ''
+Write-Host 'Done.'
+Write-Host "  Dashboard: http://<server-ip>:$Port/admin"
+Write-Host "  Server log: Task Scheduler -> $serverTaskName -> History"
+Write-Host "  Backups:    $BackupDir"

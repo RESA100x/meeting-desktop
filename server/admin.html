@@ -350,13 +350,16 @@ function renderAll(){
   var countStatus = function(st){ return shown.filter(function(x){ return (x.r.status || 'open') === st; }).length; };
   var actions = shown.reduce(function(n,x){ return n + x.hist.length; }, 0);
   var lateCount = shown.filter(function(x){ return x.late; }).length;
-  var meetingsShown = {};
-  shown.forEach(function(x){ meetingsShown[x.ws.userId + ':' + x.m.id] = true; });
+  var meetingsCount = 0;
+  state.workspaces.forEach(function(w){
+    if(filters.user && String(w.userId) !== filters.user) return;
+    meetingsCount += (w.data && w.data.meetings ? w.data.meetings.length : 0);
+  });
 
   $('#stats').innerHTML = [
     ['کاربران با داده', state.workspaces.length, ''],
     ['کل کاربران', state.users.length, ''],
-    ['جلسات', Object.keys(meetingsShown).length, ''],
+    ['جلسات', meetingsCount, ''],
     ['مصوبات', shown.length, ''],
     ['باز', countStatus('open'), ''],
     ['در جریان', countStatus('in_progress'), ''],

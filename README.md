@@ -86,15 +86,19 @@ npm run dist
    کاربران عادی را می‌توانید با همین دستور (`--role user`) یا بعداً از داخل برنامه/API بسازید.
    مشاهدهٔ کاربران: `..\node\node.exe server.js --list-users`
 5. اجرای آزمایشی: `..\node\node.exe server.js` سپس در مرورگر `http://localhost:8787/admin`
-6. باز کردن پورت در فایروال (PowerShell با دسترسی Administrator):
+6. **خودکارسازی کامل (فایروال + اجرای خودکار در استارتاپ + بکاپ روزانه)** — یک‌بار در PowerShell با دسترسی Administrator:
    ```powershell
-   New-NetFirewallRule -DisplayName "MeetingMaker 8787" -Direction Inbound -Protocol TCP -LocalPort 8787 -Action Allow
+   cd D:\apps\meeting
+   powershell -ExecutionPolicy Bypass -File .\setup-server.ps1
    ```
-7. اجرای خودکار در استارتاپ (Task Scheduler) — یک Task با Trigger «At startup»، Action:
-   Program: `D:\apps\node\node.exe` — Arguments: `server.js` — Start in: `D:\apps\meeting`
-   (یا `start-server.bat` را در `D:\apps\meeting` اجرا کنید.)
-8. بکاپ روزانه: یک Task دیگر که پوشهٔ `D:\apps\meeting\data` را در `D:\apps\backups\<date>` کپی کند.
-9. تست از سیستم دیگر شبکه: `http://192.168.107.2:8787/admin`
+   این اسکریپت این کارها را انجام می‌دهد:
+   - رول فایروال برای پورت `8787`
+   - تسک `MeetingMakerServer`: اجرای `node.exe server.js` در استارتاپ (به‌صورت SYSTEM، با restart خودکار)
+   - تسک `MeetingMakerBackup`: بکاپ روزانه ساعت `02:00` با `VACUUM INTO` به `D:\apps\backups\meeting-<date>.db` و نگهداری ۳۰ روز
+   - شروع فوری سرور و تست سلامت
+   پارامترها در صورت نیاز: `-Port 8787 -AppDir D:\apps\meeting -NodeExe D:\apps\node\node.exe -BackupDir D:\apps\backups -BackupTime 02:00 -KeepDays 30`
+   بکاپ دستی: `powershell -ExecutionPolicy Bypass -File .\backup-data.ps1`
+7. تست از سیستم دیگر شبکه: `http://192.168.107.2:8787/admin`
 
 ### تنظیمات سرور
 فایل `config.json` کنار `server.js` (در گیت نیست؛ از `config.example.json` کپی کنید):
@@ -111,3 +115,13 @@ npm run dist
 - `GET /api/health`، داشبورد وب: `GET /admin`
 
 همهٔ درخواست‌های محافظت‌شده با هدر `Authorization: Bearer <token>` هستند؛ رمزها با `scrypt` هش می‌شوند و توکن نشست فقط به‌صورت هش در دیتابیس ذخیره می‌شود.
+
+---
+
+## همگام‌سازی در برنامهٔ دسکتاپ
+- **پیش‌فرض برنامه آفلاین است** و به هیچ سروری وصل نمی‌شود؛ آدرس سرور در ریپو/برنامه هاردکد نشده.
+- در «تنظیمات ← سرور و حساب کاربری» آدرس سرور (مثلاً `http://192.168.107.2:8787`)، نام کاربری و رمز را وارد و «ورود به سرور» را بزنید.
+- بعد از ورود، هر ذخیرهٔ محلی (با تأخیر ~۱.۵ ثانیه) به‌صورت خودکار به بخش همان کاربر روی سرور ارسال می‌شود؛ وضعیت اتصال و آخرین همگام‌سازی در پایین نوار کناری نمایش داده می‌شود.
+- ورود اول: اگر سرور داده داشته باشد و محلی خالی باشد → دریافت؛ اگر هر دو داده داشته باشند → انتخاب بین «بارگیری از سرور» یا «ارسال داده‌های محلی»؛ اگر سرور خالی باشد → ارسال داده‌های محلی.
+- دکمه‌های «ارسال به سرور»، «دریافت از سرور» و «خروج از حساب» در همان بخش تنظیمات هستند.
+- **تب «مدیریت»** فقط برای نقش‌های `admin` و `manager` در نوار کناری ظاهر می‌شود: آمار جمع‌بندی، فیلتر کاربر/فرد/وضعیت/مهلت، جدول مصوبات و اقدامات، فهرست کاربران و آخرین همگام‌سازی. مدیر (`admin`) می‌تواند کاربر بسازد، غیرفعال/فعال کند، رمز عوض کند و حذف کند؛ مدیرعامل (`manager`) فقط مشاهده می‌کند.
