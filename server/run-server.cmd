@@ -10,5 +10,5 @@ if exist logs\server.log (
   for %%A in (logs\server.log) do if %%~zA GTR 5242880 del logs\server.log
 )
 "%NODE_EXE%" server.js >> logs\server.log 2>&1
-timeout /t 2 /nobreak >nul
+ping -n 3 127.0.0.1 >nul
 goto loop
