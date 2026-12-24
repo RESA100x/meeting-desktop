@@ -20,6 +20,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   adminCreateUser: (payload: any) => ipcRenderer.invoke('admin-create-user', payload),
   adminUpdateUser: (id: number, patch: any) => ipcRenderer.invoke('admin-update-user', { id, patch }),
   adminDeleteUser: (id: number) => ipcRenderer.invoke('admin-delete-user', { id }),
+  serverUpdateCheck: () => ipcRenderer.invoke('server-update-check'),
+  serverUpdateApply: () => ipcRenderer.invoke('server-update-apply'),
+  serverHealth: () => ipcRenderer.invoke('server-health'),
   onUpdateProgress: (func: (progress: { percent: number; transferred: number; total: number }) => void) => {
     const handler = (_event: any, progress: any) => func(progress);
     ipcRenderer.on('update-progress', handler);

@@ -7,3 +7,7 @@ release/
 build/icon.png
 server/config.json
 server/data/
+server/updates/
+server/version.json
+server/logs/
+server/node-path.txt

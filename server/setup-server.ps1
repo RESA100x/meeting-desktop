@@ -7,7 +7,8 @@
 
   It configures:
     - Windows Firewall inbound rule for the port
-    - Scheduled task "MeetingMakerServer" (starts server.js at boot, as SYSTEM)
+    - Scheduled task "MeetingMakerServer" (starts run-server.cmd at boot, as SYSTEM;
+      run-server.cmd keeps the server alive and restarts it after crashes or self-updates)
     - Scheduled task "MeetingMakerBackup" (daily VACUUM INTO backup, keeps 30 days)
     - Starts the server task immediately
 #>
@@ -38,6 +39,10 @@ $serverJs = Join-Path $AppDir 'server.js'
 if (-not (Test-Path -LiteralPath $serverJs)) { throw "Server not found: $serverJs" }
 $backupScript = Join-Path $AppDir 'backup-data.ps1'
 if (-not (Test-Path -LiteralPath $backupScript)) { throw "Backup script not found: $backupScript" }
+$runnerScript = Join-Path $AppDir 'run-server.cmd'
+if (-not (Test-Path -LiteralPath $runnerScript)) { throw "Runner not found: $runnerScript" }
+
+Set-Content -LiteralPath (Join-Path $AppDir 'node-path.txt') -Value $NodeExe -Encoding ASCII
 
 Write-Host "[1/5] Firewall rule for TCP $Port ..."
 $ruleName = "MeetingMaker $Port"
@@ -51,7 +56,17 @@ if (-not $existingRule) {
 
 Write-Host "[2/5] Scheduled task: server at startup ..."
 $serverTaskName = 'MeetingMakerServer'
-$action = New-ScheduledTaskAction -Execute $NodeExe -Argument 'server.js' -WorkingDirectory $AppDir
+$existingTask = Get-ScheduledTask -TaskName $serverTaskName -ErrorAction SilentlyContinue
+if ($existingTask -and $existingTask.State -eq 'Running') {
+  Write-Host '      stopping previous server task ...'
+  Stop-ScheduledTask -TaskName $serverTaskName -ErrorAction SilentlyContinue
+  Start-Sleep -Seconds 2
+}
+Get-CimInstance Win32_Process -Filter "Name='node.exe'" -ErrorAction SilentlyContinue |
+  Where-Object { $_.CommandLine -and $_.CommandLine -like "*$NodeExe*server.js*" } |
+  ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+$cmdExe = Join-Path $env:SystemRoot 'System32\cmd.exe'
+$action = New-ScheduledTaskAction -Execute $cmdExe -Argument ('/c "' + $runnerScript + '"') -WorkingDirectory $AppDir
 $trigger = New-ScheduledTaskTrigger -AtStartup
 $principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
 $settings = New-ScheduledTaskSettingsSet `
@@ -93,5 +108,5 @@ try {
 Write-Host ''
 Write-Host 'Done.'
 Write-Host "  Dashboard: http://<server-ip>:$Port/admin"
-Write-Host "  Server log: Task Scheduler -> $serverTaskName -> History"
+Write-Host "  Server log: $AppDir\logs\server.log"
 Write-Host "  Backups:    $BackupDir"

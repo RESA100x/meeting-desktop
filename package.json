@@ -1,7 +1,7 @@
 {
   "name": "meeting-desktop",
   "productName": "جلسه‌ساز",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "مدیریت جلسات، مصوبات و تاریخچه اقدامات",
   "main": "dist-electron/main.js",
   "author": "RESA",
