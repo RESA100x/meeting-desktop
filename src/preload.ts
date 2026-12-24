@@ -31,6 +31,19 @@ contextBridge.exposeInMainWorld('electronAPI', {
   serverUpdateCheck: () => ipcRenderer.invoke('server-update-check'),
   serverUpdateApply: () => ipcRenderer.invoke('server-update-apply'),
   serverHealth: () => ipcRenderer.invoke('server-health'),
+  changePassword: (currentPassword: string, newPassword: string) =>
+    ipcRenderer.invoke('change-password', { currentPassword, newPassword }),
+  peopleGet: () => ipcRenderer.invoke('people-get'),
+  peopleRefresh: () => ipcRenderer.invoke('people-refresh'),
+  peopleRequest: (payload: any) => ipcRenderer.invoke('people-request', payload),
+  adminPeople: () => ipcRenderer.invoke('admin-people'),
+  adminPersonCreate: (payload: any) => ipcRenderer.invoke('admin-person-create', payload),
+  adminPersonUpdate: (id: number, patch: any) => ipcRenderer.invoke('admin-person-update', { id, patch }),
+  adminPersonDelete: (id: number) => ipcRenderer.invoke('admin-person-delete', { id }),
+  adminPersonMerge: (id: number, payload: { sourceId?: number; alias?: string }) =>
+    ipcRenderer.invoke('admin-person-merge', { id, ...payload }),
+  adminRequestApprove: (id: number) => ipcRenderer.invoke('admin-request-approve', { id }),
+  adminRequestReject: (id: number) => ipcRenderer.invoke('admin-request-reject', { id }),
   onUpdateProgress: (func: (progress: { percent: number; transferred: number; total: number }) => void) => {
     const handler = (_event: any, progress: any) => func(progress);
     ipcRenderer.on('update-progress', handler);

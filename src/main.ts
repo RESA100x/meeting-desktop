@@ -22,7 +22,59 @@ function getDataDir(): string {
 }
 
 function getDbPath(): string {
+  const user = profileUsername();
+  if (user) return path.join(getDataDir(), 'meeting-data-' + safeProfileName(user) + '.sqlite3');
   return path.join(getDataDir(), 'meeting-data.sqlite3');
+}
+
+function profileUsername(): string {
+  try {
+    const cfg = readSyncConfig();
+    if (cfg.token && cfg.user && cfg.user.username) return cfg.user.username;
+  } catch {
+    /* ignore */
+  }
+  return '';
+}
+
+function safeProfileName(username: string): string {
+  return String(username).replace(/[^a-zA-Z0-9_.-]/g, '_').slice(0, 40) || 'user';
+}
+
+async function reloadDatabase(): Promise<void> {
+  if (sqlDb) {
+    try {
+      sqlDb.close();
+    } catch {
+      /* ignore */
+    }
+    sqlDb = null;
+  }
+  await initDatabase();
+}
+
+function peopleCachePath(): string {
+  return path.join(getDataDir(), 'people-cache.json');
+}
+
+function readPeopleCache(): { people: any[]; updatedAt: string | null } {
+  try {
+    const raw = JSON.parse(fs.readFileSync(peopleCachePath(), 'utf-8'));
+    return {
+      people: Array.isArray(raw.people) ? raw.people : [],
+      updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : null,
+    };
+  } catch {
+    return { people: [], updatedAt: null };
+  }
+}
+
+function writePeopleCache(people: any[], updatedAt: string | null): void {
+  try {
+    fs.writeFileSync(peopleCachePath(), JSON.stringify({ people, updatedAt }, null, 2), 'utf-8');
+  } catch {
+    /* ignore */
+  }
 }
 
 function getSqlJsDir(): string {
@@ -202,7 +254,14 @@ ipcMain.handle('get-data', () => getPayload());
 
 ipcMain.handle('save-data', (_event, { revision, data }: { revision: number; data: any }) => {
   try {
-    return { revision: setPayload(revision, data) };
+    const next = setPayload(revision, data);
+    const cfg = readSyncConfig();
+    if (cfg.token) {
+      cfg.dirty = true;
+      cfg.lastLocalEditAt = new Date().toISOString();
+      writeSyncConfig(cfg);
+    }
+    return { revision: next };
   } catch (err) {
     if (errorMessage(err) === 'CONFLICT') {
       throw new Error('داده‌ها در جای دیگری تغییر کرده‌اند؛ صفحه را دوباره باز کنید.');
@@ -315,6 +374,8 @@ interface SyncConfig {
   serverRevision: number;
   lastSyncAt: string | null;
   lastError: string | null;
+  dirty: boolean;
+  lastLocalEditAt: string | null;
 }
 
 const EMPTY_SYNC: SyncConfig = {
@@ -324,6 +385,8 @@ const EMPTY_SYNC: SyncConfig = {
   serverRevision: 0,
   lastSyncAt: null,
   lastError: null,
+  dirty: false,
+  lastLocalEditAt: null,
 };
 
 function getSyncConfigPath(): string {
@@ -340,6 +403,8 @@ function readSyncConfig(): SyncConfig {
       serverRevision: Number.isInteger(raw.serverRevision) ? raw.serverRevision : 0,
       lastSyncAt: typeof raw.lastSyncAt === 'string' ? raw.lastSyncAt : null,
       lastError: typeof raw.lastError === 'string' ? raw.lastError : null,
+      dirty: Boolean(raw.dirty),
+      lastLocalEditAt: typeof raw.lastLocalEditAt === 'string' ? raw.lastLocalEditAt : null,
     };
   } catch {
     return { ...EMPTY_SYNC };
@@ -359,6 +424,8 @@ function syncStatus() {
     serverRevision: cfg.serverRevision,
     lastSyncAt: cfg.lastSyncAt,
     lastError: cfg.lastError,
+    dirty: cfg.dirty,
+    lastLocalEditAt: cfg.lastLocalEditAt,
   };
 }
 
@@ -450,8 +517,21 @@ ipcMain.handle('sync-login', async (_event, { serverUrl, username, password }: {
     serverRevision: sameUser ? previous.serverRevision : 0,
     lastSyncAt: sameUser ? previous.lastSyncAt : null,
     lastError: null,
+    dirty: sameUser ? previous.dirty : false,
+    lastLocalEditAt: sameUser ? previous.lastLocalEditAt : null,
   };
   writeSyncConfig(next);
+  /* Switch local database to this user's profile (first login copies the default DB). */
+  const userDb = path.join(getDataDir(), 'meeting-data-' + safeProfileName(next.user!.username) + '.sqlite3');
+  const defaultDb = path.join(getDataDir(), 'meeting-data.sqlite3');
+  if (!fs.existsSync(userDb) && fs.existsSync(defaultDb)) {
+    try {
+      fs.copyFileSync(defaultDb, userDb);
+    } catch {
+      /* ignore */
+    }
+  }
+  await reloadDatabase();
   return syncStatus();
 });
 
@@ -471,8 +551,11 @@ ipcMain.handle('sync-logout', async () => {
     serverRevision: 0,
     lastSyncAt: null,
     lastError: null,
+    dirty: false,
+    lastLocalEditAt: null,
   };
   writeSyncConfig(next);
+  await reloadDatabase();
   return syncStatus();
 });
 
@@ -488,6 +571,7 @@ ipcMain.handle('sync-pull', async () => {
   const cfg = readSyncConfig();
   cfg.serverRevision = resp.data.revision || 0;
   cfg.lastError = null;
+  cfg.dirty = false;
   writeSyncConfig(cfg);
   return {
     revision: resp.data.revision || 0,
@@ -532,6 +616,7 @@ ipcMain.handle('sync-push', async (_event, { data }: { data: any }) => {
   updated.serverRevision = resp.data.revision;
   updated.lastSyncAt = resp.data.updatedAt || new Date().toISOString();
   updated.lastError = null;
+  updated.dirty = false;
   writeSyncConfig(updated);
   return { ok: true, revision: updated.serverRevision, updatedAt: updated.lastSyncAt };
 });
@@ -590,4 +675,72 @@ ipcMain.handle('server-health', async () => {
   } finally {
     clearTimeout(timer);
   }
+});
+
+ipcMain.handle('change-password', async (_event, payload: { currentPassword: string; newPassword: string }) => {
+  const resp = await serverRequest('POST', '/api/me/password', payload);
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  return { ok: true };
+});
+
+ipcMain.handle('people-get', () => readPeopleCache());
+
+ipcMain.handle('people-refresh', async () => {
+  const resp = await serverRequest('GET', '/api/people');
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  const people = resp.data.people || [];
+  const updatedAt = resp.data.updatedAt || null;
+  writePeopleCache(people, updatedAt);
+  return { people, updatedAt };
+});
+
+ipcMain.handle('people-request', async (_event, payload: any) => {
+  const resp = await serverRequest('POST', '/api/people-requests', payload);
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  return resp.data;
+});
+
+ipcMain.handle('admin-people', async () => {
+  const resp = await serverRequest('GET', '/api/admin/people');
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  return resp.data;
+});
+
+ipcMain.handle('admin-person-create', async (_event, payload: any) => {
+  const resp = await serverRequest('POST', '/api/admin/people', payload);
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  return resp.data.person;
+});
+
+ipcMain.handle('admin-person-update', async (_event, payload: { id: number; patch: any }) => {
+  const resp = await serverRequest('PATCH', '/api/admin/people/' + payload.id, payload.patch);
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  return resp.data.person;
+});
+
+ipcMain.handle('admin-person-delete', async (_event, payload: { id: number }) => {
+  const resp = await serverRequest('DELETE', '/api/admin/people/' + payload.id);
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  return { ok: true };
+});
+
+ipcMain.handle('admin-person-merge', async (_event, payload: { id: number; sourceId?: number; alias?: string }) => {
+  const body: any = {};
+  if (payload.sourceId !== undefined) body.sourceId = payload.sourceId;
+  if (payload.alias !== undefined) body.alias = payload.alias;
+  const resp = await serverRequest('POST', '/api/admin/people/' + payload.id + '/merge', body);
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  return resp.data.person;
+});
+
+ipcMain.handle('admin-request-approve', async (_event, payload: { id: number }) => {
+  const resp = await serverRequest('POST', '/api/admin/people-requests/' + payload.id + '/approve', {});
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  return resp.data.person;
+});
+
+ipcMain.handle('admin-request-reject', async (_event, payload: { id: number }) => {
+  const resp = await serverRequest('POST', '/api/admin/people-requests/' + payload.id + '/reject', {});
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  return { ok: true };
 });
