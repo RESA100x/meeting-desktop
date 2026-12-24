@@ -51,11 +51,31 @@
   textarea{resize:vertical;line-height:1.85;min-height:90px}
   .hidden{display:none !important}
 
-  .app{display:flex;min-height:100vh}
+  .titlebar{
+    height:40px;display:flex;align-items:center;justify-content:space-between;
+    background:var(--card);border-bottom:1px solid var(--line);
+    -webkit-app-region:drag;user-select:none;padding:0 4px 0 14px;
+  }
+  .titlebar-brand{display:flex;align-items:center;gap:8px;font-weight:800;font-size:13px;color:var(--ink)}
+  .titlebar-logo{
+    width:22px;height:22px;border-radius:6px;
+    background:linear-gradient(135deg,var(--accent),#7c3aed);
+    color:#fff;display:flex;align-items:center;justify-content:center;
+    font-size:11px;font-weight:800;
+  }
+  .titlebar-controls{display:flex;gap:2px;-webkit-app-region:no-drag}
+  .titlebar-controls button{
+    width:38px;height:30px;padding:0;border:none;border-radius:7px;background:transparent;
+    font-size:14px;line-height:1;color:var(--muted);
+    display:flex;align-items:center;justify-content:center;
+  }
+  .titlebar-controls button:hover{background:var(--gray-soft);color:var(--ink)}
+  .titlebar-controls button.close:hover{background:var(--bad);color:#fff}
+  .app{display:flex;height:calc(100vh - 40px)}
   .sidebar{
     width:300px;flex-shrink:0;background:var(--card);
     border-left:1px solid var(--line);
-    display:flex;flex-direction:column;height:100vh;
+    display:flex;flex-direction:column;height:calc(100vh - 40px);
     position:sticky;top:0;
   }
   .brand{
@@ -77,7 +97,7 @@
   }
 
   .main{
-    flex:1;min-width:0;overflow-y:auto;height:100vh;
+    flex:1;min-width:0;overflow-y:auto;height:calc(100vh - 40px);
     padding:24px 32px 80px;
   }
   .main-inner{max-width:880px;margin:0 auto}
@@ -480,7 +500,8 @@
 
   .history > summary{cursor:pointer;display:list-item}
   .history-entry,.history-add{grid-template-columns:1fr 70px 1fr 1fr auto}
-  #storage-status{padding:8px 12px;font-size:13px}
+  #storage-status{padding:6px 12px;font-size:12px;color:var(--muted)}
+  #storage-status:empty{display:none}
   #storage-status.error{color:#a40000;background:#ffe8e8}
   #print{display:none}
 
@@ -491,6 +512,22 @@
   .admin-stat{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 13px}
   .admin-stat b{display:block;font-size:20px}
   .admin-stat span{font-size:11.5px;color:var(--muted)}
+  .admin-tabs{display:flex;gap:6px;margin:10px 0 16px;border-bottom:1px solid var(--line);padding-bottom:2px}
+  .admin-tabs button{
+    border:none;border-bottom:2px solid transparent;border-radius:8px 8px 0 0;
+    background:transparent;padding:8px 16px;font-weight:700;color:var(--muted);
+  }
+  .admin-tabs button:hover{background:var(--gray-soft);color:var(--ink)}
+  .admin-tabs button.active{color:var(--accent);border-bottom-color:var(--accent);background:var(--soft)}
+  .prog{display:inline-flex;align-items:center;gap:6px;min-width:86px}
+  .prog-track{flex:1;height:6px;border-radius:99px;background:var(--gray-soft);overflow:hidden}
+  .prog-fill{height:100%;border-radius:99px;background:var(--accent)}
+  .dash-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:4px}
+  .dash-head h2{margin:0}
+  .dash-sub{color:var(--muted);font-size:12px;margin:0 0 14px}
+  .person-row{cursor:pointer}
+  .person-row:hover td{background:#f7f8fb}
+  .person-row.active td{background:var(--soft)}
   .admin-table{width:100%;border-collapse:collapse;font-size:12.5px}
   .admin-table th,.admin-table td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:right;vertical-align:top}
   .admin-table th{color:var(--muted);font-size:11.5px;white-space:nowrap}
@@ -516,6 +553,18 @@
 </style>
 </head>
 <body>
+
+<div class="titlebar" id="titlebar">
+  <div class="titlebar-brand">
+    <div class="titlebar-logo">ص</div>
+    <span>جلسه‌ساز</span>
+  </div>
+  <div class="titlebar-controls">
+    <button id="win-min" type="button" title="کوچک کردن">─</button>
+    <button id="win-max" type="button" title="بزرگ / بازیابی">□</button>
+    <button id="win-close" type="button" class="close" title="بستن">✕</button>
+  </div>
+</div>
 
 <div class="app">
   <aside class="sidebar">
@@ -567,7 +616,7 @@
 var PERSIAN_MONTHS = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور',
                      'مهر','آبان','آذر','دی','بهمن','اسفند'];
 var PERSIAN_WEEKDAYS = ['ش','ی','د','س','چ','پ','ج'];
-var APP_VERSION = '1.2.0';
+var APP_VERSION = '1.3.0';
 
 var MEETING_STATUS = [
   ['planned','برنامه‌ریزی‌شده'],
@@ -798,10 +847,15 @@ async function apiGet(){
 async function apiPost(data, revision){
   return window.electronAPI.saveData(revision, data);
 }
-function storageMessage(text, error){
+var storageMsgTimer = null;
+function storageMessage(text, error, sticky){
   var box = $('#storage-status');
   box.textContent = text;
   box.classList.toggle('error', !!error);
+  if(storageMsgTimer){ clearTimeout(storageMsgTimer); storageMsgTimer = null; }
+  if(!error && !sticky && text){
+    storageMsgTimer = setTimeout(function(){ box.textContent = ''; }, 2500);
+  }
 }
 async function loadFromStorage(){
   var result = await apiGet();
@@ -826,7 +880,7 @@ async function saveToStorage(){
   try{
     var resp = await apiPost(buildPayload(), revision);
     revision = resp.revision;
-    storageMessage('ذخیره شد — meeting-data.sqlite3');
+    storageMessage('ذخیره شد');
     scheduleSync();
     return true;
   }catch(e){
@@ -1254,7 +1308,7 @@ function dateKey(value){
   try{ var d = parseJalali(s); return d && d.jy >= 1000 ? formatJalali(d) : ''; }
   catch(e){return '';}
 }
-var dashboardPerson = '', dashboardFilter = '';
+var dashboardPerson = '', dashboardFilter = '', dashboardQ = '', dashboardLate = false;
 function renderDashboard(root){
   root.replaceChildren();
   var names = new Set(state.contacts), rows = [];
@@ -1262,46 +1316,164 @@ function renderDashboard(root){
   var clean = function(s){ return String(s || '').trim().replace(/ي/g,'ی').replace(/ك/g,'ک'); };
   names = new Set(Array.from(names, clean).filter(Boolean));
   state.meetings.forEach(function(m){
-    (m.attendees || []).forEach(function(a){if(clean(a.name)) names.add(clean(a.name));});
+    (m.attendees || []).forEach(function(a){ if(clean(a.name)) names.add(clean(a.name)); });
     (m.resolutions || []).forEach(function(r){
       var owner = clean(r.owner), hist = r.history || [], due = dateKey(r.due);
       if(owner) names.add(owner);
-      var actors = hist.map(function(h){return clean(h.actor);}).filter(Boolean);
-      actors.forEach(function(n){names.add(n);});
+      var actors = hist.map(function(h){ return clean(h.actor); }).filter(Boolean);
+      actors.forEach(function(n){ names.add(n); });
       var pending = r.status !== 'done' && r.status !== 'cancelled';
-      rows.push({m:m,r:r,owner:owner,actors:actors,hist:hist,late:!!(pending && due && due < today)});
+      rows.push({ m:m, r:r, owner:owner, actors:actors, hist:hist, due:due, late:!!(pending && due && due < today) });
     });
   });
-  var person = el('select'), filter = el('select');
-  fillSelect(person, [['','همه افراد']].concat(Array.from(names).sort(function(a,b){return a.localeCompare(b,'fa');}).map(function(n){return [n,n];})), dashboardPerson);
-  fillSelect(filter, [['','همه وضعیت‌ها'],['late','از مهلت گذشته'],['none','بدون اقدام ثبت‌شده']].concat(RESOLUTION_STATUS), dashboardFilter);
-  person.onchange = function(){dashboardPerson = person.value; renderDashboard(root);};
-  filter.onchange = function(){dashboardFilter = filter.value; renderDashboard(root);};
-  var relevant = rows.filter(function(x){return !dashboardPerson || x.owner === dashboardPerson || x.actors.includes(dashboardPerson);});
-  var meetings = state.meetings.filter(function(m){return !dashboardPerson ||
-    (m.attendees || []).some(function(a){return clean(a.name) === dashboardPerson && a.status !== 'absent' && a.status !== 'excused';}) ||
-    relevant.some(function(x){return x.m === m;});});
-  root.append(el('h2',{text:'داشبورد جلسات و مصوبات'}),
-    el('div',{class:'editor-toolbar'}, [el('label',{},[el('span',{text:'فرد: '}),person]),el('label',{},[el('span',{text:'فیلتر: '}),filter])]),
-    el('p',{text:'جلسات: '+ meetings.length +' | مصوبات: '+ relevant.length +' | اقدامات ثبت‌شده: '+ relevant.reduce(function(n,x){return n+x.hist.length;},0) +' | از مهلت گذشته: '+ relevant.filter(function(x){return x.late;}).length}),
-    el('p',{text:'«اقدامی به نام مسئول ثبت نشده» یعنی سابقه‌ای با نام او وجود ندارد؛ نه اینکه حتماً اقدامی انجام نشده باشد.'}));
-  var shown = relevant.filter(function(x){return !dashboardFilter || (dashboardFilter === 'late' ? x.late : dashboardFilter === 'none' ? !x.hist.length : (x.r.status || 'open') === dashboardFilter);});
-  shown.sort(function(a,b){return Number(b.late)-Number(a.late);});
-  if(!shown.length) root.append(el('p',{text:'مصوبه‌ای مطابق این فیلتر نیست.'}));
-  shown.forEach(function(x){
-    var r=x.r, m=x.m;
-    var actionList = x.hist.map(function(h){return el('li',{text:[h.date || 'بدون تاریخ',h.actor || 'انجام‌دهنده ثبت نشده',h.note || 'بدون شرح'].join(' — ')});});
-    var card = el('div',{class:'card'},[el('div',{class:'card-body'},[
-      el('h3',{text:r.title || 'مصوبه بدون عنوان'}),
-      el('p',{text:'مسئول: '+(r.owner || 'تعیین نشده')+' | وضعیت: '+labelOf(RESOLUTION_STATUS,r.status || 'open')+' | پیشرفت: '+(Number(r.progress)||0)+'٪ | مهلت: '+(r.due || 'تعیین نشده')+(x.late?' — از مهلت گذشته':'')+(r.due && !dateKey(r.due)?' — تاریخ نامعتبر':'')}),
-      el('p',{text:!x.owner ? 'مسئول تعیین نشده' : x.actors.includes(x.owner) ? 'اقدام به نام مسئول ثبت شده' : 'اقدامی به نام مسئول ثبت نشده'}),
-      actionList.length ? el('ul',{},actionList) : el('p',{text:'هیچ اقدامی ثبت نشده'}),
-      el('button',{text:'باز کردن جلسه: '+(m.title || 'بدون عنوان'),onclick:function(){state.activeId=m.id;state.view='editor';saveToStorage();render();}})
-    ])]);
-    root.append(card);
-  });
-}
 
+  root.append(el('div', { class:'dash-head' }, [
+    el('h2', { text:'داشبورد جلسات و مصوبات' }),
+    el('span', { class:'dash-sub', style:'margin:0', text:'جمع‌بندی مصوبات، وضعیت اقدامات و عملکرد افراد' })
+  ]));
+
+  var person = el('select'), filter = el('select');
+  fillSelect(person, [['','همه افراد']].concat(Array.from(names).sort(function(a,b){ return a.localeCompare(b,'fa'); }).map(function(n){ return [n,n]; })), dashboardPerson);
+  fillSelect(filter, [['','همه وضعیت‌ها'],['late','از مهلت گذشته'],['none','بدون اقدام ثبت‌شده']].concat(RESOLUTION_STATUS), dashboardFilter);
+  person.onchange = function(){ dashboardPerson = person.value; renderDashboard(root); };
+  filter.onchange = function(){ dashboardFilter = filter.value; renderDashboard(root); };
+  var qInput = el('input', { type:'text', placeholder:'عنوان مصوبه، مسئول، جلسه…', value: dashboardQ });
+  qInput.oninput = function(){ dashboardQ = qInput.value; renderDashboard(root); };
+  var lateBox = el('input', { type:'checkbox', style:'width:auto' });
+  lateBox.checked = dashboardLate;
+  lateBox.onchange = function(){ dashboardLate = lateBox.checked; renderDashboard(root); };
+  root.append(el('div', { class:'card' }, [el('div', { class:'card-body' }, [
+    el('div', { class:'meta-grid' }, [
+      el('label', { class:'field' }, [el('span', { text:'فرد' }), person]),
+      el('label', { class:'field' }, [el('span', { text:'وضعیت' }), filter]),
+      el('label', { class:'field' }, [el('span', { text:'جست‌وجو' }), qInput]),
+      el('label', { class:'field', style:'flex-direction:row;align-items:center;gap:6px' }, [lateBox, el('span', { text:'فقط از مهلت گذشته' })])
+    ])
+  ])]));
+
+  var q = dashboardQ.trim().toLowerCase();
+  var relevant = rows.filter(function(x){
+    if(dashboardPerson && x.owner !== dashboardPerson && x.actors.indexOf(dashboardPerson) === -1) return false;
+    if(dashboardFilter === 'late' && !x.late) return false;
+    if(dashboardFilter === 'none' && x.hist.length) return false;
+    if(dashboardFilter && dashboardFilter !== 'late' && dashboardFilter !== 'none' && (x.r.status || 'open') !== dashboardFilter) return false;
+    if(dashboardLate && !x.late) return false;
+    if(q){
+      var hay = [x.r.title, x.r.owner, x.m.title].concat(x.hist.map(function(h){ return (h.actor || '') + ' ' + (h.note || ''); })).join(' ').toLowerCase();
+      if(hay.indexOf(q) === -1) return false;
+    }
+    return true;
+  });
+  relevant.sort(function(a,b){ return Number(b.late) - Number(a.late); });
+
+  var meetings = state.meetings.filter(function(m){
+    return !dashboardPerson ||
+      (m.attendees || []).some(function(a){ return clean(a.name) === dashboardPerson && a.status !== 'absent' && a.status !== 'excused'; }) ||
+      relevant.some(function(x){ return x.m === m; });
+  });
+
+  var countStatus = function(st){ return relevant.filter(function(x){ return (x.r.status || 'open') === st; }).length; };
+  var actionsCount = relevant.reduce(function(n,x){ return n + x.hist.length; }, 0);
+  var lateCount = relevant.filter(function(x){ return x.late; }).length;
+
+  root.append(el('div', { class:'admin-stats' }, [
+    ['جلسات', meetings.length],
+    ['مصوبات', relevant.length],
+    ['باز', countStatus('open')],
+    ['در جریان', countStatus('in_progress')],
+    ['انجام شد', countStatus('done')],
+    ['لغو شد', countStatus('cancelled')],
+    ['از مهلت گذشته', lateCount],
+    ['اقدامات ثبت‌شده', actionsCount]
+  ].map(function(s){
+    return el('div', { class:'admin-stat' }, [el('b', { text:String(s[1]) }), el('span', { text:s[0] })]);
+  })));
+
+  var tableWrap = el('div', { class:'table-wrap' });
+  var table = el('table', { class:'admin-table' });
+  table.appendChild(el('thead', {}, [el('tr', {}, ['جلسه','مصوبه','مسئول','وضعیت','پیشرفت','مهلت','اقدامات',''].map(function(h){
+    return el('th', { text:h });
+  }))]));
+  var tbody = el('tbody');
+  relevant.forEach(function(x){
+    var st = x.r.status || 'open';
+    var pct = Math.max(0, Math.min(100, Number(x.r.progress) || 0));
+    var prog = el('span', { class:'prog' }, [
+      el('span', { class:'prog-track' }, [el('span', { class:'prog-fill', style:'width:' + pct + '%' })]),
+      el('span', { text: pct + '٪' })
+    ]);
+    tbody.appendChild(el('tr', {}, [
+      el('td', { text: x.m.title || 'بدون عنوان' }),
+      el('td', { text: x.r.title || 'بدون عنوان' }),
+      el('td', { text: x.r.owner || '—' }),
+      el('td', {}, [
+        el('span', { class:'pill ' + st, text: labelOf(RESOLUTION_STATUS, st) }),
+        x.late ? el('span', { class:'pill late', text:'از مهلت گذشته', style:'margin-right:4px' }) : null
+      ]),
+      el('td', {}, [prog]),
+      el('td', { text: x.due || x.r.due || '—' }),
+      el('td', {}, x.hist.length ? x.hist.map(function(h){
+        return el('div', { text:[h.date || 'بدون تاریخ', h.actor || 'بدون نام', h.note || ''].join(' — ') });
+      }) : [el('span', { class:'muted', text:'—' })]),
+      el('td', {}, [el('button', { class:'ghost', text:'باز کردن', onclick: function(){ state.activeId = x.m.id; state.view = 'editor'; saveToStorage(); render(); } })])
+    ]));
+  });
+  table.appendChild(tbody);
+  tableWrap.appendChild(table);
+  root.append(el('section', { class:'card' }, [
+    el('div', { class:'card-head' }, [el('span', { class:'card-title', text:'مصوبات و اقدامات' })]),
+    el('div', { class:'card-body' }, [relevant.length ? tableWrap : el('p', { class:'muted', text:'مصوبه‌ای مطابق این فیلتر نیست.' })])
+  ]));
+
+  var people = {};
+  relevant.forEach(function(x){
+    var keys = {};
+    if(x.owner) keys[x.owner] = true;
+    x.actors.forEach(function(a){ keys[a] = true; });
+    Object.keys(keys).forEach(function(n){
+      if(!people[n]) people[n] = { name:n, total:0, open:0, in_progress:0, done:0, late:0 };
+      var p = people[n];
+      p.total += 1;
+      var st = x.r.status || 'open';
+      if(st === 'open') p.open += 1;
+      else if(st === 'in_progress') p.in_progress += 1;
+      else if(st === 'done') p.done += 1;
+      if(x.late) p.late += 1;
+    });
+  });
+  var peopleList = Object.keys(people).map(function(k){ return people[k]; }).sort(function(a,b){
+    return (b.late - a.late) || (b.total - a.total) || a.name.localeCompare(b.name,'fa');
+  });
+  if(peopleList.length){
+    var ptable = el('table', { class:'admin-table' });
+    ptable.appendChild(el('thead', {}, [el('tr', {}, ['فرد','مصوبات','باز','در جریان','انجام شد','از مهلت گذشته'].map(function(h){
+      return el('th', { text:h });
+    }))]));
+    var pbody = el('tbody');
+    peopleList.forEach(function(p){
+      pbody.appendChild(el('tr', {
+        class:'person-row' + (dashboardPerson === p.name ? ' active' : ''),
+        title:'فیلتر روی این فرد',
+        onclick: function(){ dashboardPerson = dashboardPerson === p.name ? '' : p.name; renderDashboard(root); }
+      }, [
+        el('td', { text: p.name }),
+        el('td', { text: String(p.total) }),
+        el('td', { text: String(p.open) }),
+        el('td', { text: String(p.in_progress) }),
+        el('td', { text: String(p.done) }),
+        el('td', {}, [p.late ? el('span', { class:'pill late', text: String(p.late) }) : el('span', { class:'muted', text:'—' })])
+      ]));
+    });
+    ptable.appendChild(pbody);
+    root.append(el('section', { class:'card' }, [
+      el('div', { class:'card-head' }, [el('span', { class:'card-title', text:'وضعیت افراد' })]),
+      el('div', { class:'card-body' }, [
+        el('div', { class:'table-wrap' }, [ptable]),
+        el('p', { class:'muted', style:'font-size:11.5px;margin:8px 0 0', text:'برای فیلتر کردن مصوبات یک فرد، روی سطر او کلیک کنید.' })
+      ])
+    ]));
+  }
+}
 function currentMeeting(){
   for(var i=0;i<state.meetings.length;i++)
     if(state.meetings[i].id === state.activeId) return state.meetings[i];
@@ -2987,7 +3159,7 @@ function buildServerCard(){
 
 /* ---------------- management view (admin / manager) ---------------- */
 
-var adminState = { users: [], workspaces: [], filterUser:'', filterPerson:'', filterStatus:'', filterLate:false, filterQ:'', error:'' };
+var adminState = { users: [], workspaces: [], filterUser:'', filterPerson:'', filterStatus:'', filterLate:false, filterQ:'', error:'', tab:'dashboard' };
 var adminContent = null;
 var adminUpdateBox = null;
 var serverUpdateState = { info:null, busy:false, error:'', message:'' };
@@ -3006,6 +3178,10 @@ function renderAdmin(){
   viewAdmin.appendChild(el('div', { class:'editor-toolbar' }, [
     el('h2', { text:'مدیریت و جمع‌بندی', style:'margin:0;flex:1' }),
     el('button', { type:'button', text:'به‌روزرسانی', onclick: function(){ loadAdminData(); } })
+  ]));
+  viewAdmin.appendChild(el('div', { class:'admin-tabs' }, [
+    el('button', { type:'button', class: adminState.tab === 'dashboard' ? 'active' : '', text:'داشبورد مدیریتی', onclick: function(){ adminState.tab = 'dashboard'; renderAdmin(); } }),
+    el('button', { type:'button', class: adminState.tab === 'manage' ? 'active' : '', text:'تنظیمات مدیریت', onclick: function(){ adminState.tab = 'manage'; renderAdmin(); } })
   ]));
   adminContent = el('div');
   viewAdmin.appendChild(adminContent);
@@ -3151,12 +3327,11 @@ function renderAdminContent(){
     adminContent.appendChild(el('p', { style:'color:var(--bad-ink)', text:'بارگیری ناموفق بود: ' + adminState.error }));
     return;
   }
-  if(!adminUpdateBox) adminUpdateBox = el('div');
-  adminContent.appendChild(el('section', { class:'card' }, [
-    el('div', { class:'card-head' }, [el('span', { class:'card-title', text:'سرور و به‌روزرسانی' })]),
-    el('div', { class:'card-body' }, [adminUpdateBox])
-  ]));
-  renderServerUpdateCard();
+  if(adminState.tab === 'manage') renderAdminManage();
+  else renderAdminDashboard();
+}
+
+function renderAdminDashboard(){
   var rows = adminCollectRows();
 
   var persons = {};
@@ -3260,6 +3435,15 @@ function renderAdminContent(){
     el('div', { class:'card-head' }, [el('span', { class:'card-title', text:'مصوبات و اقدامات' })]),
     el('div', { class:'card-body' }, [shown.length ? tableWrap : el('p', { class:'muted', text:'مصوبه‌ای مطابق این فیلتر نیست.' })])
   ]));
+}
+
+function renderAdminManage(){
+  if(!adminUpdateBox) adminUpdateBox = el('div');
+  adminContent.appendChild(el('section', { class:'card' }, [
+    el('div', { class:'card-head' }, [el('span', { class:'card-title', text:'سرور و به‌روزرسانی' })]),
+    el('div', { class:'card-body' }, [adminUpdateBox])
+  ]));
+  renderServerUpdateCard();
 
   /* users table */
   var utbody = el('tbody');
@@ -3348,7 +3532,6 @@ function renderAdminContent(){
     ]));
   }
 }
-
 /* ============================================================
    INIT
    ============================================================ */
@@ -3369,6 +3552,20 @@ async function init(){
     e.target.value = '';
   });
 
+  /* Custom window titlebar */
+  if(window.electronAPI.windowMinimize){
+    $('#win-min').addEventListener('click', function(){ window.electronAPI.windowMinimize(); });
+    $('#win-max').addEventListener('click', function(){ window.electronAPI.windowToggleMaximize(); });
+    $('#win-close').addEventListener('click', function(){ window.electronAPI.windowClose(); });
+    $('#titlebar').addEventListener('dblclick', function(e){
+      if(e.target && e.target.closest && e.target.closest('.titlebar-controls')) return;
+      window.electronAPI.windowToggleMaximize();
+    });
+    if(window.electronAPI.onWindowMaximized){
+      window.electronAPI.onWindowMaximized(function(max){ $('#win-max').textContent = max ? '❐' : '□'; });
+    }
+  }
+
   /* App version + background update notification */
   try{
     var ver = await window.electronAPI.getVersion();
@@ -3376,7 +3573,7 @@ async function init(){
   }catch(e){ /* keep fallback */ }
   if(window.electronAPI.onUpdateAvailable){
     window.electronAPI.onUpdateAvailable(function(info){
-      storageMessage('نسخهٔ جدید ' + (info && info.version ? info.version : '') + ' موجود است — تنظیمات ← بروز‌رسانی برنامه');
+      storageMessage('نسخهٔ جدید ' + (info && info.version ? info.version : '') + ' موجود است — تنظیمات ← بروز‌رسانی برنامه', false, true);
     });
   }
 
@@ -3425,7 +3622,7 @@ async function init(){
   }
 
   if(!hadStoredData) saveToStorage();
-  else storageMessage('داده‌ها از meeting-data.sqlite3 بارگیری شدند.');
+  else storageMessage('داده‌ها بارگیری شدند.');
   try{ await refreshSyncStatus(); }catch(e){ /* ignore */ }
   renderContacts();
   render();
