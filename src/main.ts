@@ -106,6 +106,7 @@ function createWindow(): void {
     title: APP_NAME,
     backgroundColor: '#f4f5f9',
     show: false,
+    frame: false,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -115,6 +116,8 @@ function createWindow(): void {
   });
 
   mainWindow.once('ready-to-show', () => mainWindow?.show());
+  mainWindow.on('maximize', () => mainWindow?.webContents.send('window-maximized', true));
+  mainWindow.on('unmaximize', () => mainWindow?.webContents.send('window-maximized', false));
   mainWindow.on('closed', () => {
     mainWindow = null;
   });
@@ -235,6 +238,21 @@ ipcMain.handle('backup-json', async (_event, { payload }: { payload: any }) => {
 });
 
 ipcMain.handle('get-version', () => app.getVersion());
+
+ipcMain.handle('window-minimize', () => {
+  mainWindow?.minimize();
+});
+
+ipcMain.handle('window-toggle-maximize', () => {
+  if (!mainWindow) return false;
+  if (mainWindow.isMaximized()) mainWindow.unmaximize();
+  else mainWindow.maximize();
+  return mainWindow.isMaximized();
+});
+
+ipcMain.handle('window-close', () => {
+  mainWindow?.close();
+});
 
 ipcMain.handle('update-check', async () => {
   const current = app.getVersion();

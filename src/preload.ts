@@ -6,6 +6,14 @@ contextBridge.exposeInMainWorld('electronAPI', {
   saveFile: (filename: string, html: string) => ipcRenderer.invoke('save-file', { filename, html }),
   backupJson: (payload: any) => ipcRenderer.invoke('backup-json', { payload }),
   getVersion: () => ipcRenderer.invoke('get-version'),
+  windowMinimize: () => ipcRenderer.invoke('window-minimize'),
+  windowToggleMaximize: () => ipcRenderer.invoke('window-toggle-maximize'),
+  windowClose: () => ipcRenderer.invoke('window-close'),
+  onWindowMaximized: (func: (maximized: boolean) => void) => {
+    const handler = (_event: any, maximized: boolean) => func(maximized);
+    ipcRenderer.on('window-maximized', handler);
+    return () => ipcRenderer.removeListener('window-maximized', handler);
+  },
   updateCheck: () => ipcRenderer.invoke('update-check'),
   updateDownload: () => ipcRenderer.invoke('update-download'),
   updateInstall: () => ipcRenderer.invoke('update-install'),
