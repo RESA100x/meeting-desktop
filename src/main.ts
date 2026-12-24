@@ -369,6 +369,7 @@ async function serverRequest(
   apiPath: string,
   body?: any,
   tokenOverride?: string,
+  timeoutMs?: number,
 ): Promise<ServerResponse> {
   const cfg = readSyncConfig();
   if (!cfg.serverUrl) throw new Error('آدرس سرور تنظیم نشده است.');
@@ -378,7 +379,7 @@ async function serverRequest(
   if (token) headers.Authorization = 'Bearer ' + token;
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 20000);
+  const timer = setTimeout(() => controller.abort(), timeoutMs || 20000);
   try {
     const res = await fetch(url, {
       method,
@@ -545,4 +546,30 @@ ipcMain.handle('admin-delete-user', async (_event, payload: { id: number }) => {
   const resp = await serverRequest('DELETE', '/api/admin/users/' + payload.id);
   if (!resp.ok) throw new Error(serverErrorText(resp));
   return { ok: true };
+});
+
+ipcMain.handle('server-update-check', async () => {
+  const resp = await serverRequest('GET', '/api/admin/server-update', undefined, undefined, 30000);
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  return resp.data;
+});
+
+ipcMain.handle('server-update-apply', async () => {
+  const resp = await serverRequest('POST', '/api/admin/server-update', {}, undefined, 180000);
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  return resp.data;
+});
+
+ipcMain.handle('server-health', async () => {
+  const cfg = readSyncConfig();
+  if (!cfg.serverUrl) throw new Error('آدرس سرور تنظیم نشده است.');
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 4000);
+  try {
+    const res = await fetch(cfg.serverUrl + '/api/health', { signal: controller.signal });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    return await res.json();
+  } finally {
+    clearTimeout(timer);
+  }
 });

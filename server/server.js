@@ -15,12 +15,30 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { execFileSync, spawn } = require('node:child_process');
 const { DatabaseSync } = require('node:sqlite');
 
-const SERVER_VERSION = '1.0.0';
 const SERVER_DIR = __dirname;
 const CONFIG_PATH = path.join(SERVER_DIR, 'config.json');
 const ADMIN_HTML_PATH = path.join(SERVER_DIR, 'admin.html');
+const VERSION_PATH = path.join(SERVER_DIR, 'VERSION');
+const UPDATES_DIR = path.join(SERVER_DIR, 'updates');
+const LAST_UPDATE_PATH = path.join(UPDATES_DIR, 'last-update.json');
+
+/* Source of server updates (GitHub). Desktop releases live in the same repo. */
+const UPDATE_OWNER = 'RESA100x';
+const UPDATE_REPO = 'meeting-desktop';
+const UPDATE_BRANCH = 'main';
+
+function readServerVersion() {
+  try {
+    const raw = fs.readFileSync(VERSION_PATH, 'utf8').trim().split(/\s+/)[0];
+    if (/^v?\d+\.\d+\.\d+/.test(raw)) return raw.replace(/^v/, '');
+  } catch { /* fall through */ }
+  return '1.2.0';
+}
+
+const SERVER_VERSION = readServerVersion();
 
 const DEFAULT_CONFIG = {
   port: 8787,
@@ -133,7 +151,7 @@ function authenticate(req, db) {
 
 /* ---------------- http helpers ---------------- */
 
-function sendJson(res, status, obj) {
+function sendJson(res, status, obj, onDone) {
   const raw = Buffer.from(JSON.stringify(obj), 'utf8');
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
@@ -141,7 +159,7 @@ function sendJson(res, status, obj) {
     'Cache-Control': 'no-store',
     'X-Content-Type-Options': 'nosniff',
   });
-  res.end(raw);
+  res.end(raw, onDone);
 }
 
 function sendText(res, status, text, contentType) {
@@ -192,11 +210,211 @@ function publicUser(row) {
   };
 }
 
+/* ---------------- server self-update (GitHub) ---------------- */
+
+function parseVersion(value) {
+  const m = /^v?(\d+)\.(\d+)\.(\d+)/.exec(String(value || '').trim());
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+}
+
+function compareVersions(a, b) {
+  const pa = parseVersion(a);
+  const pb = parseVersion(b);
+  if (!pa || !pb) return 0;
+  for (let i = 0; i < 3; i += 1) {
+    if (pa[i] !== pb[i]) return pa[i] < pb[i] ? -1 : 1;
+  }
+  return 0;
+}
+
+async function fetchWithTimeout(url, options, timeoutMs) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs || 20000);
+  try {
+    return await fetch(url, Object.assign({}, options, { signal: controller.signal }));
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function readLastUpdate() {
+  try {
+    return JSON.parse(fs.readFileSync(LAST_UPDATE_PATH, 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+function writeLastUpdate(info) {
+  try {
+    fs.mkdirSync(UPDATES_DIR, { recursive: true });
+    fs.writeFileSync(LAST_UPDATE_PATH, JSON.stringify(info, null, 2), 'utf8');
+  } catch (err) {
+    console.warn('last-update.json: ' + err.message);
+  }
+}
+
+async function checkServerUpdate() {
+  const url = 'https://raw.githubusercontent.com/' + UPDATE_OWNER + '/' + UPDATE_REPO + '/' +
+    UPDATE_BRANCH + '/server/VERSION?t=' + Date.now();
+  const res = await fetchWithTimeout(url, {
+    headers: { 'User-Agent': 'meeting-desktop-server/' + SERVER_VERSION, 'Cache-Control': 'no-cache' },
+  }, 15000);
+  if (!res.ok) throw new Error('بررسی نسخه در گیت‌هاب ناموفق بود (HTTP ' + res.status + ')');
+  const latest = (await res.text()).trim().split(/\s+/)[0].replace(/^v/, '');
+  if (!parseVersion(latest)) throw new Error('فایل نسخه در گیت‌هاب نامعتبر است.');
+  return {
+    currentVersion: SERVER_VERSION,
+    latestVersion: latest,
+    updateAvailable: compareVersions(latest, SERVER_VERSION) > 0,
+    checkedAt: nowIso(),
+    source: UPDATE_OWNER + '/' + UPDATE_REPO + '@' + UPDATE_BRANCH,
+  };
+}
+
+const UPDATE_PROTECTED_NAMES = new Set([
+  'config.json',
+  'data',
+  'logs',
+  'updates',
+  'node_modules',
+  '.git',
+  'run-server.cmd',
+]);
+
+function isProtectedUpdateName(name) {
+  return UPDATE_PROTECTED_NAMES.has(name) || /\.(db|sqlite3)(-wal|-shm)?$/i.test(name);
+}
+
+function copyServerFiles(srcDir, destDir, copied) {
+  fs.mkdirSync(destDir, { recursive: true });
+  for (const entry of fs.readdirSync(srcDir, { withFileTypes: true })) {
+    const name = entry.name;
+    if (isProtectedUpdateName(name)) continue;
+    const src = path.join(srcDir, name);
+    const dest = path.join(destDir, name);
+    if (entry.isDirectory()) {
+      copyServerFiles(src, dest, copied);
+    } else if (entry.isFile()) {
+      fs.copyFileSync(src, dest);
+      if (copied) copied.push(name);
+    }
+  }
+}
+
+function extractZip(zipPath, destDir) {
+  if (process.platform === 'win32') {
+    try {
+      execFileSync('tar.exe', ['-xf', zipPath, '-C', destDir], { stdio: 'pipe', timeout: 120000 });
+      return;
+    } catch { /* fall back to PowerShell */ }
+    const psExe = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+    const q = (s) => "'" + String(s).replace(/'/g, "''") + "'";
+    execFileSync(psExe, [
+      '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command',
+      'Expand-Archive -LiteralPath ' + q(zipPath) + ' -DestinationPath ' + q(destDir) + ' -Force',
+    ], { stdio: 'pipe', timeout: 120000 });
+    return;
+  }
+  execFileSync('unzip', ['-o', '-q', zipPath, '-d', destDir], { stdio: 'pipe', timeout: 120000 });
+}
+
+async function applyServerUpdate() {
+  const check = await checkServerUpdate();
+  if (!check.updateAvailable) {
+    return { ok: true, upToDate: true, currentVersion: check.currentVersion, latestVersion: check.latestVersion };
+  }
+
+  const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
+  const workDir = path.join(UPDATES_DIR, 'work-' + stamp);
+  const zipPath = path.join(workDir, 'source.zip');
+  fs.mkdirSync(workDir, { recursive: true });
+
+  try {
+    const zipUrl = 'https://github.com/' + UPDATE_OWNER + '/' + UPDATE_REPO + '/archive/refs/heads/' + UPDATE_BRANCH + '.zip';
+    const res = await fetchWithTimeout(zipUrl, {
+      headers: { 'User-Agent': 'meeting-desktop-server/' + SERVER_VERSION },
+    }, 120000);
+    if (!res.ok) throw new Error('دریافت بستهٔ به‌روزرسانی ناموفق بود (HTTP ' + res.status + ')');
+    fs.writeFileSync(zipPath, Buffer.from(await res.arrayBuffer()));
+
+    extractZip(zipPath, workDir);
+
+    let srcServer = null;
+    for (const entry of fs.readdirSync(workDir, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const candidate = path.join(workDir, entry.name, 'server');
+      if (fs.existsSync(path.join(candidate, 'server.js'))) { srcServer = candidate; break; }
+    }
+    if (!srcServer) throw new Error('ساختار بستهٔ به‌روزرسانی نامعتبر است (پوشهٔ server پیدا نشد).');
+
+    let newVersion = check.latestVersion;
+    try {
+      const v = fs.readFileSync(path.join(srcServer, 'VERSION'), 'utf8').trim().split(/\s+/)[0].replace(/^v/, '');
+      if (parseVersion(v)) newVersion = v;
+    } catch { /* keep latest from check */ }
+    if (compareVersions(newVersion, SERVER_VERSION) <= 0) {
+      throw new Error('بستهٔ دریافتی نسخهٔ جدیدتری ندارد (' + newVersion + ').');
+    }
+
+    /* Keep a rollback copy of the current server files. */
+    const rollbackDir = path.join(UPDATES_DIR, 'rollback-' + stamp);
+    copyServerFiles(SERVER_DIR, rollbackDir, null);
+
+    const copied = [];
+    copyServerFiles(srcServer, SERVER_DIR, copied);
+    if (copied.indexOf('server.js') === -1) throw new Error('فایل server.js در بستهٔ به‌روزرسانی نبود.');
+
+    writeLastUpdate({ at: nowIso(), ok: true, from: SERVER_VERSION, to: newVersion, files: copied.length });
+    return { ok: true, upToDate: false, from: SERVER_VERSION, to: newVersion, restarting: true };
+  } catch (err) {
+    writeLastUpdate({ at: nowIso(), ok: false, from: SERVER_VERSION, to: check.latestVersion, error: err.message });
+    throw err;
+  } finally {
+    try { fs.rmSync(workDir, { recursive: true, force: true }); } catch { /* ignore */ }
+  }
+}
+
+function pruneUpdatesDir() {
+  try {
+    const dirs = fs.readdirSync(UPDATES_DIR, { withFileTypes: true })
+      .filter((e) => e.isDirectory())
+      .map((e) => ({ name: e.name, time: fs.statSync(path.join(UPDATES_DIR, e.name)).mtimeMs }))
+      .sort((a, b) => b.time - a.time);
+    for (const d of dirs.slice(3)) {
+      try { fs.rmSync(path.join(UPDATES_DIR, d.name), { recursive: true, force: true }); } catch { /* ignore */ }
+    }
+  } catch { /* ignore */ }
+}
+
+function scheduleServerRestart(db) {
+  const finish = () => {
+    try { db.close(); } catch { /* ignore */ }
+    /* Under run-server.cmd (MM_SUPERVISED=1) the loop restarts us. Otherwise re-exec ourselves. */
+    if (process.env.MM_SUPERVISED !== '1') {
+      try {
+        const child = spawn(process.execPath, [path.join(SERVER_DIR, 'server.js')].concat(process.argv.slice(2)), {
+          cwd: SERVER_DIR,
+          detached: true,
+          stdio: 'inherit',
+          windowsHide: true,
+        });
+        child.unref();
+      } catch (err) {
+        console.error('restart failed: ' + err.message);
+      }
+    }
+    process.exit(0);
+  };
+  setTimeout(finish, 500);
+}
+
 /* ---------------- route handlers ---------------- */
 
 function makeApp(cfg, db) {
   const loginAttempts = new Map();
   const maxBody = cfg.maxBodyBytes;
+  let updateInProgress = false;
 
   function checkLoginRate(ip, username) {
     const key = ip + '|' + String(username || '').toLowerCase();
@@ -477,6 +695,47 @@ function makeApp(cfg, db) {
       });
     }
 
+    /* ---------------- server self-update ---------------- */
+
+    if (method === 'GET' && pathname === '/api/admin/server-update') {
+      const user = requireRole(req, res, ['admin', 'manager']);
+      if (!user) return;
+      let check;
+      let checkError = null;
+      try {
+        check = await checkServerUpdate();
+      } catch (err) {
+        checkError = err.message;
+        check = { currentVersion: SERVER_VERSION, latestVersion: null, updateAvailable: false, checkedAt: nowIso() };
+      }
+      return sendJson(res, 200, Object.assign({}, check, {
+        checkError,
+        lastUpdate: readLastUpdate(),
+        updateInProgress,
+        supervised: process.env.MM_SUPERVISED === '1',
+      }));
+    }
+
+    if (method === 'POST' && pathname === '/api/admin/server-update') {
+      const user = requireRole(req, res, ['admin']);
+      if (!user) return;
+      if (updateInProgress) {
+        return sendJson(res, 409, { error: 'به‌روزرسانی دیگری در حال انجام است.' });
+      }
+      updateInProgress = true;
+      try {
+        const result = await applyServerUpdate();
+        if (result.upToDate) {
+          updateInProgress = false;
+          return sendJson(res, 200, result);
+        }
+        return sendJson(res, 200, result, () => scheduleServerRestart(db));
+      } catch (err) {
+        updateInProgress = false;
+        return sendJson(res, 500, { error: err.message || 'به‌روزرسانی سرور ناموفق بود.' });
+      }
+    }
+
     return sendJson(res, 404, { error: 'Not found' });
   }
 
@@ -552,6 +811,11 @@ function parseArgs(argv) {
 }
 
 async function runCli(args, cfg, db) {
+  if (args.version) {
+    console.log(SERVER_VERSION);
+    return true;
+  }
+
   if (args.help) {
     console.log([
       'Meeting Maker sync server',
@@ -561,6 +825,7 @@ async function runCli(args, cfg, db) {
       '  node server.js --list-users',
       '  node server.js --backup <file.db>                  بکاپ امن دیتابیس (VACUUM INTO)',
       '  node server.js --port <n>                        اجرا روی پورت دیگر',
+      '  node server.js --version                         نمایش نسخه سرور',
     ].join('\n'));
     return true;
   }
@@ -642,6 +907,7 @@ async function main() {
   const args = parseArgs(process.argv.slice(2));
   const cfg = loadConfig();
   if (args.port !== undefined) cfg.port = Number(args.port);
+  pruneUpdatesDir();
   const db = openDb(cfg);
 
   const handled = await runCli(args, cfg, db);

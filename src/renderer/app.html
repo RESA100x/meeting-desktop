@@ -567,7 +567,7 @@
 var PERSIAN_MONTHS = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور',
                      'مهر','آبان','آذر','دی','بهمن','اسفند'];
 var PERSIAN_WEEKDAYS = ['ش','ی','د','س','چ','پ','ج'];
-var APP_VERSION = '1.1.0';
+var APP_VERSION = '1.2.0';
 
 var MEETING_STATUS = [
   ['planned','برنامه‌ریزی‌شده'],
@@ -2989,10 +2989,13 @@ function buildServerCard(){
 
 var adminState = { users: [], workspaces: [], filterUser:'', filterPerson:'', filterStatus:'', filterLate:false, filterQ:'', error:'' };
 var adminContent = null;
+var adminUpdateBox = null;
+var serverUpdateState = { info:null, busy:false, error:'', message:'' };
 
 function renderAdmin(){
   viewAdmin.innerHTML = '';
   adminContent = null;
+  adminUpdateBox = null;
   if(!canManage()){
     viewAdmin.appendChild(el('div', { class:'card' }, [el('div', { class:'card-body' }, [
       el('p', { text:'برای مشاهدهٔ بخش مدیریت باید با حساب مدیر سیستم یا مدیرعامل وارد سرور شوید.' }),
@@ -3008,6 +3011,7 @@ function renderAdmin(){
   viewAdmin.appendChild(adminContent);
   adminContent.appendChild(el('p', { class:'settings-desc', text:'در حال بارگیری داده‌ها از سرور…' }));
   loadAdminData();
+  checkServerUpdate();
 }
 
 async function loadAdminData(){
@@ -3042,6 +3046,104 @@ function adminCollectRows(){
   return rows;
 }
 
+function renderServerUpdateCard(){
+  if(!adminUpdateBox) return;
+  adminUpdateBox.innerHTML = '';
+  var isAdmin = !!(syncState.user && syncState.user.role === 'admin');
+  var info = serverUpdateState.info;
+  var lines = [];
+  if(info){
+    lines.push('نسخهٔ فعلی سرور: ' + (info.currentVersion || '—'));
+    if(info.latestVersion) lines.push('نسخهٔ موجود در گیت‌هاب: ' + info.latestVersion);
+    if(info.checkError) lines.push('بررسی گیت‌هاب ناموفق بود: ' + info.checkError);
+    else if(info.updateAvailable) lines.push('به‌روزرسانی جدید موجود است.');
+    else lines.push('سرور به‌روز است.');
+    if(info.lastUpdate && info.lastUpdate.at){
+      lines.push('آخرین به‌روزرسانی: ' + fmtSyncDateTime(info.lastUpdate.at) +
+        (info.lastUpdate.ok ? ' — از ' + info.lastUpdate.from + ' به ' + info.lastUpdate.to : ' — ناموفق: ' + (info.lastUpdate.error || '')));
+    }
+  } else {
+    lines.push('برای دیدن نسخهٔ سرور و بررسی به‌روزرسانی از گیت‌هاب، دکمهٔ «بررسی به‌روزرسانی» را بزنید.');
+  }
+  if(serverUpdateState.message) lines.push(serverUpdateState.message);
+  if(serverUpdateState.error) lines.push('خطا: ' + serverUpdateState.error);
+  lines.forEach(function(t){ adminUpdateBox.appendChild(el('p', { style:'margin:4px 0', text:t })); });
+  var bar = el('div', { style:'display:flex;gap:8px;flex-wrap:wrap;margin-top:10px' });
+  var checkBtn = el('button', { type:'button', text:'بررسی به‌روزرسانی سرور', onclick: checkServerUpdate });
+  checkBtn.disabled = serverUpdateState.busy;
+  bar.appendChild(checkBtn);
+  if(isAdmin && info && info.updateAvailable){
+    var updBtn = el('button', { class:'primary', type:'button', text:'به‌روزرسانی سرور', onclick: applyServerUpdate });
+    updBtn.disabled = serverUpdateState.busy;
+    bar.appendChild(updBtn);
+  }
+  adminUpdateBox.appendChild(bar);
+}
+
+async function checkServerUpdate(){
+  serverUpdateState.busy = true;
+  serverUpdateState.error = '';
+  serverUpdateState.message = 'در حال بررسی…';
+  renderServerUpdateCard();
+  try{
+    serverUpdateState.info = await window.electronAPI.serverUpdateCheck();
+    serverUpdateState.message = '';
+  }catch(e){
+    serverUpdateState.error = e && e.message ? e.message : String(e);
+    serverUpdateState.message = '';
+  }
+  serverUpdateState.busy = false;
+  renderServerUpdateCard();
+}
+
+async function waitForServerRestart(timeoutMs){
+  var started = Date.now();
+  while(Date.now() - started < timeoutMs){
+    await new Promise(function(r){ setTimeout(r, 2000); });
+    try{
+      var h = await window.electronAPI.serverHealth();
+      if(h && h.ok) return h;
+    }catch(e){ /* server not up yet */ }
+  }
+  return null;
+}
+
+async function applyServerUpdate(){
+  if(!confirm('سرور به نسخهٔ جدید به‌روزرسانی و راه‌اندازی مجدد شود؟')) return;
+  serverUpdateState.busy = true;
+  serverUpdateState.error = '';
+  serverUpdateState.message = 'در حال دریافت و نصب به‌روزرسانی سرور…';
+  renderServerUpdateCard();
+  var restarting = false;
+  try{
+    var r = await window.electronAPI.serverUpdateApply();
+    if(r && r.upToDate){
+      serverUpdateState.message = 'سرور هم‌اکنون به‌روز است.';
+    } else {
+      restarting = true;
+    }
+  }catch(e){
+    var msg = e && e.message ? e.message : String(e);
+    if(msg.indexOf('اتصال به سرور') === 0) restarting = true;
+    else { serverUpdateState.error = msg; serverUpdateState.message = ''; }
+  }
+  if(restarting){
+    serverUpdateState.message = 'به‌روزرسانی نصب شد؛ سرور در حال راه‌اندازی مجدد است…';
+    renderServerUpdateCard();
+    var back = await waitForServerRestart(60000);
+    if(back){
+      serverUpdateState.message = 'سرور با نسخهٔ ' + (back.version || 'جدید') + ' دوباره در دسترس است.';
+      try{ serverUpdateState.info = await window.electronAPI.serverUpdateCheck(); }catch(e2){ /* ignore */ }
+    } else {
+      serverUpdateState.error = 'سرور تا ۶۰ ثانیه دوباره پاسخ نداد؛ چند لحظه بعد «بررسی به‌روزرسانی سرور» را بزنید.';
+      serverUpdateState.message = '';
+    }
+  }
+  serverUpdateState.busy = false;
+  renderServerUpdateCard();
+  loadAdminData();
+}
+
 function renderAdminContent(){
   if(!adminContent) return;
   adminContent.innerHTML = '';
@@ -3049,6 +3151,12 @@ function renderAdminContent(){
     adminContent.appendChild(el('p', { style:'color:var(--bad-ink)', text:'بارگیری ناموفق بود: ' + adminState.error }));
     return;
   }
+  if(!adminUpdateBox) adminUpdateBox = el('div');
+  adminContent.appendChild(el('section', { class:'card' }, [
+    el('div', { class:'card-head' }, [el('span', { class:'card-title', text:'سرور و به‌روزرسانی' })]),
+    el('div', { class:'card-body' }, [adminUpdateBox])
+  ]));
+  renderServerUpdateCard();
   var rows = adminCollectRows();
 
   var persons = {};

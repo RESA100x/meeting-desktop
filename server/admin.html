@@ -94,6 +94,15 @@
 
   <div id="stats" class="stats"></div>
 
+  <div id="server-card" class="card hidden">
+    <h2>سرور و به‌روزرسانی</h2>
+    <div id="server-info" class="muted" style="margin-bottom:10px"></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button id="btn-check-server" type="button">بررسی به‌روزرسانی سرور</button>
+      <button id="btn-update-server" type="button" class="primary hidden">به‌روزرسانی سرور</button>
+    </div>
+  </div>
+
   <div class="card">
     <h2>فیلترها</h2>
     <div class="filters">
@@ -227,6 +236,8 @@ var token = localStorage.getItem(TOKEN_KEY) || '';
 var me = null;
 var state = { users: [], workspaces: [] };
 var filters = { user:'', person:'', status:'', late:false, q:'' };
+var serverInfo = null;
+var serverUpdateBusy = false;
 
 function api(path, opts){
   opts = opts || {};
@@ -277,8 +288,60 @@ function loadAll(){
     state.users = res[0].users || [];
     state.workspaces = res[1].workspaces || [];
     renderAll();
+    loadServerUpdate();
   }).catch(function(err){
     if(err.status !== 401) alert('بارگیری داده‌ها ناموفق بود: ' + err.message);
+  });
+}
+
+/* ---- server version / self-update ---- */
+function renderServerCard(){
+  var card = $('#server-card');
+  if(!me || (me.role !== 'admin' && me.role !== 'manager')){ card.classList.add('hidden'); return; }
+  card.classList.remove('hidden');
+  var lines = [];
+  if(serverInfo){
+    lines.push('نسخهٔ فعلی سرور: ' + (serverInfo.currentVersion || '—'));
+    if(serverInfo.latestVersion) lines.push('نسخهٔ موجود در گیت‌هاب: ' + serverInfo.latestVersion);
+    if(serverInfo.checkError) lines.push('بررسی گیت‌هاب ناموفق بود: ' + serverInfo.checkError);
+    else if(serverInfo.updateAvailable) lines.push('به‌روزرسانی جدید موجود است.');
+    else lines.push('سرور به‌روز است.');
+    if(serverInfo.lastUpdate && serverInfo.lastUpdate.at){
+      lines.push('آخرین به‌روزرسانی: ' + fmtDateTime(serverInfo.lastUpdate.at) +
+        (serverInfo.lastUpdate.ok ? ' — از ' + serverInfo.lastUpdate.from + ' به ' + serverInfo.lastUpdate.to : ' — ناموفق: ' + (serverInfo.lastUpdate.error || '')));
+    }
+  } else {
+    lines.push('برای دیدن نسخهٔ سرور و بررسی به‌روزرسانی، دکمهٔ زیر را بزنید.');
+  }
+  $('#server-info').innerHTML = lines.map(function(t){ return '<div>' + esc(t) + '</div>'; }).join('');
+  var btn = $('#btn-update-server');
+  btn.classList.toggle('hidden', !(me.role === 'admin' && serverInfo && serverInfo.updateAvailable));
+  btn.disabled = serverUpdateBusy;
+  $('#btn-check-server').disabled = serverUpdateBusy;
+}
+
+function loadServerUpdate(){
+  return api('/api/admin/server-update').then(function(res){
+    serverInfo = res;
+    renderServerCard();
+  }).catch(function(err){
+    if(err.status !== 401){
+      serverInfo = { currentVersion:'—', checkError: err.message };
+      renderServerCard();
+    }
+  });
+}
+
+function waitForServerBack(){
+  var started = Date.now();
+  return new Promise(function(resolve){
+    (function poll(){
+      if(Date.now() - started > 60000) return resolve(false);
+      fetch('/api/health').then(function(r){ return r.ok ? r.json() : null; }).then(function(h){
+        if(h && h.ok) return resolve(true);
+        setTimeout(poll, 2000);
+      }).catch(function(){ setTimeout(poll, 2000); });
+    })();
   });
 }
 
@@ -440,6 +503,41 @@ $('#login-form').addEventListener('submit', function(e){
 $('#btn-refresh').addEventListener('click', function(){ loadAll(); });
 $('#btn-logout').addEventListener('click', function(){
   api('/api/auth/logout', { method:'POST', body:{} }).catch(function(){}).then(function(){ logoutLocal(); });
+});
+$('#btn-check-server').addEventListener('click', function(){
+  $('#server-info').textContent = 'در حال بررسی…';
+  loadServerUpdate();
+});
+$('#btn-update-server').addEventListener('click', function(){
+  if(!confirm('سرور به نسخهٔ جدید به‌روزرسانی و راه‌اندازی مجدد شود؟')) return;
+  serverUpdateBusy = true;
+  renderServerCard();
+  $('#server-info').textContent = 'در حال دریافت و نصب به‌روزرسانی سرور…';
+  api('/api/admin/server-update', { method:'POST', body:{} }).then(function(res){
+    if(res && res.upToDate){
+      serverUpdateBusy = false;
+      return loadServerUpdate();
+    }
+    $('#server-info').textContent = 'به‌روزرسانی نصب شد؛ سرور در حال راه‌اندازی مجدد است…';
+    return waitForServerBack().then(function(ok){
+      serverUpdateBusy = false;
+      if(!ok) $('#server-info').textContent = 'سرور تا ۶۰ ثانیه پاسخ نداد؛ چند لحظه بعد دوباره بررسی کنید.';
+      return loadServerUpdate();
+    });
+  }).catch(function(err){
+    if(err.status){
+      serverUpdateBusy = false;
+      $('#server-info').textContent = 'خطا: ' + err.message;
+      renderServerCard();
+      return;
+    }
+    $('#server-info').textContent = 'سرور در حال راه‌اندازی مجدد است…';
+    return waitForServerBack().then(function(ok){
+      serverUpdateBusy = false;
+      if(!ok) $('#server-info').textContent = 'سرور تا ۶۰ ثانیه پاسخ نداد؛ چند لحظه بعد دوباره بررسی کنید.';
+      return loadServerUpdate();
+    });
+  });
 });
 
 $('#f-user').addEventListener('change', function(e){ filters.user = e.target.value; renderAll(); });
