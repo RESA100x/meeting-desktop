@@ -290,6 +290,28 @@
   }
 
   #modal-layer{position:fixed;inset:0;z-index:100}
+  /* Login overlay */
+  #login-overlay{
+    position:fixed;top:40px;left:0;right:0;bottom:0;z-index:900;
+    background:linear-gradient(160deg,#eef2ff 0%,#f4f5f9 55%,#fdf2f8 100%);
+    display:flex;align-items:center;justify-content:center;padding:24px;
+  }
+  .login-card{
+    width:100%;max-width:420px;background:#fff;border:1px solid var(--line);
+    border-radius:18px;padding:28px;box-shadow:0 24px 60px rgba(15,23,42,.14);
+  }
+  .login-card .login-logo{
+    width:46px;height:46px;border-radius:13px;margin-bottom:14px;
+    background:linear-gradient(135deg,var(--accent),#7c3aed);color:#fff;
+    display:flex;align-items:center;justify-content:center;font-weight:800;font-size:20px;
+  }
+  .login-card h1{margin:0 0 4px;font-size:19px}
+  .login-card .sub{color:var(--muted);font-size:12.5px;margin:0 0 18px;line-height:1.7}
+  .login-card label.field{margin-bottom:12px}
+  .login-error{color:var(--bad-ink);font-size:12px;min-height:18px;margin:4px 0 10px}
+  .login-actions{display:flex;gap:8px;flex-wrap:wrap}
+  .login-actions button{flex:1;min-width:130px}
+  .login-foot{margin-top:16px;font-size:11.5px;color:var(--muted);line-height:1.8;border-top:1px dashed var(--line);padding-top:12px}
   .modal-backdrop{
     position:absolute;inset:0;background:rgba(15,23,42,.4);
     display:flex;align-items:center;justify-content:center;
@@ -599,6 +621,23 @@
   </main>
 </div>
 
+<div id="login-overlay" class="hidden">
+  <div class="login-card">
+    <div class="login-logo">ص</div>
+    <h1>ورود به جلسه‌ساز</h1>
+    <p class="sub">برای همگام‌سازی با سرور داخلی و دریافت چارت افراد، با حساب کاربری خود وارد شوید. اگر سرور در دسترس نیست می‌توانید آفلاین کار کنید.</p>
+    <label class="field"><span>آدرس سرور</span><input id="login-server" type="text" placeholder="http://192.168.107.2:8787" dir="ltr" autocomplete="off"></label>
+    <label class="field"><span>نام کاربری</span><input id="login-username" type="text" autocomplete="username" dir="ltr"></label>
+    <label class="field"><span>رمز عبور</span><input id="login-password" type="password" autocomplete="current-password" dir="ltr"></label>
+    <div id="login-error" class="login-error"></div>
+    <div class="login-actions">
+      <button id="login-submit" type="button" class="primary">ورود به سرور</button>
+      <button id="login-offline" type="button">ورود آفلاین (بدون سرور)</button>
+    </div>
+    <div class="login-foot">اطلاعات شما روی همین سیستم ذخیره می‌شود و پس از ورود، در صورت اتصال به سرور به‌صورت خودکار همگام می‌شود. نام کاربری و رمز را از مدیر سیستم دریافت کنید.</div>
+  </div>
+</div>
+
 <div id="print"></div>
 <div id="modal-layer" class="hidden"></div>
 <div id="popover-layer" class="hidden"></div>
@@ -616,7 +655,7 @@
 var PERSIAN_MONTHS = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور',
                      'مهر','آبان','آذر','دی','بهمن','اسفند'];
 var PERSIAN_WEEKDAYS = ['ش','ی','د','س','چ','پ','ج'];
-var APP_VERSION = '1.3.0';
+var APP_VERSION = '1.4.0';
 
 var MEETING_STATUS = [
   ['planned','برنامه‌ریزی‌شده'],
@@ -1083,14 +1122,161 @@ function attachTimeInput(input){
 /* ============================================================
    CONTACTS DATALIST
    ============================================================ */
+var peopleState = { list: [], updatedAt: null };
+
+function normalizePersonName(value){
+  return String(value || '')
+    .replace(/\u200c/g, '')
+    .replace(/ي/g, 'ی')
+    .replace(/ك/g, 'ک')
+    .replace(/ة/g, 'ه')
+    .replace(/\u0640/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+function findPersonByName(name){
+  var key = normalizePersonName(name);
+  if(!key) return null;
+  for(var i=0;i<peopleState.list.length;i++){
+    var p = peopleState.list[i];
+    if(normalizePersonName(p.fullName) === key) return p;
+    var al = p.aliases || [];
+    for(var j=0;j<al.length;j++) if(normalizePersonName(al[j]) === key) return p;
+  }
+  return null;
+}
+function findPersonById(id){
+  if(id === null || id === undefined || id === '') return null;
+  for(var i=0;i<peopleState.list.length;i++) if(peopleState.list[i].id === id) return peopleState.list[i];
+  return null;
+}
+function personKindLabel(kind){ return kind === 'external' ? 'خارج سازمان' : 'داخلی'; }
+function personOptionLabel(p){
+  var parts = [p.fullName];
+  if(p.position) parts.push(p.position);
+  if(p.kind === 'external') parts.push('خارج سازمان');
+  return parts.join(' — ');
+}
+function canonicalPersonName(name, id){
+  var p = findPersonById(id) || findPersonByName(name);
+  return p ? p.fullName : String(name || '').trim();
+}
+function loadPeopleCache(){
+  if(!window.electronAPI.peopleGet) return Promise.resolve();
+  return window.electronAPI.peopleGet().then(function(res){
+    peopleState.list = (res && res.people) || [];
+    peopleState.updatedAt = (res && res.updatedAt) || null;
+    renderContacts();
+  }).catch(function(){});
+}
+function refreshPeople(){
+  if(!window.electronAPI.peopleRefresh) return Promise.resolve();
+  return window.electronAPI.peopleRefresh().then(function(res){
+    peopleState.list = (res && res.people) || [];
+    peopleState.updatedAt = (res && res.updatedAt) || null;
+    renderContacts();
+  }).catch(function(){});
+}
+
 function renderContacts(){
   var dl = $('#contacts');
   dl.innerHTML = '';
+  var seen = {};
+  peopleState.list.forEach(function(p){
+    var key = normalizePersonName(p.fullName);
+    if(!key || seen[key]) return;
+    seen[key] = true;
+    var o = document.createElement('option');
+    o.value = p.fullName;
+    o.label = personOptionLabel(p);
+    dl.appendChild(o);
+  });
   state.contacts.forEach(function(name){
+    var key = normalizePersonName(name);
+    if(!key || seen[key]) return;
+    seen[key] = true;
     var o = document.createElement('option');
     o.value = name;
     dl.appendChild(o);
   });
+}
+
+function attachPersonPicker(input, onValue){
+  input.setAttribute('list', 'contacts');
+  var hint = el('div', { style:'font-size:11px;margin-top:4px;color:var(--warn-ink);display:none' });
+  function ensureHint(){
+    if(!hint.parentNode && input.parentNode) input.insertAdjacentElement('afterend', hint);
+  }
+  ensureHint();
+  function refreshHint(){
+    ensureHint();
+    var v = input.value.trim();
+    var p = v ? findPersonByName(v) : null;
+    if(v && !p){
+      hint.style.display = '';
+      hint.innerHTML = '';
+      hint.appendChild(document.createTextNode('در چارت افراد نیست. '));
+      hint.appendChild(el('button', { type:'button', class:'ghost', text:'درخواست افزودن',
+        style:'padding:2px 8px;font-size:11px',
+        onclick: function(){ openPersonRequestModal(v); } }));
+    } else {
+      hint.style.display = 'none';
+      hint.innerHTML = '';
+    }
+  }
+  input.addEventListener('input', function(){ onValue(input.value, findPersonByName(input.value)); refreshHint(); });
+  input.addEventListener('change', function(){ onValue(input.value, findPersonByName(input.value)); refreshHint(); });
+  input.addEventListener('focus', refreshHint);
+  return refreshHint;
+}
+
+function openPersonRequestModal(name){
+  var nameInput = el('input', { type:'text', value: name || '', placeholder:'نام و نام خانوادگی' });
+  var posInput = el('input', { type:'text', placeholder:'سمت (مثلاً مدیر مالی)' });
+  var orgInput = el('input', { type:'text', placeholder:'واحد / سازمان' });
+  var kindSel = el('select');
+  fillSelect(kindSel, [['internal','داخلی (کارکنان سازمان)'],['external','خارج سازمان (پیمانکار، مهمان، …)']], 'internal');
+  var noteInput = el('input', { type:'text', placeholder:'توضیح (اختیاری)' });
+  var msg = el('div', { style:'font-size:12px;margin-top:10px;color:var(--muted)' });
+  var sendBtn = el('button', { class:'primary', type:'button', text:'ارسال درخواست به مدیر', onclick: async function(){
+    msg.style.color = 'var(--muted)';
+    msg.textContent = 'در حال ارسال…';
+    try{
+      var res = await window.electronAPI.peopleRequest({
+        fullName: nameInput.value.trim(), position: posInput.value.trim(),
+        org: orgInput.value.trim(), kind: kindSel.value, note: noteInput.value.trim()
+      });
+      if(res && res.alreadyExists){
+        msg.textContent = 'این فرد از قبل در چارت هست: ' + res.person.fullName;
+      } else if(res && res.pending){
+        msg.textContent = 'درخواست این فرد قبلاً ثبت شده و در انتظار تأیید مدیر است.';
+      } else {
+        msg.textContent = 'درخواست ثبت شد؛ پس از تأیید مدیر به چارت اضافه می‌شود.';
+      }
+      sendBtn.disabled = true;
+    }catch(e){
+      msg.style.color = 'var(--bad-ink)';
+      msg.textContent = 'خطا: ' + (e && e.message ? e.message : String(e));
+    }
+  } });
+  modalLayer.replaceChildren(el('div', { class:'modal-backdrop' }, [el('div', { class:'modal', role:'dialog', 'aria-modal':'true' }, [
+    el('h2', { text:'افزودن فرد به چارت' }),
+    el('p', { class:'sub', text:'این فرد در چارت افراد نیست. مشخصات را وارد کنید تا برای تأیید به مدیر ارسال شود.' }),
+    el('div', { class:'meta-grid' }, [
+      el('label', { class:'field' }, [el('span', { text:'نام و نام خانوادگی' }), nameInput]),
+      el('label', { class:'field' }, [el('span', { text:'سمت' }), posInput]),
+      el('label', { class:'field' }, [el('span', { text:'واحد / سازمان' }), orgInput]),
+      el('label', { class:'field' }, [el('span', { text:'نوع' }), kindSel]),
+      el('label', { class:'field' }, [el('span', { text:'توضیح' }), noteInput])
+    ]),
+    el('div', { style:'margin-top:14px;display:flex;gap:8px' }, [
+      sendBtn,
+      el('button', { type:'button', text:'بستن', onclick: closeModal })
+    ]),
+    msg
+  ])]));
+  modalLayer.classList.remove('hidden');
 }
 
 /* ============================================================
@@ -1314,13 +1500,13 @@ function renderDashboard(root){
   var names = new Set(state.contacts), rows = [];
   var today = formatJalali(todayJalali());
   var clean = function(s){ return String(s || '').trim().replace(/ي/g,'ی').replace(/ك/g,'ک'); };
-  names = new Set(Array.from(names, clean).filter(Boolean));
+  names = new Set(Array.from(names, function(n){ return canonicalPersonName(n); }).filter(Boolean));
   state.meetings.forEach(function(m){
-    (m.attendees || []).forEach(function(a){ if(clean(a.name)) names.add(clean(a.name)); });
+    (m.attendees || []).forEach(function(a){ var an = canonicalPersonName(a.name, a.personId); if(an) names.add(an); });
     (m.resolutions || []).forEach(function(r){
-      var owner = clean(r.owner), hist = r.history || [], due = dateKey(r.due);
+      var owner = canonicalPersonName(r.owner, r.ownerId), hist = r.history || [], due = dateKey(r.due);
       if(owner) names.add(owner);
-      var actors = hist.map(function(h){ return clean(h.actor); }).filter(Boolean);
+      var actors = hist.map(function(h){ return canonicalPersonName(h.actor, h.actorId); }).filter(Boolean);
       actors.forEach(function(n){ names.add(n); });
       var pending = r.status !== 'done' && r.status !== 'cancelled';
       rows.push({ m:m, r:r, owner:owner, actors:actors, hist:hist, due:due, late:!!(pending && due && due < today) });
@@ -1368,7 +1554,7 @@ function renderDashboard(root){
 
   var meetings = state.meetings.filter(function(m){
     return !dashboardPerson ||
-      (m.attendees || []).some(function(a){ return clean(a.name) === dashboardPerson && a.status !== 'absent' && a.status !== 'excused'; }) ||
+      (m.attendees || []).some(function(a){ return canonicalPersonName(a.name, a.personId) === dashboardPerson && a.status !== 'absent' && a.status !== 'excused'; }) ||
       relevant.some(function(x){ return x.m === m; });
   });
 
@@ -1626,10 +1812,10 @@ function buildAttendeesCard(m){
     m.attendees.forEach(function(att, idx){
       var nameInput = el('input', {
         type:'text', value: att.name || '',
-        placeholder:'نام و نام خانوادگی', list:'contacts'
+        placeholder:'نام و نام خانوادگی'
       });
-      nameInput.addEventListener('input', function(){
-        att.name = nameInput.value; saveToStorage();
+      attachPersonPicker(nameInput, function(v, p){
+        att.name = v; att.personId = p ? p.id : ''; saveToStorage();
       });
 
       var statusSel = el('select');
@@ -1713,10 +1899,10 @@ function buildAgendasCard(m){
 
       var presenterInput = el('input', {
         type:'text', value: ag.presenter || '',
-        placeholder:'ارائه‌دهنده', list:'contacts'
+        placeholder:'ارائه‌دهنده'
       });
-      presenterInput.addEventListener('input', function(){
-        ag.presenter = presenterInput.value; saveToStorage();
+      attachPersonPicker(presenterInput, function(v, p){
+        ag.presenter = v; ag.presenterId = p ? p.id : ''; saveToStorage();
       });
 
       var statusSel = el('select');
@@ -1865,10 +2051,10 @@ function buildResolutionItem(m, rs, idx, rerender){
 
   var ownerInput = el('input', {
     type:'text', value: rs.owner || '',
-    placeholder:'مسئول اقدام', list:'contacts'
+    placeholder:'مسئول اقدام'
   });
-  ownerInput.addEventListener('input', function(){
-    rs.owner = ownerInput.value; saveToStorage();
+  attachPersonPicker(ownerInput, function(v, p){
+    rs.owner = v; rs.ownerId = p ? p.id : ''; saveToStorage();
   });
 
   var dueInput = el('input', {
@@ -1946,8 +2132,8 @@ function buildResolutionItem(m, rs, idx, rerender){
         h.note = hNote.value; saveToStorage();
       });
 
-      var actor = el('input', {type:'text', list:'contacts', value:h.actor || '', placeholder:'ثبت نشده'});
-      actor.addEventListener('input', function(){ h.actor = actor.value; saveToStorage(); });
+      var actor = el('input', {type:'text', value:h.actor || '', placeholder:'ثبت نشده'});
+      attachPersonPicker(actor, function(v, p){ h.actor = v; h.actorId = p ? p.id : ''; saveToStorage(); });
       var hRm = el('button', {
         type:'button', class:'icon-btn danger', text:'×',
         style:'width:28px;height:28px',
@@ -1981,7 +2167,8 @@ function buildResolutionItem(m, rs, idx, rerender){
   var newNote = el('input', {
     type:'text', placeholder:'شرح اقدام…'
   });
-  var newActor = el('input', {type:'text', list:'contacts', placeholder:'نام انجام‌دهنده'});
+  var newActor = el('input', {type:'text', placeholder:'نام انجام‌دهنده'});
+  attachPersonPicker(newActor, function(){});
   var addHistBtn = el('button', {
     type:'button', class:'primary', text:'+ ثبت',
     style:'padding:6px 12px;font-size:12px',
@@ -1992,6 +2179,7 @@ function buildResolutionItem(m, rs, idx, rerender){
       openHistories.add(historyKey);
       rs.history.push({
         actor: newActor.value.trim(),
+        actorId: (findPersonByName(newActor.value) || {}).id || '',
         date: newDate.value,
         progress: Number(newPct.value) || 0,
         note: newNote.value
@@ -2929,7 +3117,7 @@ document.head.appendChild(printStyle);
    SYNC SERVER + MANAGEMENT
    ============================================================ */
 var SERVER_URL_KEY = 'mm_server_url';
-var syncState = { serverUrl:'', loggedIn:false, user:null, serverRevision:0, lastSyncAt:null, lastError:null };
+var syncState = { serverUrl:'', loggedIn:false, user:null, serverRevision:0, lastSyncAt:null, lastError:null, dirty:false, lastLocalEditAt:null };
 var syncTimer = null;
 var syncInFlight = false;
 
@@ -2971,6 +3159,9 @@ function renderSyncStatusUI(){
     box.classList.add('online');
     box.textContent = 'متصل: ' + (syncState.user.displayName || syncState.user.username) +
       ' — ' + fmtSyncDateTime(syncState.lastSyncAt);
+    if(syncState.dirty){
+      box.textContent += ' — در انتظار ارسال';
+    }
     if(syncState.lastError){
       box.classList.remove('online');
       box.classList.add('error');
@@ -2995,6 +3186,7 @@ async function pushToServer(){
     result = await window.electronAPI.syncPush(buildPayload());
   }catch(e){
     syncState.lastError = e && e.message ? e.message : String(e);
+    syncState.dirty = true;
     renderSyncStatusUI();
     syncInFlight = false;
     return;
@@ -3005,6 +3197,15 @@ async function pushToServer(){
     return;
   }
   await refreshSyncStatus();
+}
+
+function startSyncRetry(){
+  setInterval(function(){
+    if(syncState.loggedIn && syncState.dirty && !syncInFlight) pushToServer();
+  }, 30000);
+  window.addEventListener('online', function(){
+    if(syncState.loggedIn && syncState.dirty && !syncInFlight) pushToServer();
+  });
 }
 
 function applyServerData(data){
@@ -3074,6 +3275,11 @@ async function doServerLogin(serverUrl, username, password){
   syncState = st;
   localStorage.setItem(SERVER_URL_KEY, st.serverUrl || serverUrl);
   renderSyncStatusUI();
+  /* Main process switched to this user's local database; reload it. */
+  try{ await loadFromStorage(); }catch(e){ /* ignore */ }
+  renderContacts();
+  render();
+  await refreshPeople();
   var remote = await window.electronAPI.syncPull();
   var localHasData = state.meetings.length > 0;
   if(remote && remote.data && localHasData){
@@ -3085,6 +3291,91 @@ async function doServerLogin(serverUrl, username, password){
     await pushToServer();
   }
   await refreshSyncStatus();
+  hideLoginOverlay();
+}
+
+async function doServerLogout(){
+  await window.electronAPI.syncLogout();
+  await refreshSyncStatus();
+  state.meetings = [];
+  state.activeId = null;
+  state.contacts = [];
+  state.meetingTypes = [];
+  try{ await loadFromStorage(); }catch(e){ /* ignore */ }
+  renderContacts();
+  render();
+  showLoginOverlay();
+}
+
+function showLoginOverlay(){
+  var ov = $('#login-overlay');
+  if(!ov) return;
+  ov.classList.remove('hidden');
+  var urlInput = $('#login-server');
+  if(urlInput && !urlInput.value) urlInput.value = localStorage.getItem(SERVER_URL_KEY) || syncState.serverUrl || '';
+  var err = $('#login-error');
+  if(err) err.textContent = '';
+  var u = $('#login-username');
+  if(u) u.focus();
+}
+
+function hideLoginOverlay(){
+  var ov = $('#login-overlay');
+  if(ov) ov.classList.add('hidden');
+}
+
+function bindLoginOverlay(){
+  var btn = $('#login-submit');
+  if(!btn) return;
+  btn.addEventListener('click', async function(){
+    var err = $('#login-error');
+    err.textContent = '';
+    btn.disabled = true;
+    try{
+      await doServerLogin($('#login-server').value.trim(), $('#login-username').value.trim(), $('#login-password').value);
+      $('#login-password').value = '';
+    }catch(e){
+      err.textContent = e && e.message ? e.message : String(e);
+    }
+    btn.disabled = false;
+  });
+  $('#login-offline').addEventListener('click', function(){ hideLoginOverlay(); });
+  $('#login-password').addEventListener('keydown', function(e){ if(e.key === 'Enter') btn.click(); });
+}
+
+function openChangePasswordModal(){
+  var cur = el('input', { type:'password', placeholder:'رمز فعلی', autocomplete:'current-password' });
+  var nxt = el('input', { type:'password', placeholder:'رمز جدید (حداقل ۶ کاراکتر)', autocomplete:'new-password' });
+  var rep = el('input', { type:'password', placeholder:'تکرار رمز جدید', autocomplete:'new-password' });
+  var msg = el('div', { style:'font-size:12px;margin-top:10px;color:var(--muted)' });
+  var btn = el('button', { class:'primary', type:'button', text:'تغییر رمز', onclick: async function(){
+    msg.style.color = 'var(--muted)';
+    if(nxt.value.length < 6){ msg.textContent = 'رمز جدید باید حداقل ۶ کاراکتر باشد.'; return; }
+    if(nxt.value !== rep.value){ msg.textContent = 'رمز جدید و تکرار آن یکسان نیستند.'; return; }
+    msg.textContent = 'در حال تغییر…';
+    try{
+      await window.electronAPI.changePassword(cur.value, nxt.value);
+      msg.textContent = 'رمز عبور تغییر کرد.';
+      btn.disabled = true;
+    }catch(e){
+      msg.style.color = 'var(--bad-ink)';
+      msg.textContent = 'خطا: ' + (e && e.message ? e.message : String(e));
+    }
+  } });
+  modalLayer.replaceChildren(el('div', { class:'modal-backdrop' }, [el('div', { class:'modal', role:'dialog', 'aria-modal':'true' }, [
+    el('h2', { text:'تغییر رمز عبور' }),
+    el('div', { class:'meta-grid' }, [
+      el('label', { class:'field' }, [el('span', { text:'رمز فعلی' }), cur]),
+      el('label', { class:'field' }, [el('span', { text:'رمز جدید' }), nxt]),
+      el('label', { class:'field' }, [el('span', { text:'تکرار رمز جدید' }), rep])
+    ]),
+    el('div', { style:'margin-top:14px;display:flex;gap:8px' }, [
+      btn,
+      el('button', { type:'button', text:'بستن', onclick: closeModal })
+    ]),
+    msg
+  ])]));
+  modalLayer.classList.remove('hidden');
 }
 
 function buildServerCard(){
@@ -3101,12 +3392,14 @@ function buildServerCard(){
     ]));
     body.appendChild(el('p', { style:'margin:0 0 12px;font-size:12px;color:var(--muted)',
       text:'آخرین همگام‌سازی: ' + fmtSyncDateTime(syncState.lastSyncAt) +
+        (syncState.dirty ? ' — تغییرات در انتظار ارسال' : '') +
         (syncState.lastError ? ' — ' + syncState.lastError : '') }));
     body.appendChild(el('div', { style:'display:flex;gap:8px;flex-wrap:wrap' }, [
-      el('button', { type:'button', class:'primary', text:'ارسال به سرور', onclick: async function(){
-        msg.textContent = 'در حال ارسال…';
+      el('button', { type:'button', class:'primary', text:'همگام‌سازی الان', onclick: async function(){
+        msg.textContent = 'در حال همگام‌سازی…';
         await pushToServer();
-        msg.textContent = syncState.lastError ? ('خطا: ' + syncState.lastError) : 'ارسال شد.';
+        await refreshSyncStatus();
+        msg.textContent = syncState.lastError ? ('خطا: ' + syncState.lastError) : 'همگام‌سازی شد.';
         renderSettings();
       } }),
       el('button', { type:'button', text:'دریافت از سرور', onclick: async function(){
@@ -3114,10 +3407,9 @@ function buildServerCard(){
         try{ await pullFromServer(); renderSettings(); }
         catch(e){ alert('دریافت ناموفق بود: ' + (e && e.message ? e.message : String(e))); }
       } }),
+      el('button', { type:'button', text:'تغییر رمز', onclick: function(){ openChangePasswordModal(); } }),
       el('button', { type:'button', class:'danger', text:'خروج از حساب', onclick: async function(){
-        await window.electronAPI.syncLogout();
-        await refreshSyncStatus();
-        renderSettings();
+        await doServerLogout();
       } })
     ]));
     body.appendChild(msg);
@@ -3159,7 +3451,7 @@ function buildServerCard(){
 
 /* ---------------- management view (admin / manager) ---------------- */
 
-var adminState = { users: [], workspaces: [], filterUser:'', filterPerson:'', filterStatus:'', filterLate:false, filterQ:'', error:'', tab:'dashboard' };
+var adminState = { users: [], workspaces: [], people: [], peopleRequests: [], filterUser:'', filterPerson:'', filterStatus:'', filterLate:false, filterQ:'', error:'', tab:'dashboard' };
 var adminContent = null;
 var adminUpdateBox = null;
 var serverUpdateState = { info:null, busy:false, error:'', message:'' };
@@ -3181,7 +3473,8 @@ function renderAdmin(){
   ]));
   viewAdmin.appendChild(el('div', { class:'admin-tabs' }, [
     el('button', { type:'button', class: adminState.tab === 'dashboard' ? 'active' : '', text:'داشبورد مدیریتی', onclick: function(){ adminState.tab = 'dashboard'; renderAdmin(); } }),
-    el('button', { type:'button', class: adminState.tab === 'manage' ? 'active' : '', text:'تنظیمات مدیریت', onclick: function(){ adminState.tab = 'manage'; renderAdmin(); } })
+    el('button', { type:'button', class: adminState.tab === 'manage' ? 'active' : '', text:'تنظیمات مدیریت', onclick: function(){ adminState.tab = 'manage'; renderAdmin(); } }),
+    el('button', { type:'button', class: adminState.tab === 'people' ? 'active' : '', text:'چارت افراد', onclick: function(){ adminState.tab = 'people'; renderAdmin(); } })
   ]));
   adminContent = el('div');
   viewAdmin.appendChild(adminContent);
@@ -3192,14 +3485,34 @@ function renderAdmin(){
 
 async function loadAdminData(){
   try{
-    var res = await Promise.all([window.electronAPI.adminUsers(), window.electronAPI.adminWorkspaces()]);
+    var res = await Promise.all([window.electronAPI.adminUsers(), window.electronAPI.adminWorkspaces(), window.electronAPI.adminPeople()]);
     adminState.users = res[0] || [];
     adminState.workspaces = res[1] || [];
+    var ppl = res[2] || {};
+    adminState.people = ppl.people || [];
+    adminState.peopleRequests = ppl.requests || [];
     adminState.error = '';
   }catch(e){
     adminState.error = e && e.message ? e.message : String(e);
   }
+  refreshPeople();
   renderAdminContent();
+}
+
+function adminPersonName(name, id){
+  var list = adminState.people || [];
+  if(id !== null && id !== undefined && id !== ''){
+    for(var i=0;i<list.length;i++) if(list[i].id === id) return list[i].fullName;
+  }
+  var key = normalizePersonName(name);
+  if(!key) return '';
+  for(var i=0;i<list.length;i++){
+    var p = list[i];
+    if(normalizePersonName(p.fullName) === key) return p.fullName;
+    var al = p.aliases || [];
+    for(var j=0;j<al.length;j++) if(normalizePersonName(al[j]) === key) return p.fullName;
+  }
+  return String(name || '').trim();
 }
 
 function adminCollectRows(){
@@ -3210,8 +3523,8 @@ function adminCollectRows(){
     (data.meetings || []).forEach(function(m){
       (m.resolutions || []).forEach(function(r){
         var hist = r.history || [];
-        var owner = String(r.owner || '').trim().replace(/ي/g,'ی').replace(/ك/g,'ک');
-        var actors = hist.map(function(h){ return String(h.actor || '').trim().replace(/ي/g,'ی').replace(/ك/g,'ک'); }).filter(Boolean);
+        var owner = adminPersonName(r.owner, r.ownerId);
+        var actors = hist.map(function(h){ return adminPersonName(h.actor, h.actorId); }).filter(Boolean);
         var due = dateKey(r.due);
         var pending = r.status !== 'done' && r.status !== 'cancelled';
         rows.push({ ws: ws, m: m, r: r, owner: owner, actors: actors, hist: hist, due: due,
@@ -3328,6 +3641,7 @@ function renderAdminContent(){
     return;
   }
   if(adminState.tab === 'manage') renderAdminManage();
+  else if(adminState.tab === 'people') renderAdminPeople();
   else renderAdminDashboard();
 }
 
@@ -3435,6 +3749,225 @@ function renderAdminDashboard(){
     el('div', { class:'card-head' }, [el('span', { class:'card-title', text:'مصوبات و اقدامات' })]),
     el('div', { class:'card-body' }, [shown.length ? tableWrap : el('p', { class:'muted', text:'مصوبه‌ای مطابق این فیلتر نیست.' })])
   ]));
+}
+
+function findAdminPersonByKey(key){
+  var list = adminState.people || [];
+  for(var i=0;i<list.length;i++){
+    var p = list[i];
+    if(normalizePersonName(p.fullName) === key) return p;
+    var al = p.aliases || [];
+    for(var j=0;j<al.length;j++) if(normalizePersonName(al[j]) === key) return p;
+  }
+  return null;
+}
+
+function renderAdminPeople(){
+  var isAdmin = !!(syncState.user && syncState.user.role === 'admin');
+  var people = adminState.people || [];
+  var requests = adminState.peopleRequests || [];
+
+  if(requests.length){
+    var rtable = el('table', { class:'admin-table' });
+    rtable.appendChild(el('thead', {}, [el('tr', {}, ['نام و نام خانوادگی','سمت','واحد / سازمان','نوع','درخواست‌کننده','تاریخ',''].map(function(h){
+      return el('th', { text:h });
+    }))]));
+    var rbody = el('tbody');
+    requests.forEach(function(rq){
+      var cells = [
+        el('td', { text: rq.fullName }),
+        el('td', { text: rq.position || '—' }),
+        el('td', { text: rq.org || '—' }),
+        el('td', { text: personKindLabel(rq.kind) }),
+        el('td', { text: rq.requestedByName || '—' }),
+        el('td', { text: fmtSyncDateTime(rq.createdAt) })
+      ];
+      if(isAdmin){
+        var act = el('td', { style:'white-space:nowrap' });
+        act.appendChild(el('button', { class:'ghost', text:'تأیید', onclick: async function(){
+          try{ await window.electronAPI.adminRequestApprove(rq.id); loadAdminData(); }
+          catch(e){ alert('خطا: ' + (e && e.message ? e.message : String(e))); }
+        } }));
+        act.appendChild(el('button', { class:'ghost danger', text:'رد', onclick: async function(){
+          try{ await window.electronAPI.adminRequestReject(rq.id); loadAdminData(); }
+          catch(e){ alert('خطا: ' + (e && e.message ? e.message : String(e))); }
+        } }));
+        cells.push(act);
+      }
+      rbody.appendChild(el('tr', {}, cells));
+    });
+    rtable.appendChild(rbody);
+    adminContent.appendChild(el('section', { class:'card' }, [
+      el('div', { class:'card-head' }, [el('span', { class:'card-title', text:'درخواست‌های افزودن فرد (' + requests.length + ')' })]),
+      el('div', { class:'card-body' }, [
+        el('p', { class:'settings-desc', text:'کاربران این افراد را دستی وارد کرده‌اند و درخواست افزودن به چارت داده‌اند. با تأیید، فرد به چارت اضافه می‌شود.' }),
+        el('div', { class:'table-wrap' }, [rtable])
+      ])
+    ]));
+  }
+
+  var rows = adminCollectRows();
+  var counts = {};
+  rows.forEach(function(x){
+    [x.owner].concat(x.actors).forEach(function(n){
+      if(!n) return;
+      var key = normalizePersonName(n);
+      if(!key || findAdminPersonByKey(key)) return;
+      if(!counts[key]) counts[key] = { name: n, count: 0 };
+      counts[key].count += 1;
+    });
+  });
+  var unmatched = Object.keys(counts).map(function(k){ return counts[k]; }).sort(function(a,b){ return b.count - a.count; });
+  if(unmatched.length){
+    var ut = el('table', { class:'admin-table' });
+    ut.appendChild(el('thead', {}, [el('tr', {}, ['نام یافت‌شده در داده‌ها','تعداد',''].map(function(h){ return el('th', { text:h }); }))]));
+    var ub = el('tbody');
+    unmatched.forEach(function(u){
+      var act = el('td', { style:'white-space:nowrap' });
+      if(isAdmin){
+        act.appendChild(el('button', { class:'ghost', text:'افزودن به چارت', onclick: function(){ openPersonFormModal(null, u.name); } }));
+        act.appendChild(el('button', { class:'ghost', text:'ادغام با فرد موجود', onclick: function(){ openPersonMergeModal(null, u.name); } }));
+      }
+      ub.appendChild(el('tr', {}, [el('td', { text: u.name }), el('td', { text: String(u.count) }), act]));
+    });
+    ut.appendChild(ub);
+    adminContent.appendChild(el('section', { class:'card' }, [
+      el('div', { class:'card-head' }, [el('span', { class:'card-title', text:'نام‌های خارج از چارت (در داده‌های کاربران)' })]),
+      el('div', { class:'card-body' }, [
+        el('p', { class:'settings-desc', text:'این نام‌ها در مصوبات یا اقدامات آمده‌اند ولی در چارت افراد نیستند (مثلاً غلط املایی یا فرد جدید). آن‌ها را به چارت اضافه یا با فرد موجود ادغام کنید تا گزارش‌ها یک‌دست شوند.' }),
+        el('div', { class:'table-wrap' }, [ut])
+      ])
+    ]));
+  }
+
+  var ptable = el('table', { class:'admin-table' });
+  var pheads = ['نام و نام خانوادگی','سمت','واحد / سازمان','نوع','نام‌های جایگزین','وضعیت'];
+  if(isAdmin) pheads.push('عملیات');
+  ptable.appendChild(el('thead', {}, [el('tr', {}, pheads.map(function(h){ return el('th', { text:h }); }))]));
+  var pbody = el('tbody');
+  people.forEach(function(p){
+    var cells = [
+      el('td', { text: p.fullName }),
+      el('td', { text: p.position || '—' }),
+      el('td', { text: p.org || '—' }),
+      el('td', { text: personKindLabel(p.kind) }),
+      el('td', { text: (p.aliases && p.aliases.length) ? p.aliases.join('، ') : '—' }),
+      el('td', {}, [el('span', { class:'pill ' + (p.active ? 'done' : 'cancelled'), text: p.active ? 'فعال' : 'غیرفعال' })])
+    ];
+    if(isAdmin){
+      var act = el('td', { style:'white-space:nowrap' });
+      act.appendChild(el('button', { class:'ghost', text:'ویرایش', onclick: function(){ openPersonFormModal(p); } }));
+      act.appendChild(el('button', { class:'ghost', text:'ادغام', onclick: function(){ openPersonMergeModal(p); } }));
+      act.appendChild(el('button', { class:'ghost', text: p.active ? 'غیرفعال' : 'فعال', onclick: async function(){
+        try{ await window.electronAPI.adminPersonUpdate(p.id, { active: !p.active }); loadAdminData(); }
+        catch(e){ alert('خطا: ' + (e && e.message ? e.message : String(e))); }
+      } }));
+      act.appendChild(el('button', { class:'ghost danger', text:'حذف', onclick: async function(){
+        if(!confirm('فرد «' + p.fullName + '» از چارت حذف شود؟')) return;
+        try{ await window.electronAPI.adminPersonDelete(p.id); loadAdminData(); }
+        catch(e){ alert('خطا: ' + (e && e.message ? e.message : String(e))); }
+      } }));
+      cells.push(act);
+    }
+    pbody.appendChild(el('tr', {}, cells));
+  });
+  ptable.appendChild(pbody);
+  adminContent.appendChild(el('section', { class:'card' }, [
+    el('div', { class:'card-head' }, [
+      el('span', { class:'card-title', text:'چارت افراد (' + people.length + ')' }),
+      isAdmin ? el('button', { type:'button', class:'primary', text:'+ افزودن فرد', onclick: function(){ openPersonFormModal(null); } }) : null
+    ]),
+    el('div', { class:'card-body' }, [
+      el('p', { class:'settings-desc', text:'فهرست رسمی افراد سازمان و افراد بیرون از سازمان (پیمانکار، مهمان و…). کلاینت‌ها این فهرست را خودکار به‌روز می‌کنند؛ اگر کاربری نامی وارد کند که در چارت نیست، درخواست افزودن برای شما ارسال می‌شود.' }),
+      el('div', { class:'table-wrap' }, [ptable])
+    ])
+  ]));
+}
+
+function openPersonFormModal(person, presetName){
+  var isEdit = !!person;
+  var nameInput = el('input', { type:'text', value: person ? person.fullName : (presetName || ''), placeholder:'نام و نام خانوادگی' });
+  var posInput = el('input', { type:'text', value: person ? person.position : '', placeholder:'سمت (مثلاً مدیر مالی)' });
+  var orgInput = el('input', { type:'text', value: person ? person.org : '', placeholder:'واحد / سازمان' });
+  var kindSel = el('select');
+  fillSelect(kindSel, [['internal','داخلی (کارکنان سازمان)'],['external','خارج سازمان (پیمانکار، مهمان، …)']], person ? person.kind : 'internal');
+  var aliasInput = el('input', { type:'text', value: person && person.aliases ? person.aliases.join('، ') : '', placeholder:'نام‌های دیگر با کاما جدا شوند' });
+  var msg = el('div', { style:'font-size:12px;margin-top:10px;color:var(--muted)' });
+  var saveBtn = el('button', { class:'primary', type:'button', text: isEdit ? 'ذخیره' : 'افزودن', onclick: async function(){
+    msg.style.color = 'var(--muted)';
+    msg.textContent = 'در حال ذخیره…';
+    var aliases = aliasInput.value.split(/[،,]/).map(function(s){ return s.trim(); }).filter(Boolean);
+    try{
+      if(isEdit){
+        await window.electronAPI.adminPersonUpdate(person.id, { fullName: nameInput.value.trim(), position: posInput.value.trim(), org: orgInput.value.trim(), kind: kindSel.value, aliases: aliases });
+      } else {
+        await window.electronAPI.adminPersonCreate({ fullName: nameInput.value.trim(), position: posInput.value.trim(), org: orgInput.value.trim(), kind: kindSel.value, aliases: aliases });
+      }
+      closeModal();
+      loadAdminData();
+    }catch(e){
+      msg.style.color = 'var(--bad-ink)';
+      msg.textContent = 'خطا: ' + (e && e.message ? e.message : String(e));
+    }
+  } });
+  modalLayer.replaceChildren(el('div', { class:'modal-backdrop' }, [el('div', { class:'modal', role:'dialog', 'aria-modal':'true' }, [
+    el('h2', { text: isEdit ? 'ویرایش فرد' : 'افزودن فرد به چارت' }),
+    el('div', { class:'meta-grid' }, [
+      el('label', { class:'field' }, [el('span', { text:'نام و نام خانوادگی' }), nameInput]),
+      el('label', { class:'field' }, [el('span', { text:'سمت' }), posInput]),
+      el('label', { class:'field' }, [el('span', { text:'واحد / سازمان' }), orgInput]),
+      el('label', { class:'field' }, [el('span', { text:'نوع' }), kindSel]),
+      el('label', { class:'field' }, [el('span', { text:'نام‌های جایگزین (با کاما)' }), aliasInput])
+    ]),
+    el('div', { style:'margin-top:14px;display:flex;gap:8px' }, [
+      saveBtn,
+      el('button', { type:'button', text:'بستن', onclick: closeModal })
+    ]),
+    msg
+  ])]));
+  modalLayer.classList.remove('hidden');
+}
+
+function openPersonMergeModal(target, presetAlias){
+  var people = (adminState.people || []).filter(function(p){ return !target || p.id !== target.id; });
+  var sel = el('select');
+  fillSelect(sel, [['','— انتخاب فرد موجود —']].concat(people.map(function(p){
+    return [String(p.id), personOptionLabel(p) + (p.active ? '' : ' (غیرفعال)')];
+  })), '');
+  var aliasInput = el('input', { type:'text', value: presetAlias || '', placeholder:'یا نام جایگزین (مثلاً املای غلط) را اینجا بنویسید' });
+  var msg = el('div', { style:'font-size:12px;margin-top:10px;color:var(--muted)' });
+  var doMergeBtn = el('button', { class:'primary', type:'button', text:'ادغام', onclick: async function(){
+    msg.style.color = 'var(--muted)';
+    msg.textContent = 'در حال ادغام…';
+    try{
+      var targetId = target ? target.id : Number(sel.value);
+      if(!targetId){ msg.textContent = 'فرد مقصد را انتخاب کنید.'; return; }
+      var payload = {};
+      if(sel.value && target) payload.sourceId = Number(sel.value);
+      if(aliasInput.value.trim()) payload.alias = aliasInput.value.trim();
+      if(!payload.sourceId && !payload.alias){ msg.textContent = 'یک فرد برای ادغام یا یک نام جایگزین وارد کنید.'; return; }
+      await window.electronAPI.adminPersonMerge(targetId, payload);
+      closeModal();
+      loadAdminData();
+    }catch(e){
+      msg.style.color = 'var(--bad-ink)';
+      msg.textContent = 'خطا: ' + (e && e.message ? e.message : String(e));
+    }
+  } });
+  modalLayer.replaceChildren(el('div', { class:'modal-backdrop' }, [el('div', { class:'modal', role:'dialog', 'aria-modal':'true' }, [
+    el('h2', { text: target ? ('ادغام در «' + target.fullName + '»') : 'ادغام نام با فرد موجود' }),
+    el('p', { class:'sub', text:'فرد انتخاب‌شده یا نام جایگزین به این فرد وصل می‌شود و در گزارش‌ها با همین نام نمایش داده می‌شود.' }),
+    el('div', { class:'meta-grid' }, [
+      el('label', { class:'field' }, [el('span', { text:'فرد برای ادغام (حذف می‌شود)' }), sel]),
+      el('label', { class:'field' }, [el('span', { text:'نام جایگزین' }), aliasInput])
+    ]),
+    el('div', { style:'margin-top:14px;display:flex;gap:8px' }, [
+      doMergeBtn,
+      el('button', { type:'button', text:'بستن', onclick: closeModal })
+    ]),
+    msg
+  ])]));
+  modalLayer.classList.remove('hidden');
 }
 
 function renderAdminManage(){
@@ -3552,6 +4085,8 @@ async function init(){
     e.target.value = '';
   });
 
+  bindLoginOverlay();
+
   /* Custom window titlebar */
   if(window.electronAPI.windowMinimize){
     $('#win-min').addEventListener('click', function(){ window.electronAPI.windowMinimize(); });
@@ -3624,8 +4159,17 @@ async function init(){
   if(!hadStoredData) saveToStorage();
   else storageMessage('داده‌ها بارگیری شدند.');
   try{ await refreshSyncStatus(); }catch(e){ /* ignore */ }
+  await loadPeopleCache();
   renderContacts();
   render();
+  startSyncRetry();
+  if(syncState.loggedIn){
+    try{ await refreshPeople(); }catch(e){ /* ignore */ }
+    renderContacts();
+    render();
+  } else {
+    showLoginOverlay();
+  }
 }
 
 init().catch(function(e){

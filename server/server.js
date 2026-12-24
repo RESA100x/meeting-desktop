@@ -22,6 +22,7 @@ const SERVER_DIR = __dirname;
 const CONFIG_PATH = path.join(SERVER_DIR, 'config.json');
 const ADMIN_HTML_PATH = path.join(SERVER_DIR, 'admin.html');
 const VERSION_PATH = path.join(SERVER_DIR, 'VERSION');
+const PEOPLE_SEED_PATH = path.join(SERVER_DIR, 'people.seed.json');
 const UPDATES_DIR = path.join(SERVER_DIR, 'updates');
 const LAST_UPDATE_PATH = path.join(UPDATES_DIR, 'last-update.json');
 
@@ -96,9 +97,70 @@ function openDb(cfg) {
       device_name TEXT NOT NULL DEFAULT '',
       updated_at TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS people (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      full_name TEXT NOT NULL,
+      position TEXT NOT NULL DEFAULT '',
+      org TEXT NOT NULL DEFAULT '',
+      kind TEXT NOT NULL DEFAULT 'internal' CHECK(kind IN ('internal','external')),
+      aliases TEXT NOT NULL DEFAULT '[]',
+      active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS people_requests (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      requested_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      full_name TEXT NOT NULL,
+      position TEXT NOT NULL DEFAULT '',
+      org TEXT NOT NULL DEFAULT '',
+      kind TEXT NOT NULL DEFAULT 'internal' CHECK(kind IN ('internal','external')),
+      note TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected')),
+      person_id INTEGER,
+      created_at TEXT NOT NULL,
+      reviewed_at TEXT,
+      reviewed_by INTEGER
+    );
     CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
+    CREATE INDEX IF NOT EXISTS idx_people_requests_status ON people_requests(status);
   `);
+  seedPeople(db);
   return db;
+}
+
+function normalizeName(value) {
+  return String(value || '')
+    .replace(/\u200c/g, '')
+    .replace(/ي/g, 'ی')
+    .replace(/ك/g, 'ک')
+    .replace(/ة/g, 'ه')
+    .replace(/\u0640/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+function seedPeople(db) {
+  try {
+    const count = db.prepare('SELECT COUNT(*) AS n FROM people').get().n;
+    if (count > 0) return;
+    const seed = JSON.parse(fs.readFileSync(PEOPLE_SEED_PATH, 'utf8'));
+    if (!Array.isArray(seed) || !seed.length) return;
+    const ts = nowIso();
+    const stmt = db.prepare(`
+      INSERT INTO people (full_name, position, org, kind, aliases, active, created_at, updated_at)
+      VALUES (?, ?, ?, ?, '[]', 1, ?, ?)
+    `);
+    for (const p of seed) {
+      const fullName = String(p.fullName || '').trim();
+      if (!fullName) continue;
+      stmt.run(fullName, String(p.position || '').trim(), String(p.org || '').trim(),
+        p.kind === 'external' ? 'external' : 'internal', ts, ts);
+    }
+  } catch (err) {
+    if (err.code !== 'ENOENT') console.warn('people seed: ' + err.message);
+  }
 }
 
 /* ---------------- password + session helpers ---------------- */
@@ -208,6 +270,70 @@ function publicUser(row) {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
+}
+
+function publicPerson(row) {
+  let aliases = [];
+  try {
+    const parsed = JSON.parse(row.aliases || '[]');
+    if (Array.isArray(parsed)) aliases = parsed.map((a) => String(a).trim()).filter(Boolean);
+  } catch { /* ignore */ }
+  return {
+    id: row.id,
+    fullName: row.full_name,
+    position: row.position,
+    org: row.org,
+    kind: row.kind,
+    aliases,
+    active: Boolean(row.active),
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function publicPersonRequest(row) {
+  return {
+    id: row.id,
+    fullName: row.full_name,
+    position: row.position,
+    org: row.org,
+    kind: row.kind,
+    note: row.note,
+    status: row.status,
+    personId: row.person_id,
+    requestedBy: row.requested_by,
+    requestedByName: row.req_display || row.req_username || '',
+    createdAt: row.created_at,
+    reviewedAt: row.reviewed_at,
+  };
+}
+
+function findPersonByName(db, name, excludeId) {
+  const target = normalizeName(name);
+  if (!target) return null;
+  const rows = db.prepare('SELECT * FROM people').all();
+  for (const row of rows) {
+    if (excludeId && row.id === excludeId) continue;
+    if (normalizeName(row.full_name) === target) return row;
+    let aliases = [];
+    try { aliases = JSON.parse(row.aliases || '[]'); } catch { aliases = []; }
+    if (Array.isArray(aliases) && aliases.some((a) => normalizeName(a) === target)) return row;
+  }
+  return null;
+}
+
+function cleanAliases(value) {
+  const list = Array.isArray(value) ? value : [];
+  const seen = new Set();
+  const out = [];
+  for (const item of list) {
+    const alias = String(item || '').trim().slice(0, 120);
+    const key = normalizeName(alias);
+    if (!alias || !key || seen.has(key)) continue;
+    seen.add(key);
+    out.push(alias);
+  }
+  return out;
 }
 
 /* ---------------- server self-update (GitHub) ---------------- */
@@ -693,6 +819,160 @@ function makeApp(cfg, db) {
           data: JSON.parse(r.payload),
         })),
       });
+    }
+
+    /* ---------------- people directory (چارت افراد) ---------------- */
+
+    if (method === 'GET' && pathname === '/api/people') {
+      const user = requireAuth(req, res);
+      if (!user) return;
+      const rows = db.prepare('SELECT * FROM people WHERE active = 1 ORDER BY full_name').all();
+      let updatedAt = null;
+      for (const r of rows) if (!updatedAt || r.updated_at > updatedAt) updatedAt = r.updated_at;
+      return sendJson(res, 200, { people: rows.map(publicPerson), updatedAt });
+    }
+
+    if (method === 'POST' && pathname === '/api/people-requests') {
+      const user = requireAuth(req, res);
+      if (!user) return;
+      const body = await readJson(req, maxBody);
+      const fullName = String(body.fullName || '').trim().slice(0, 120);
+      if (!fullName) return sendJson(res, 400, { error: 'نام و نام خانوادگی لازم است.' });
+      const existing = findPersonByName(db, fullName);
+      if (existing) return sendJson(res, 200, { alreadyExists: true, person: publicPerson(existing) });
+      const pending = db.prepare("SELECT * FROM people_requests WHERE status = 'pending'").all()
+        .find((r) => normalizeName(r.full_name) === normalizeName(fullName));
+      if (pending) return sendJson(res, 200, { pending: true, request: publicPersonRequest(pending) });
+      const info = db.prepare(`
+        INSERT INTO people_requests (requested_by, full_name, position, org, kind, note, status, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, 'pending', ?)
+      `).run(user.id, fullName, String(body.position || '').trim().slice(0, 120),
+        String(body.org || '').trim().slice(0, 120), body.kind === 'external' ? 'external' : 'internal',
+        String(body.note || '').trim().slice(0, 300), nowIso());
+      const row = db.prepare('SELECT * FROM people_requests WHERE id = ?').get(info.lastInsertRowid);
+      return sendJson(res, 201, { request: publicPersonRequest(row) });
+    }
+
+    if (method === 'GET' && pathname === '/api/admin/people') {
+      const user = requireRole(req, res, ['admin', 'manager']);
+      if (!user) return;
+      const people = db.prepare('SELECT * FROM people ORDER BY active DESC, full_name').all().map(publicPerson);
+      const requests = db.prepare(`
+        SELECT r.*, u.username AS req_username, u.display_name AS req_display
+        FROM people_requests r LEFT JOIN users u ON u.id = r.requested_by
+        WHERE r.status = 'pending' ORDER BY r.created_at
+      `).all().map(publicPersonRequest);
+      return sendJson(res, 200, { people, requests });
+    }
+
+    if (method === 'POST' && pathname === '/api/admin/people') {
+      const user = requireRole(req, res, ['admin']);
+      if (!user) return;
+      const body = await readJson(req, maxBody);
+      const fullName = String(body.fullName || '').trim().slice(0, 120);
+      if (!fullName) return sendJson(res, 400, { error: 'نام و نام خانوادگی لازم است.' });
+      const existing = findPersonByName(db, fullName);
+      if (existing) return sendJson(res, 409, { error: 'این فرد از قبل در چارت هست: ' + existing.full_name, existing: publicPerson(existing) });
+      const ts = nowIso();
+      const info = db.prepare(`
+        INSERT INTO people (full_name, position, org, kind, aliases, active, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, 1, ?, ?)
+      `).run(fullName, String(body.position || '').trim().slice(0, 120), String(body.org || '').trim().slice(0, 120),
+        body.kind === 'external' ? 'external' : 'internal', JSON.stringify(cleanAliases(body.aliases)), ts, ts);
+      const row = db.prepare('SELECT * FROM people WHERE id = ?').get(info.lastInsertRowid);
+      return sendJson(res, 201, { person: publicPerson(row) });
+    }
+
+    const personMatch = /^\/api\/admin\/people\/(\d+)$/.exec(pathname);
+    if (personMatch) {
+      const actor = requireRole(req, res, ['admin']);
+      if (!actor) return;
+      const personId = Number(personMatch[1]);
+      const target = db.prepare('SELECT * FROM people WHERE id = ?').get(personId);
+      if (!target) return sendJson(res, 404, { error: 'فرد پیدا نشد.' });
+      if (method === 'PATCH') {
+        const body = await readJson(req, maxBody);
+        const updates = [];
+        const params = [];
+        if (typeof body.fullName === 'string') {
+          const fullName = body.fullName.trim().slice(0, 120);
+          if (!fullName) return sendJson(res, 400, { error: 'نام و نام خانوادگی لازم است.' });
+          const clash = findPersonByName(db, fullName, personId);
+          if (clash) return sendJson(res, 409, { error: 'فرد دیگری با این نام در چارت هست: ' + clash.full_name });
+          updates.push('full_name = ?'); params.push(fullName);
+        }
+        if (typeof body.position === 'string') { updates.push('position = ?'); params.push(body.position.trim().slice(0, 120)); }
+        if (typeof body.org === 'string') { updates.push('org = ?'); params.push(body.org.trim().slice(0, 120)); }
+        if (body.kind !== undefined) { updates.push('kind = ?'); params.push(body.kind === 'external' ? 'external' : 'internal'); }
+        if (body.aliases !== undefined) { updates.push('aliases = ?'); params.push(JSON.stringify(cleanAliases(body.aliases))); }
+        if (body.active !== undefined) { updates.push('active = ?'); params.push(body.active ? 1 : 0); }
+        if (!updates.length) return sendJson(res, 400, { error: 'چیزی برای تغییر ارسال نشد.' });
+        updates.push('updated_at = ?'); params.push(nowIso(), personId);
+        db.prepare('UPDATE people SET ' + updates.join(', ') + ' WHERE id = ?').run(...params);
+        return sendJson(res, 200, { person: publicPerson(db.prepare('SELECT * FROM people WHERE id = ?').get(personId)) });
+      }
+      if (method === 'DELETE') {
+        db.prepare('DELETE FROM people WHERE id = ?').run(personId);
+        return sendJson(res, 200, { ok: true });
+      }
+    }
+
+    const mergeMatch = /^\/api\/admin\/people\/(\d+)\/merge$/.exec(pathname);
+    if (mergeMatch && method === 'POST') {
+      const actor = requireRole(req, res, ['admin']);
+      if (!actor) return;
+      const targetId = Number(mergeMatch[1]);
+      const target = db.prepare('SELECT * FROM people WHERE id = ?').get(targetId);
+      if (!target) return sendJson(res, 404, { error: 'فرد پیدا نشد.' });
+      const body = await readJson(req, maxBody);
+      let aliases = [];
+      try { aliases = JSON.parse(target.aliases || '[]'); } catch { aliases = []; }
+      const targetKey = normalizeName(target.full_name);
+      const addAlias = (value) => {
+        const alias = String(value || '').trim();
+        if (!alias || normalizeName(alias) === targetKey) return;
+        if (aliases.some((a) => normalizeName(a) === normalizeName(alias))) return;
+        aliases.push(alias);
+      };
+      if (body.sourceId !== undefined) {
+        const source = db.prepare('SELECT * FROM people WHERE id = ?').get(Number(body.sourceId));
+        if (!source) return sendJson(res, 404, { error: 'فرد مبدأ پیدا نشد.' });
+        if (source.id === targetId) return sendJson(res, 400, { error: 'نمی‌توان فرد را با خودش ادغام کرد.' });
+        addAlias(source.full_name);
+        let srcAliases = [];
+        try { srcAliases = JSON.parse(source.aliases || '[]'); } catch { srcAliases = []; }
+        for (const a of srcAliases) addAlias(a);
+        db.prepare('DELETE FROM people WHERE id = ?').run(source.id);
+      }
+      if (body.alias !== undefined) addAlias(body.alias);
+      db.prepare('UPDATE people SET aliases = ?, updated_at = ? WHERE id = ?').run(JSON.stringify(cleanAliases(aliases)), nowIso(), targetId);
+      return sendJson(res, 200, { person: publicPerson(db.prepare('SELECT * FROM people WHERE id = ?').get(targetId)) });
+    }
+
+    const reqMatch = /^\/api\/admin\/people-requests\/(\d+)\/(approve|reject)$/.exec(pathname);
+    if (reqMatch && method === 'POST') {
+      const actor = requireRole(req, res, ['admin']);
+      if (!actor) return;
+      const reqId = Number(reqMatch[1]);
+      const action = reqMatch[2];
+      const request = db.prepare('SELECT * FROM people_requests WHERE id = ?').get(reqId);
+      if (!request) return sendJson(res, 404, { error: 'درخواست پیدا نشد.' });
+      if (request.status !== 'pending') return sendJson(res, 409, { error: 'این درخواست قبلاً بررسی شده است.' });
+      const ts = nowIso();
+      if (action === 'reject') {
+        db.prepare("UPDATE people_requests SET status = 'rejected', reviewed_at = ?, reviewed_by = ? WHERE id = ?").run(ts, actor.id, reqId);
+        return sendJson(res, 200, { ok: true });
+      }
+      let person = findPersonByName(db, request.full_name);
+      if (!person) {
+        const info = db.prepare(`
+          INSERT INTO people (full_name, position, org, kind, aliases, active, created_at, updated_at)
+          VALUES (?, ?, ?, ?, '[]', 1, ?, ?)
+        `).run(request.full_name, request.position || '', request.org || '', request.kind === 'external' ? 'external' : 'internal', ts, ts);
+        person = db.prepare('SELECT * FROM people WHERE id = ?').get(info.lastInsertRowid);
+      }
+      db.prepare("UPDATE people_requests SET status = 'approved', person_id = ?, reviewed_at = ?, reviewed_by = ? WHERE id = ?").run(person.id, ts, actor.id, reqId);
+      return sendJson(res, 200, { person: publicPerson(person) });
     }
 
     /* ---------------- server self-update ---------------- */
