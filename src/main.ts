@@ -5,11 +5,12 @@ import fs from 'fs';
 import path from 'path';
 import os from 'os';
 
-const APP_NAME = 'جلسه‌ساز';
+const APP_NAME = 'رضوان';
 const APP_ID = 'com.resa.meeting-desktop';
 const PUBLISH_OWNER = 'RESA100x';
 const PUBLISH_REPO = 'meeting-desktop';
 
+/* Keep the internal app name stable so existing user data in %APPDATA%\MeetingMaker is preserved. */
 app.setName('MeetingMaker');
 
 let mainWindow: BrowserWindow | null = null;
@@ -167,7 +168,19 @@ function createWindow(): void {
     },
   });
 
-  mainWindow.once('ready-to-show', () => mainWindow?.show());
+  mainWindow.once('ready-to-show', () => {
+    if (!mainWindow) return;
+    mainWindow.show();
+    mainWindow.focus();
+    mainWindow.webContents.focus();
+  });
+  /* Make sure keyboard focus always lands inside the page when the window is activated. */
+  const focusPage = () => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.focus();
+  };
+  mainWindow.on('show', focusPage);
+  mainWindow.on('restore', focusPage);
+  mainWindow.on('focus', focusPage);
   mainWindow.on('maximize', () => mainWindow?.webContents.send('window-maximized', true));
   mainWindow.on('unmaximize', () => mainWindow?.webContents.send('window-maximized', false));
   mainWindow.on('closed', () => {
@@ -218,7 +231,9 @@ if (!gotLock) {
   app.on('second-instance', () => {
     if (mainWindow) {
       if (mainWindow.isMinimized()) mainWindow.restore();
+      if (!mainWindow.isVisible()) mainWindow.show();
       mainWindow.focus();
+      mainWindow.webContents.focus();
     }
   });
 
@@ -743,4 +758,50 @@ ipcMain.handle('admin-request-reject', async (_event, payload: { id: number }) =
   const resp = await serverRequest('POST', '/api/admin/people-requests/' + payload.id + '/reject', {});
   if (!resp.ok) throw new Error(serverErrorText(resp));
   return { ok: true };
+});
+
+ipcMain.handle('admin-unit-create', async (_event, payload: { name: string; headPersonId?: number | null }) => {
+  const resp = await serverRequest('POST', '/api/admin/units', payload);
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  return resp.data;
+});
+
+ipcMain.handle('admin-unit-update', async (_event, payload: { id: number; patch: any }) => {
+  const resp = await serverRequest('PATCH', '/api/admin/units/' + payload.id, payload.patch);
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  return resp.data;
+});
+
+ipcMain.handle('admin-unit-delete', async (_event, payload: { id: number }) => {
+  const resp = await serverRequest('DELETE', '/api/admin/units/' + payload.id);
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  return resp.data;
+});
+
+ipcMain.handle('admin-position-create', async (_event, payload: { unitId: number; title: string }) => {
+  const resp = await serverRequest('POST', '/api/admin/units/' + payload.unitId + '/positions', { title: payload.title });
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  return resp.data;
+});
+
+ipcMain.handle('admin-position-update', async (_event, payload: { id: number; patch: any }) => {
+  const resp = await serverRequest('PATCH', '/api/admin/positions/' + payload.id, payload.patch);
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  return resp.data;
+});
+
+ipcMain.handle('admin-position-delete', async (_event, payload: { id: number }) => {
+  const resp = await serverRequest('DELETE', '/api/admin/positions/' + payload.id);
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  return resp.data;
+});
+
+ipcMain.handle('admin-person-account', async (_event, payload: { id: number; username: string; password: string; role: string }) => {
+  const resp = await serverRequest('POST', '/api/admin/people/' + payload.id + '/account', {
+    username: payload.username,
+    password: payload.password,
+    role: payload.role,
+  });
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  return resp.data;
 });

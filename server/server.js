@@ -124,9 +124,34 @@ function openDb(cfg) {
     );
     CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
     CREATE INDEX IF NOT EXISTS idx_people_requests_status ON people_requests(status);
+    CREATE TABLE IF NOT EXISTS units (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      head_person_id INTEGER,
+      active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS unit_positions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      unit_id INTEGER NOT NULL REFERENCES units(id) ON DELETE CASCADE,
+      title TEXT NOT NULL,
+      active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_unit_positions_unit ON unit_positions(unit_id);
   `);
+  ensureColumn(db, 'people', 'unit_id', 'unit_id INTEGER');
+  ensureColumn(db, 'people', 'position_id', 'position_id INTEGER');
+  ensureColumn(db, 'people', 'user_id', 'user_id INTEGER');
   seedPeople(db);
   return db;
+}
+
+function ensureColumn(db, table, column, ddl) {
+  const cols = db.prepare('PRAGMA table_info(' + table + ')').all().map((c) => c.name);
+  if (!cols.includes(column)) db.exec('ALTER TABLE ' + table + ' ADD COLUMN ' + ddl);
 }
 
 function normalizeName(value) {
@@ -285,10 +310,51 @@ function publicPerson(row) {
     org: row.org,
     kind: row.kind,
     aliases,
+    unitId: row.unit_id || null,
+    positionId: row.position_id || null,
+    userId: row.user_id || null,
     active: Boolean(row.active),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
+}
+
+function listUnits(db) {
+  const units = db.prepare('SELECT * FROM units ORDER BY name').all();
+  const positions = db.prepare('SELECT * FROM unit_positions ORDER BY title').all();
+  const people = db.prepare('SELECT id, full_name FROM people').all();
+  const nameById = new Map(people.map((p) => [p.id, p.full_name]));
+  return units.map((u) => ({
+    id: u.id,
+    name: u.name,
+    active: Boolean(u.active),
+    headPersonId: u.head_person_id || null,
+    headPersonName: u.head_person_id ? (nameById.get(u.head_person_id) || '') : '',
+    positions: positions.filter((p) => p.unit_id === u.id).map((p) => ({
+      id: p.id, unitId: p.unit_id, title: p.title, active: Boolean(p.active),
+    })),
+    createdAt: u.created_at,
+    updatedAt: u.updated_at,
+  }));
+}
+
+function peopleWithRelations(db, rows) {
+  const units = db.prepare('SELECT * FROM units').all();
+  const unitById = new Map(units.map((u) => [u.id, u]));
+  const posById = new Map(db.prepare('SELECT * FROM unit_positions').all().map((p) => [p.id, p]));
+  const userById = new Map(db.prepare('SELECT id, username, display_name, role, disabled FROM users').all().map((u) => [u.id, u]));
+  return rows.map((row) => {
+    const p = publicPerson(row);
+    const unit = p.unitId ? unitById.get(p.unitId) : null;
+    const pos = p.positionId ? posById.get(p.positionId) : null;
+    const usr = p.userId ? userById.get(p.userId) : null;
+    p.unitName = unit ? unit.name : '';
+    p.positionTitle = pos ? pos.title : '';
+    p.isHead = !!(unit && unit.head_person_id === p.id);
+    p.username = usr ? usr.username : '';
+    p.userRole = usr ? usr.role : '';
+    return p;
+  });
 }
 
 function publicPersonRequest(row) {
@@ -829,7 +895,7 @@ function makeApp(cfg, db) {
       const rows = db.prepare('SELECT * FROM people WHERE active = 1 ORDER BY full_name').all();
       let updatedAt = null;
       for (const r of rows) if (!updatedAt || r.updated_at > updatedAt) updatedAt = r.updated_at;
-      return sendJson(res, 200, { people: rows.map(publicPerson), updatedAt });
+      return sendJson(res, 200, { people: peopleWithRelations(db, rows), updatedAt });
     }
 
     if (method === 'POST' && pathname === '/api/people-requests') {
@@ -856,13 +922,13 @@ function makeApp(cfg, db) {
     if (method === 'GET' && pathname === '/api/admin/people') {
       const user = requireRole(req, res, ['admin', 'manager']);
       if (!user) return;
-      const people = db.prepare('SELECT * FROM people ORDER BY active DESC, full_name').all().map(publicPerson);
+      const people = peopleWithRelations(db, db.prepare('SELECT * FROM people ORDER BY active DESC, full_name').all());
       const requests = db.prepare(`
         SELECT r.*, u.username AS req_username, u.display_name AS req_display
         FROM people_requests r LEFT JOIN users u ON u.id = r.requested_by
         WHERE r.status = 'pending' ORDER BY r.created_at
       `).all().map(publicPersonRequest);
-      return sendJson(res, 200, { people, requests });
+      return sendJson(res, 200, { people, requests, units: listUnits(db) });
     }
 
     if (method === 'POST' && pathname === '/api/admin/people') {
@@ -874,13 +940,16 @@ function makeApp(cfg, db) {
       const existing = findPersonByName(db, fullName);
       if (existing) return sendJson(res, 409, { error: 'این فرد از قبل در چارت هست: ' + existing.full_name, existing: publicPerson(existing) });
       const ts = nowIso();
+      const unitId = body.unitId ? Number(body.unitId) : null;
+      const positionId = body.positionId ? Number(body.positionId) : null;
       const info = db.prepare(`
-        INSERT INTO people (full_name, position, org, kind, aliases, active, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, 1, ?, ?)
+        INSERT INTO people (full_name, position, org, kind, aliases, active, unit_id, position_id, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?)
       `).run(fullName, String(body.position || '').trim().slice(0, 120), String(body.org || '').trim().slice(0, 120),
-        body.kind === 'external' ? 'external' : 'internal', JSON.stringify(cleanAliases(body.aliases)), ts, ts);
+        body.kind === 'external' ? 'external' : 'internal', JSON.stringify(cleanAliases(body.aliases)), unitId, positionId, ts, ts);
       const row = db.prepare('SELECT * FROM people WHERE id = ?').get(info.lastInsertRowid);
-      return sendJson(res, 201, { person: publicPerson(row) });
+      if (body.isHead && unitId) db.prepare('UPDATE units SET head_person_id = ?, updated_at = ? WHERE id = ?').run(row.id, ts, unitId);
+      return sendJson(res, 201, { person: peopleWithRelations(db, [row])[0] });
     }
 
     const personMatch = /^\/api\/admin\/people\/(\d+)$/.exec(pathname);
@@ -906,15 +975,147 @@ function makeApp(cfg, db) {
         if (body.kind !== undefined) { updates.push('kind = ?'); params.push(body.kind === 'external' ? 'external' : 'internal'); }
         if (body.aliases !== undefined) { updates.push('aliases = ?'); params.push(JSON.stringify(cleanAliases(body.aliases))); }
         if (body.active !== undefined) { updates.push('active = ?'); params.push(body.active ? 1 : 0); }
-        if (!updates.length) return sendJson(res, 400, { error: 'چیزی برای تغییر ارسال نشد.' });
-        updates.push('updated_at = ?'); params.push(nowIso(), personId);
-        db.prepare('UPDATE people SET ' + updates.join(', ') + ' WHERE id = ?').run(...params);
-        return sendJson(res, 200, { person: publicPerson(db.prepare('SELECT * FROM people WHERE id = ?').get(personId)) });
+        if (body.unitId !== undefined) { updates.push('unit_id = ?'); params.push(body.unitId ? Number(body.unitId) : null); }
+        if (body.positionId !== undefined) { updates.push('position_id = ?'); params.push(body.positionId ? Number(body.positionId) : null); }
+        if (!updates.length && body.isHead === undefined) return sendJson(res, 400, { error: 'چیزی برای تغییر ارسال نشد.' });
+        if (updates.length) {
+          updates.push('updated_at = ?'); params.push(nowIso(), personId);
+          db.prepare('UPDATE people SET ' + updates.join(', ') + ' WHERE id = ?').run(...params);
+        }
+        if (body.unitId !== undefined && target.unit_id && Number(body.unitId || 0) !== target.unit_id) {
+          db.prepare('UPDATE units SET head_person_id = NULL, updated_at = ? WHERE id = ? AND head_person_id = ?').run(nowIso(), target.unit_id, personId);
+        }
+        if (body.isHead !== undefined) {
+          const unitId = body.unitId !== undefined ? (body.unitId ? Number(body.unitId) : null) : target.unit_id;
+          if (unitId) {
+            if (body.isHead) db.prepare('UPDATE units SET head_person_id = ?, updated_at = ? WHERE id = ?').run(personId, nowIso(), unitId);
+            else db.prepare('UPDATE units SET head_person_id = NULL, updated_at = ? WHERE id = ? AND head_person_id = ?').run(nowIso(), unitId, personId);
+          }
+        }
+        return sendJson(res, 200, { person: peopleWithRelations(db, [db.prepare('SELECT * FROM people WHERE id = ?').get(personId)])[0] });
       }
       if (method === 'DELETE') {
         db.prepare('DELETE FROM people WHERE id = ?').run(personId);
         return sendJson(res, 200, { ok: true });
       }
+    }
+
+    /* ---------------- units & positions (سلسله مراتب چارت) ---------------- */
+
+    if (method === 'POST' && pathname === '/api/admin/units') {
+      const actor = requireRole(req, res, ['admin']);
+      if (!actor) return;
+      const body = await readJson(req, maxBody);
+      const name = String(body.name || '').trim().slice(0, 120);
+      if (!name) return sendJson(res, 400, { error: 'نام واحد لازم است.' });
+      const dup = db.prepare('SELECT id FROM units WHERE lower(name) = lower(?)').get(name);
+      if (dup) return sendJson(res, 409, { error: 'واحدی با این نام وجود دارد.' });
+      const ts = nowIso();
+      const info = db.prepare('INSERT INTO units (name, head_person_id, active, created_at, updated_at) VALUES (?, ?, 1, ?, ?)')
+        .run(name, body.headPersonId ? Number(body.headPersonId) : null, ts, ts);
+      return sendJson(res, 201, { units: listUnits(db), unitId: info.lastInsertRowid });
+    }
+
+    const unitMatch = /^\/api\/admin\/units\/(\d+)$/.exec(pathname);
+    if (unitMatch) {
+      const actor = requireRole(req, res, ['admin']);
+      if (!actor) return;
+      const unitId = Number(unitMatch[1]);
+      const unit = db.prepare('SELECT * FROM units WHERE id = ?').get(unitId);
+      if (!unit) return sendJson(res, 404, { error: 'واحد پیدا نشد.' });
+      if (method === 'PATCH') {
+        const body = await readJson(req, maxBody);
+        const updates = [];
+        const params = [];
+        if (typeof body.name === 'string') {
+          const name = body.name.trim().slice(0, 120);
+          if (!name) return sendJson(res, 400, { error: 'نام واحد لازم است.' });
+          updates.push('name = ?'); params.push(name);
+        }
+        if (body.headPersonId !== undefined) { updates.push('head_person_id = ?'); params.push(body.headPersonId ? Number(body.headPersonId) : null); }
+        if (body.active !== undefined) { updates.push('active = ?'); params.push(body.active ? 1 : 0); }
+        if (!updates.length) return sendJson(res, 400, { error: 'چیزی برای تغییر ارسال نشد.' });
+        updates.push('updated_at = ?'); params.push(nowIso(), unitId);
+        db.prepare('UPDATE units SET ' + updates.join(', ') + ' WHERE id = ?').run(...params);
+        return sendJson(res, 200, { units: listUnits(db) });
+      }
+      if (method === 'DELETE') {
+        db.prepare('UPDATE people SET unit_id = NULL, position_id = NULL WHERE unit_id = ?').run(unitId);
+        db.prepare('DELETE FROM unit_positions WHERE unit_id = ?').run(unitId);
+        db.prepare('DELETE FROM units WHERE id = ?').run(unitId);
+        return sendJson(res, 200, { ok: true, units: listUnits(db) });
+      }
+    }
+
+    const unitPosMatch = /^\/api\/admin\/units\/(\d+)\/positions$/.exec(pathname);
+    if (unitPosMatch && method === 'POST') {
+      const actor = requireRole(req, res, ['admin']);
+      if (!actor) return;
+      const unitId = Number(unitPosMatch[1]);
+      const unit = db.prepare('SELECT * FROM units WHERE id = ?').get(unitId);
+      if (!unit) return sendJson(res, 404, { error: 'واحد پیدا نشد.' });
+      const body = await readJson(req, maxBody);
+      const title = String(body.title || '').trim().slice(0, 120);
+      if (!title) return sendJson(res, 400, { error: 'عنوان پست لازم است.' });
+      const ts = nowIso();
+      db.prepare('INSERT INTO unit_positions (unit_id, title, active, created_at, updated_at) VALUES (?, ?, 1, ?, ?)').run(unitId, title, ts, ts);
+      return sendJson(res, 201, { units: listUnits(db) });
+    }
+
+    const posMatch = /^\/api\/admin\/positions\/(\d+)$/.exec(pathname);
+    if (posMatch) {
+      const actor = requireRole(req, res, ['admin']);
+      if (!actor) return;
+      const posId = Number(posMatch[1]);
+      const pos = db.prepare('SELECT * FROM unit_positions WHERE id = ?').get(posId);
+      if (!pos) return sendJson(res, 404, { error: 'پست پیدا نشد.' });
+      if (method === 'PATCH') {
+        const body = await readJson(req, maxBody);
+        const updates = [];
+        const params = [];
+        if (typeof body.title === 'string') {
+          const title = body.title.trim().slice(0, 120);
+          if (!title) return sendJson(res, 400, { error: 'عنوان پست لازم است.' });
+          updates.push('title = ?'); params.push(title);
+        }
+        if (body.active !== undefined) { updates.push('active = ?'); params.push(body.active ? 1 : 0); }
+        if (!updates.length) return sendJson(res, 400, { error: 'چیزی برای تغییر ارسال نشد.' });
+        updates.push('updated_at = ?'); params.push(nowIso(), posId);
+        db.prepare('UPDATE unit_positions SET ' + updates.join(', ') + ' WHERE id = ?').run(...params);
+        return sendJson(res, 200, { units: listUnits(db) });
+      }
+      if (method === 'DELETE') {
+        db.prepare('UPDATE people SET position_id = NULL WHERE position_id = ?').run(posId);
+        db.prepare('DELETE FROM unit_positions WHERE id = ?').run(posId);
+        return sendJson(res, 200, { ok: true, units: listUnits(db) });
+      }
+    }
+
+    const acctMatch = /^\/api\/admin\/people\/(\d+)\/account$/.exec(pathname);
+    if (acctMatch && method === 'POST') {
+      const actor = requireRole(req, res, ['admin']);
+      if (!actor) return;
+      const personId = Number(acctMatch[1]);
+      const person = db.prepare('SELECT * FROM people WHERE id = ?').get(personId);
+      if (!person) return sendJson(res, 404, { error: 'فرد پیدا نشد.' });
+      if (person.user_id) return sendJson(res, 409, { error: 'برای این فرد قبلاً حساب کاربری ساخته شده است.' });
+      const body = await readJson(req, maxBody);
+      const username = String(body.username || '').trim();
+      const role = ROLES.includes(body.role) ? body.role : 'user';
+      const password = String(body.password || '');
+      if (!USERNAME_RE.test(username)) return sendJson(res, 400, { error: 'نام کاربری باید ۳ تا ۳۲ کاراکتر لاتین/عدد/._- باشد.' });
+      if (password.length < 6) return sendJson(res, 400, { error: 'رمز عبور باید حداقل ۶ کاراکتر باشد.' });
+      const exists = db.prepare('SELECT id FROM users WHERE username = ?').get(username);
+      if (exists) return sendJson(res, 409, { error: 'این نام کاربری قبلاً ثبت شده است.' });
+      const salt = makeSalt();
+      const ts = nowIso();
+      const info = db.prepare(`
+        INSERT INTO users (username, display_name, role, password_hash, password_salt, disabled, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, 0, ?, ?)
+      `).run(username, person.full_name, role, hashPassword(password, salt), salt, ts, ts);
+      db.prepare('UPDATE people SET user_id = ?, updated_at = ? WHERE id = ?').run(info.lastInsertRowid, ts, personId);
+      const created = db.prepare('SELECT * FROM users WHERE id = ?').get(info.lastInsertRowid);
+      return sendJson(res, 201, { user: publicUser(created), person: peopleWithRelations(db, [db.prepare('SELECT * FROM people WHERE id = ?').get(personId)])[0] });
     }
 
     const mergeMatch = /^\/api\/admin\/people\/(\d+)\/merge$/.exec(pathname);
