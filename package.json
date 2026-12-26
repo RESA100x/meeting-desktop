@@ -1,8 +1,8 @@
 {
   "name": "meeting-desktop",
-  "productName": "جلسه‌ساز",
-  "version": "1.6.0",
-  "description": "مدیریت جلسات، مصوبات و تاریخچه اقدامات",
+  "productName": "رضوان",
+  "version": "2.0.0",
+  "description": "رضوان — سامانهٔ یکپارچهٔ ابزارهای سازمانی (جلسه‌ساز و …)",
   "main": "dist-electron/main.js",
   "author": "RESA",
   "license": "ISC",
@@ -25,7 +25,7 @@
   },
   "build": {
     "appId": "com.resa.meeting-desktop",
-    "productName": "جلسه‌ساز",
+    "productName": "رضوان",
     "copyright": "Copyright © 2026 RESA",
     "directories": {
       "output": "release",
@@ -49,7 +49,7 @@
         }
       ],
       "icon": "build/icon.ico",
-      "artifactName": "MeetingMaker-Setup-${version}.${ext}"
+      "artifactName": "Rezvan-Setup-${version}.${ext}"
     },
     "nsis": {
       "oneClick": false,
@@ -57,7 +57,7 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "جلسه‌ساز",
+      "shortcutName": "رضوان",
       "deleteAppDataOnUninstall": false,
       "runAfterFinish": true
     },

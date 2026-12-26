@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>جلسه ساز</title>
+<title>رضوان</title>
 <style>
   :root{
     --ink:#1f2937; --muted:#6b7280; --line:#e5e7eb; --line2:#f0f1f5;
@@ -727,8 +727,37 @@
   .chart-person-row .cp-name{flex:1;font-size:13px;font-weight:600}
   .chart-person-row .cp-meta{font-size:11px;color:var(--muted)}
 
+  /* ===== v2.0: رضوان module bar ===== */
+  .activity-bar{
+    width:66px;flex-shrink:0;background:#1b2030;color:#c7cbe0;
+    display:flex;flex-direction:column;align-items:stretch;gap:6px;
+    padding:10px 6px;border-left:1px solid #2a3047;
+  }
+  .act-btn{
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
+    padding:9px 2px;border:1px solid transparent;border-radius:11px;background:transparent;
+    color:#c7cbe0;cursor:pointer;line-height:1.25;
+  }
+  .act-btn:hover{background:rgba(255,255,255,.08);color:#fff;border-color:transparent}
+  .act-btn.active{background:rgba(99,102,241,.30);color:#fff;border-color:rgba(129,140,248,.6)}
+  .act-btn .act-ico{font-size:20px;line-height:1}
+  .act-btn .act-label{font-size:10px;font-weight:700;white-space:nowrap}
+  .act-btn .act-soon{font-size:8.5px;color:#94a3b8;font-weight:600}
+  body.manager-mode .activity-bar{display:none}
+  .module-menu{display:flex;flex-direction:column}
+  .module-soon{font-size:11.5px;color:var(--muted);margin:2px 0 10px;line-height:1.9}
+  .titlebar-sub{font-size:10.5px;font-weight:700;color:var(--muted);background:var(--gray-soft);border-radius:6px;padding:2px 8px}
+  .module-hero{max-width:560px;margin:36px auto;text-align:center;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:36px 28px;box-shadow:0 10px 30px rgba(15,23,42,.05)}
+  .module-hero .mh-ico{font-size:46px;line-height:1}
+  .module-hero h2{margin:12px 0 6px;font-size:20px}
+  .module-hero p{margin:0 auto;color:var(--muted);font-size:12.5px;max-width:430px;line-height:1.9}
+  .module-hero .mh-badge{display:inline-block;margin-top:14px;font-size:11px;font-weight:700;color:var(--warn-ink);background:var(--warn-soft);border:1px solid #fde68a;border-radius:999px;padding:3px 12px}
+
   @media (max-width:820px){
     .app{flex-direction:column;height:auto}
+    .activity-bar{width:100%;flex-direction:row;justify-content:center;padding:6px;gap:4px}
+    .act-btn{flex-direction:row;gap:6px;padding:6px 10px}
+    .act-btn .act-soon{display:none}
     .sidebar{width:100%;height:auto;position:static;
       border-left:none;border-bottom:1px solid var(--line)}
     .sidebar-body{max-height:240px}
@@ -744,8 +773,9 @@
 
 <div class="titlebar" id="titlebar">
   <div class="titlebar-brand">
-    <div class="titlebar-logo">ص</div>
-    <span>جلسه‌ساز</span>
+    <div class="titlebar-logo">ر</div>
+    <span>رضوان</span>
+    <span class="titlebar-sub" id="titlebar-sub">جلسه‌ساز</span>
   </div>
   <div class="titlebar-controls">
     <button id="win-min" type="button" title="کوچک کردن">─</button>
@@ -755,10 +785,21 @@
 </div>
 
 <div class="app">
+  <nav class="activity-bar" id="activity-bar" aria-label="ماژول‌های رضوان">
+    <button type="button" class="act-btn active" data-module="meeting" title="جلسه‌ساز — ثبت صورت‌جلسه و مصوبات">
+      <span class="act-ico">📋</span><span class="act-label">جلسه‌ساز</span>
+    </button>
+    <button type="button" class="act-btn" data-module="phonebook" title="دفتر تلفن — به‌زودی">
+      <span class="act-ico">📞</span><span class="act-label">دفتر تلفن</span><span class="act-soon">به‌زودی</span>
+    </button>
+    <button type="button" class="act-btn" data-module="tools" title="ابزارها — به‌زودی">
+      <span class="act-ico">🧰</span><span class="act-label">ابزارها</span><span class="act-soon">به‌زودی</span>
+    </button>
+  </nav>
   <aside class="sidebar">
     <div class="brand">
-      <div class="brand-logo">ص</div>
-      <div class="brand-name">جلسه‌ساز</div>
+      <div class="brand-logo">ر</div>
+      <div class="brand-name">رضوان</div>
     </div>
     <div id="user-card" class="user-card hidden">
       <div class="user-avatar" id="user-avatar">؟</div>
@@ -769,9 +810,25 @@
       <span class="user-dot" id="user-dot" title="وضعیت اتصال"></span>
     </div>
     <div class="sidebar-body">
-      <button id="btn-new" class="primary block" style="margin-bottom:6px">
-        + جلسه جدید
-      </button>
+      <div id="module-menu-meeting" class="module-menu">
+        <button id="btn-new" class="primary block" style="margin-bottom:6px">
+          + جلسه جدید
+        </button>
+        <div class="nav-group">
+          <div class="nav-label">جلسات</div>
+          <div id="archive-list"></div>
+        </div>
+      </div>
+      <div id="module-menu-phonebook" class="module-menu hidden">
+        <div class="nav-label">دفتر تلفن</div>
+        <p class="module-soon">مخاطبین سازمان، شماره‌های تماس و گروه‌های تماس — به‌زودی.</p>
+        <button type="button" class="nav-btn" data-module-open="phonebook"><span class="nav-ico">📞</span><span>مشاهدهٔ ماژول</span></button>
+      </div>
+      <div id="module-menu-tools" class="module-menu hidden">
+        <div class="nav-label">ابزارها</div>
+        <p class="module-soon">ابزارهای کاربردی سازمان (تبدیل تاریخ، ماشین‌حساب، …) — به‌زودی.</p>
+        <button type="button" class="nav-btn" data-module-open="tools"><span class="nav-ico">🧰</span><span>مشاهدهٔ ماژول</span></button>
+      </div>
       <div class="nav-group">
         <div class="nav-label">میز کار</div>
         <div class="nav-grid">
@@ -781,10 +838,6 @@
           <button id="btn-import" class="nav-btn"><span class="nav-ico">📥</span><span>ورود فایل</span></button>
         </div>
         <input id="file-input" type="file" accept=".html,.htm,.json" hidden>
-      </div>
-      <div class="nav-group">
-        <div class="nav-label">جلسات</div>
-        <div id="archive-list"></div>
       </div>
     </div>
     <div class="sidebar-footer">
@@ -801,14 +854,15 @@
       <div id="view-admin" class="hidden"></div>
       <div id="view-settings" class="hidden"></div>
       <div id="view-manager" class="hidden"></div>
+      <div id="view-module" class="hidden"></div>
     </div>
   </main>
 </div>
 
 <div id="login-overlay" class="hidden">
   <div class="login-card">
-    <div class="login-logo">ص</div>
-    <h1>ورود به جلسه‌ساز</h1>
+    <div class="login-logo">ر</div>
+    <h1>ورود به رضوان</h1>
     <p class="sub">برای همگام‌سازی با سرور داخلی و دریافت چارت افراد، با حساب کاربری خود وارد شوید. اگر سرور در دسترس نیست می‌توانید آفلاین کار کنید.</p>
     <label class="field"><span>آدرس سرور</span><input id="login-server" type="text" placeholder="http://192.168.107.2:8787" dir="ltr" autocomplete="off"></label>
     <label class="field"><span>نام کاربری</span><input id="login-username" type="text" autocomplete="username" dir="ltr"></label>
@@ -839,7 +893,7 @@
 var PERSIAN_MONTHS = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور',
                      'مهر','آبان','آذر','دی','بهمن','اسفند'];
 var PERSIAN_WEEKDAYS = ['ش','ی','د','س','چ','پ','ج'];
-var APP_VERSION = '1.6.0';
+var APP_VERSION = '2.0.0';
 
 var MEETING_STATUS = [
   ['planned','برنامه‌ریزی‌شده'],
@@ -1021,8 +1075,34 @@ var state = {
   meetings: [],
   audit: [],
   activeId: null,
-  view: 'editor'
+  view: 'editor',
+  module: 'meeting'
 };
+
+/* ============================================================
+   رضوان — MODULE REGISTRY
+   هر ماژول جدید فقط یک آیتم در این آرایه و یک view می‌خواهد.
+   ============================================================ */
+var MODULES = [
+  { id:'meeting', title:'جلسه‌ساز', icon:'📋',
+    desc:'ثبت صورت‌جلسه، حاضران، دستور کار، مصوبات و پیگیری اقدامات.' },
+  { id:'phonebook', title:'دفتر تلفن', icon:'📞',
+    desc:'مخاطبین سازمان، شماره‌های تماس و گروه‌های تماس — در نسخه‌های بعدی رضوان اضافه می‌شود.' },
+  { id:'tools', title:'ابزارها', icon:'🧰',
+    desc:'ابزارهای کاربردی سازمان مانند تبدیل تاریخ، ماشین‌حساب و … — در نسخه‌های بعدی رضوان اضافه می‌شود.' }
+];
+var MODULE_KEY = 'rezvan_active_module';
+function currentModule(){
+  for(var i=0;i<MODULES.length;i++) if(MODULES[i].id === state.module) return MODULES[i];
+  return MODULES[0];
+}
+function setModule(id){
+  var ok = MODULES.some(function(m){ return m.id === id; });
+  state.module = ok ? id : 'meeting';
+  try{ localStorage.setItem(MODULE_KEY, state.module); }catch(e){}
+  state.view = 'editor';
+  render();
+}
 
 /* ============================================================
    STORAGE
@@ -1646,6 +1726,7 @@ var viewEditor = $('#view-editor');
 var viewSettings = $('#view-settings');
 var viewAdmin = $('#view-admin');
 var viewManager = $('#view-manager');
+var viewModule = $('#view-module');
 
 function updateNavUI(){
   var logged = !!(syncState.loggedIn && syncState.user);
@@ -1675,13 +1756,22 @@ function updateNavUI(){
   var inner = document.querySelector('.main-inner');
   if(inner) inner.classList.toggle('wide', manager);
   document.body.classList.toggle('manager-mode', manager);
+  Array.prototype.forEach.call(document.querySelectorAll('#activity-bar .act-btn'), function(b){
+    b.classList.toggle('active', b.getAttribute('data-module') === state.module);
+  });
+  ['meeting','phonebook','tools'].forEach(function(id){
+    var m = document.getElementById('module-menu-' + id);
+    if(m) m.classList.toggle('hidden', id !== state.module);
+  });
+  var sub = $('#titlebar-sub');
+  if(sub) sub.textContent = currentModule().title;
 }
 
 function render(){
   renderArchive();
   var manager = isManagerMode();
   var dashboard = $('#view-dashboard');
-  [viewEditor, dashboard, viewAdmin, viewSettings, viewManager].forEach(function(v){
+  [viewEditor, dashboard, viewAdmin, viewSettings, viewManager, viewModule].forEach(function(v){
     if(v) v.classList.add('hidden');
   });
   if(manager){
@@ -1696,11 +1786,30 @@ function render(){
   } else if(state.view === 'settings'){
     viewSettings.classList.remove('hidden');
     renderSettings();
+  } else if(state.module !== 'meeting'){
+    viewModule.classList.remove('hidden');
+    renderModuleView();
   } else {
     viewEditor.classList.remove('hidden');
     renderEditor();
   }
   updateNavUI();
+}
+
+/* Placeholder view for modules that are not implemented yet. */
+function renderModuleView(){
+  if(!viewModule) return;
+  viewModule.innerHTML = '';
+  var mod = currentModule();
+  viewModule.appendChild(el('div', { class:'module-hero' }, [
+    el('div', { class:'mh-ico', text: mod.icon }),
+    el('h2', { text: mod.title }),
+    el('p', { text: mod.desc }),
+    el('span', { class:'mh-badge', text:'به‌زودی' }),
+    el('div', { style:'margin-top:18px' }, [
+      el('button', { type:'button', class:'primary', text:'بازگشت به جلسه‌ساز', onclick: function(){ setModule('meeting'); } })
+    ])
+  ]));
 }
 
 function dateKey(value){
@@ -1736,13 +1845,13 @@ function renderDashboard(root){
   var person = el('select'), filter = el('select');
   fillSelect(person, [['','همه افراد']].concat(Array.from(names).sort(function(a,b){ return a.localeCompare(b,'fa'); }).map(function(n){ return [n,n]; })), dashboardPerson);
   fillSelect(filter, [['','همه وضعیت‌ها'],['late','از مهلت گذشته'],['none','بدون اقدام ثبت‌شده']].concat(RESOLUTION_STATUS), dashboardFilter);
-  person.onchange = function(){ dashboardPerson = person.value; renderDashboard(root); };
-  filter.onchange = function(){ dashboardFilter = filter.value; renderDashboard(root); };
+  person.onchange = function(){ dashboardPerson = person.value; renderResults(); };
+  filter.onchange = function(){ dashboardFilter = filter.value; renderResults(); };
   var qInput = el('input', { type:'text', placeholder:'عنوان مصوبه، مسئول، جلسه…', value: dashboardQ });
-  qInput.oninput = function(){ dashboardQ = qInput.value; renderDashboard(root); };
+  qInput.oninput = function(){ dashboardQ = qInput.value; renderResults(); };
   var lateBox = el('input', { type:'checkbox', style:'width:auto' });
   lateBox.checked = dashboardLate;
-  lateBox.onchange = function(){ dashboardLate = lateBox.checked; renderDashboard(root); };
+  lateBox.onchange = function(){ dashboardLate = lateBox.checked; renderResults(); };
   root.append(el('div', { class:'card' }, [el('div', { class:'card-body' }, [
     el('div', { class:'meta-grid' }, [
       el('label', { class:'field' }, [el('span', { text:'فرد' }), person]),
@@ -1751,6 +1860,11 @@ function renderDashboard(root){
       el('label', { class:'field', style:'flex-direction:row;align-items:center;gap:6px' }, [lateBox, el('span', { text:'فقط از مهلت گذشته' })])
     ])
   ])]));
+
+  var results = el('div');
+  root.append(results);
+  function renderResults(){
+  results.replaceChildren();
 
   var q = dashboardQ.trim().toLowerCase();
   var relevant = rows.filter(function(x){
@@ -1890,6 +2004,8 @@ function renderDashboard(root){
       ])
     ]));
   }
+  }
+  renderResults();
 }
 function currentMeeting(){
   for(var i=0;i<state.meetings.length;i++)
@@ -3434,7 +3550,7 @@ function importFile(file){
     }catch(e){ payload = null; }
     if(!payload || payload.format !== 'resa-meeting-minutes' || !Array.isArray(payload.meetings) ||
         !payload.meetings.every(function(m){return m && typeof m.id === 'string';})){
-      alert('فایل معتبر جلسه‌ساز نیست.'); return;
+      alert('فایل پشتیبان معتبر رضوان نیست.'); return;
     }
     if(payload.meetings.some(function(m){return state.meetings.some(function(x){return x.id === m.id;});}) &&
         !confirm('برخی جلسات از قبل وجود دارند. با ورود فایل، اطلاعات آن جلسات جایگزین می‌شود. ادامه می‌دهید؟')) return;
@@ -3905,7 +4021,7 @@ function buildServerCard(){
 
 /* ---------------- management view (admin / manager) ---------------- */
 
-var adminState = { users: [], workspaces: [], people: [], peopleRequests: [], filterUser:'', filterPerson:'', filterStatus:'', filterLate:false, filterQ:'', error:'', tab:'dashboard' };
+var adminState = { users: [], workspaces: [], people: [], peopleRequests: [], units: [], filterUser:'', filterPerson:'', filterStatus:'', filterLate:false, filterQ:'', error:'', tab:'dashboard' };
 var adminContent = null;
 var adminUpdateBox = null;
 var serverUpdateState = { info:null, busy:false, error:'', message:'' };
@@ -3945,6 +4061,7 @@ async function loadAdminData(){
     var ppl = res[2] || {};
     adminState.people = ppl.people || [];
     adminState.peopleRequests = ppl.requests || [];
+    adminState.units = ppl.units || [];
     adminState.error = '';
   }catch(e){
     adminState.error = e && e.message ? e.message : String(e);
@@ -4115,14 +4232,14 @@ function renderAdminDashboard(){
   })), adminState.filterUser);
   fillSelect(personSel, [['','همه افراد']].concat(personList.map(function(p){ return [p,p]; })), adminState.filterPerson);
   fillSelect(statusSel, [['','همه وضعیت‌ها']].concat(RESOLUTION_STATUS), adminState.filterStatus);
-  userSel.onchange = function(){ adminState.filterUser = userSel.value; renderAdminContent(); };
-  personSel.onchange = function(){ adminState.filterPerson = personSel.value; renderAdminContent(); };
-  statusSel.onchange = function(){ adminState.filterStatus = statusSel.value; renderAdminContent(); };
+  userSel.onchange = function(){ adminState.filterUser = userSel.value; renderResults(); };
+  personSel.onchange = function(){ adminState.filterPerson = personSel.value; renderResults(); };
+  statusSel.onchange = function(){ adminState.filterStatus = statusSel.value; renderResults(); };
   var lateBox = el('input', { type:'checkbox', style:'width:auto' });
   lateBox.checked = adminState.filterLate;
-  lateBox.onchange = function(){ adminState.filterLate = lateBox.checked; renderAdminContent(); };
+  lateBox.onchange = function(){ adminState.filterLate = lateBox.checked; renderResults(); };
   var qInput = el('input', { type:'text', placeholder:'عنوان، مسئول، جلسه…', value: adminState.filterQ });
-  qInput.oninput = function(){ adminState.filterQ = qInput.value; renderAdminContent(); };
+  qInput.oninput = function(){ adminState.filterQ = qInput.value; renderResults(); };
 
   adminContent.appendChild(el('div', { class:'card' }, [el('div', { class:'card-body' }, [
     el('div', { class:'meta-grid' }, [
@@ -4133,6 +4250,11 @@ function renderAdminDashboard(){
       el('label', { class:'field', style:'flex-direction:row;align-items:center;gap:6px' }, [lateBox, el('span', { text:'فقط از مهلت گذشته' })])
     ])
   ])]));
+
+  var results = el('div');
+  adminContent.appendChild(results);
+  function renderResults(){
+  results.replaceChildren();
 
   var q = adminState.filterQ.trim().toLowerCase();
   var shown = rows.filter(function(x){
@@ -4167,7 +4289,7 @@ function renderAdminDashboard(){
     { cls:'bad', ico:'⚠️', val:lateCount, label:'از مهلت گذشته', act: function(){ adminState.filterStatus=''; adminState.filterLate=true; } },
     { cls:'warn', ico:'📝', val:actions, label:'اقدامات ثبت‌شده', act: function(){ adminState.filterStatus=''; adminState.filterLate=false; } }
   ];
-  adminContent.appendChild(el('div', { class:'kpi-grid' }, adminKpis.map(function(k){
+  results.appendChild(el('div', { class:'kpi-grid' }, adminKpis.map(function(k){
     return el('div', { class:'kpi clickable ' + k.cls, title:'برای مشاهدهٔ فهرست کلیک کنید', onclick: function(){
       k.act(); renderAdminContent();
       var tb = document.getElementById('admin-table');
@@ -4205,7 +4327,7 @@ function renderAdminDashboard(){
   });
   table.appendChild(tbody);
   tableWrap.appendChild(table);
-  adminContent.appendChild(el('section', { class:'card', id:'admin-table' }, [
+  results.appendChild(el('section', { class:'card', id:'admin-table' }, [
     el('div', { class:'card-head' }, [el('span', { class:'card-title', text:'مصوبات و اقدامات' })]),
     el('div', { class:'card-body' }, [shown.length ? tableWrap : el('p', { class:'muted', text:'مصوبه‌ای مطابق این فیلتر نیست.' })])
   ]));
@@ -4234,10 +4356,12 @@ function renderAdminDashboard(){
     ]));
   });
   atable.appendChild(abody);
-  adminContent.appendChild(el('section', { class:'card' }, [
+  results.appendChild(el('section', { class:'card' }, [
     el('div', { class:'card-head' }, [el('span', { class:'card-icon', text:'🕘' }), el('span', { class:'card-title', text:'تغییرات و رویدادها (نهایی‌سازی، بازگشایی، حذف)' })]),
     el('div', { class:'card-body' }, [auditRows.length ? el('div', { class:'table-wrap' }, [atable]) : el('p', { class:'muted', text:'هنوز رویدادی ثبت نشده است.' })])
   ]));
+  }
+  renderResults();
 }
 
 /* ============================================================
@@ -4266,6 +4390,7 @@ async function loadManagerData(){
     var ppl = res[2] || {};
     adminState.people = ppl.people || [];
     adminState.peopleRequests = ppl.requests || [];
+    adminState.units = ppl.units || [];
     managerState.loaded = true;
   }catch(e){
     managerState.error = e && e.message ? e.message : String(e);
@@ -4300,6 +4425,51 @@ function renderManagerDashboard(root){
   });
   var personList = Object.keys(persons).sort(function(a,b){ return a.localeCompare(b,'fa'); });
 
+  root.appendChild(el('div', { class:'dash-head', style:'margin-bottom:14px' }, [
+    el('div', {}, [
+      el('h2', { text:'داشبورد مدیریتی', style:'margin:0;font-size:20px' }),
+      el('div', { class:'dash-sub', style:'margin:2px 0 0', text:'نمای کلی جلسات، مصوبات و عملکرد کاربران' + (state.companyTitle ? ' — ' + state.companyTitle : '') })
+    ]),
+    el('div', { style:'display:flex;gap:8px;align-items:center;flex-wrap:wrap' }, [
+      el('span', { class:'muted', style:'font-size:11.5px', text:'به‌روزرسانی: ' + fmtSyncDateTime(new Date().toISOString()) }),
+      el('button', { type:'button', text:'🔄 به‌روزرسانی', onclick: function(){ resetManagerState(); renderManagerView(); } })
+    ])
+  ]));
+
+  var summary = el('div');
+  root.appendChild(summary);
+
+  var userSel = el('select'), personSel = el('select'), statusSel = el('select');
+  fillSelect(userSel, [['','همه کاربران']].concat(allUsers.map(function(w){
+    return [String(w.userId), (w.displayName || w.username) + ' (' + w.username + ')'];
+  })), managerState.filterUser);
+  fillSelect(personSel, [['','همه افراد']].concat(personList.map(function(p){ return [p,p]; })), managerState.filterPerson);
+  fillSelect(statusSel, [['','همه وضعیت‌ها']].concat(RESOLUTION_STATUS), managerState.filterStatus);
+  userSel.onchange = function(){ managerState.filterUser = userSel.value; renderResults(); };
+  personSel.onchange = function(){ managerState.filterPerson = personSel.value; renderResults(); };
+  statusSel.onchange = function(){ managerState.filterStatus = statusSel.value; renderResults(); };
+  var lateBox = el('input', { type:'checkbox', style:'width:auto' });
+  lateBox.checked = managerState.filterLate;
+  lateBox.onchange = function(){ managerState.filterLate = lateBox.checked; renderResults(); };
+  var qInput = el('input', { type:'text', placeholder:'عنوان، مسئول، جلسه، کاربر…', value: managerState.filterQ });
+  qInput.oninput = function(){ managerState.filterQ = qInput.value; renderResults(); };
+
+  root.appendChild(el('div', { class:'card' }, [el('div', { class:'card-body' }, [
+    el('div', { class:'meta-grid' }, [
+      el('label', { class:'field' }, [el('span', { text:'کاربر' }), userSel]),
+      el('label', { class:'field' }, [el('span', { text:'فرد' }), personSel]),
+      el('label', { class:'field' }, [el('span', { text:'وضعیت مصوبه' }), statusSel]),
+      el('label', { class:'field' }, [el('span', { text:'جست‌وجو' }), qInput]),
+      el('label', { class:'field', style:'flex-direction:row;align-items:center;gap:6px' }, [lateBox, el('span', { text:'فقط از مهلت گذشته' })])
+    ])
+  ])]));
+
+  var results = el('div');
+  root.appendChild(results);
+  function renderResults(){
+  summary.replaceChildren();
+  results.replaceChildren();
+
   var q = managerState.filterQ.trim().toLowerCase();
   var shown = rows.filter(function(x){
     if(managerState.filterUser && String(x.ws.userId) !== managerState.filterUser) return false;
@@ -4325,18 +4495,7 @@ function renderManagerDashboard(root){
   var effective = Math.max(0, total - cancelled);
   var pct = effective ? Math.round(done / effective * 100) : 0;
 
-  root.appendChild(el('div', { class:'dash-head', style:'margin-bottom:14px' }, [
-    el('div', {}, [
-      el('h2', { text:'داشبورد مدیریتی', style:'margin:0;font-size:20px' }),
-      el('div', { class:'dash-sub', style:'margin:2px 0 0', text:'نمای کلی جلسات، مصوبات و عملکرد کاربران' + (state.companyTitle ? ' — ' + state.companyTitle : '') })
-    ]),
-    el('div', { style:'display:flex;gap:8px;align-items:center;flex-wrap:wrap' }, [
-      el('span', { class:'muted', style:'font-size:11.5px', text:'به‌روزرسانی: ' + fmtSyncDateTime(new Date().toISOString()) }),
-      el('button', { type:'button', text:'🔄 به‌روزرسانی', onclick: function(){ resetManagerState(); renderManagerView(); } })
-    ])
-  ]));
-
-  root.appendChild(el('div', { class:'mgr-hero' }, [
+  summary.appendChild(el('div', { class:'mgr-hero' }, [
     el('div', { class:'mgr-ring', style:'--pct:' + pct }, [
       el('div', { class:'mgr-ring-inner' }, [el('b', { text: pct + '٪' }), el('span', { text:'تحقق مصوبات' })])
     ]),
@@ -4352,7 +4511,7 @@ function renderManagerDashboard(root){
     ])
   ]));
 
-  root.appendChild(el('div', { class:'kpi-grid' }, [
+  summary.appendChild(el('div', { class:'kpi-grid' }, [
     { cls:'', ico:'📅', val:meetingsCount, label:'جلسات ثبت‌شده', act: function(){ managerState.filterStatus=''; managerState.filterLate=false; } },
     { cls:'', ico:'📋', val:total, label:'کل مصوبات', act: function(){ managerState.filterStatus=''; managerState.filterLate=false; } },
     { cls:'info', ico:'⏳', val:inprog, label:'در جریان', act: function(){ managerState.filterStatus='in_progress'; managerState.filterLate=false; } },
@@ -4369,31 +4528,6 @@ function renderManagerDashboard(root){
       el('div', {}, [el('b', { text:String(k.val) }), el('span', { text:k.label })])
     ]);
   })));
-
-  var userSel = el('select'), personSel = el('select'), statusSel = el('select');
-  fillSelect(userSel, [['','همه کاربران']].concat(allUsers.map(function(w){
-    return [String(w.userId), (w.displayName || w.username) + ' (' + w.username + ')'];
-  })), managerState.filterUser);
-  fillSelect(personSel, [['','همه افراد']].concat(personList.map(function(p){ return [p,p]; })), managerState.filterPerson);
-  fillSelect(statusSel, [['','همه وضعیت‌ها']].concat(RESOLUTION_STATUS), managerState.filterStatus);
-  userSel.onchange = function(){ managerState.filterUser = userSel.value; renderManagerView(); };
-  personSel.onchange = function(){ managerState.filterPerson = personSel.value; renderManagerView(); };
-  statusSel.onchange = function(){ managerState.filterStatus = statusSel.value; renderManagerView(); };
-  var lateBox = el('input', { type:'checkbox', style:'width:auto' });
-  lateBox.checked = managerState.filterLate;
-  lateBox.onchange = function(){ managerState.filterLate = lateBox.checked; renderManagerView(); };
-  var qInput = el('input', { type:'text', placeholder:'عنوان، مسئول، جلسه، کاربر…', value: managerState.filterQ });
-  qInput.oninput = function(){ managerState.filterQ = qInput.value; renderManagerView(); };
-
-  root.appendChild(el('div', { class:'card' }, [el('div', { class:'card-body' }, [
-    el('div', { class:'meta-grid' }, [
-      el('label', { class:'field' }, [el('span', { text:'کاربر' }), userSel]),
-      el('label', { class:'field' }, [el('span', { text:'فرد' }), personSel]),
-      el('label', { class:'field' }, [el('span', { text:'وضعیت مصوبه' }), statusSel]),
-      el('label', { class:'field' }, [el('span', { text:'جست‌وجو' }), qInput]),
-      el('label', { class:'field', style:'flex-direction:row;align-items:center;gap:6px' }, [lateBox, el('span', { text:'فقط از مهلت گذشته' })])
-    ])
-  ])]));
 
   var barRow = function(label, val, cls){
     var p = total ? Math.round(val / total * 100) : 0;
@@ -4446,7 +4580,7 @@ function renderManagerDashboard(root){
     el('div', { class:'card-body' }, [usersShown.length ? el('div', { class:'table-wrap' }, [utable]) : el('p', { class:'muted', text:'کاربری با دادهٔ همگام‌شده وجود ندارد.' })])
   ]);
 
-  root.appendChild(el('div', { class:'grid-2' }, [distCard, usersCard]));
+  results.appendChild(el('div', { class:'grid-2' }, [distCard, usersCard]));
 
   var people = {};
   shown.forEach(function(x){
@@ -4527,7 +4661,7 @@ function renderManagerDashboard(root){
     ])
   ]);
 
-  root.appendChild(el('div', { class:'grid-2' }, [peopleCard, followCard]));
+  results.appendChild(el('div', { class:'grid-2' }, [peopleCard, followCard]));
 
   var tlItems = [];
   shown.forEach(function(x){
@@ -4546,10 +4680,12 @@ function renderManagerDashboard(root){
       ])
     ]));
   });
-  root.appendChild(el('section', { class:'card' }, [
+  results.appendChild(el('section', { class:'card' }, [
     el('div', { class:'card-head' }, [el('span', { class:'card-icon', text:'🕘' }), el('span', { class:'card-title', text:'آخرین اقدامات ثبت‌شده' })]),
     el('div', { class:'card-body' }, [tlItems.length ? tl : el('p', { class:'muted', text:'هنوز اقدامی ثبت نشده است.' })])
   ]));
+  }
+  renderResults();
 }
 
 function openResolutionDetailModal(x){
@@ -4679,22 +4815,29 @@ function renderAdminPeople(){
     ]));
   }
 
+  adminContent.appendChild(buildAdminUnitsCard());
+
   var ptable = el('table', { class:'admin-table' });
-  var pheads = ['نام و نام خانوادگی','سمت','واحد / سازمان','نوع','نام‌های جایگزین','وضعیت'];
+  var pheads = ['نام و نام خانوادگی','سمت','واحد / سازمان','نوع','نام‌های جایگزین','وضعیت','حساب کاربری'];
   if(isAdmin) pheads.push('عملیات');
   ptable.appendChild(el('thead', {}, [el('tr', {}, pheads.map(function(h){ return el('th', { text:h }); }))]));
   var pbody = el('tbody');
   people.forEach(function(p){
     var cells = [
-      el('td', { text: p.fullName }),
-      el('td', { text: p.position || '—' }),
-      el('td', { text: p.org || '—' }),
+      el('td', {}, [
+        el('span', { text: p.fullName }),
+        p.isHead ? el('span', { class:'pill in_progress', style:'margin-right:6px', text:'مسئول واحد' }) : null
+      ]),
+      el('td', { text: p.positionTitle || p.position || '—' }),
+      el('td', { text: p.unitName || p.org || '—' }),
       el('td', { text: personKindLabel(p.kind) }),
       el('td', { text: (p.aliases && p.aliases.length) ? p.aliases.join('، ') : '—' }),
-      el('td', {}, [el('span', { class:'pill ' + (p.active ? 'done' : 'cancelled'), text: p.active ? 'فعال' : 'غیرفعال' })])
+      el('td', {}, [el('span', { class:'pill ' + (p.active ? 'done' : 'cancelled'), text: p.active ? 'فعال' : 'غیرفعال' })]),
+      el('td', {}, [ p.username ? el('span', { class:'pill done', text: p.username }) : el('span', { class:'muted', text:'—' }) ])
     ];
     if(isAdmin){
       var act = el('td', { style:'white-space:nowrap' });
+      act.appendChild(el('button', { class:'ghost', text: p.username ? 'حساب کاربری' : '+ حساب کاربری', onclick: function(){ openPersonAccountModal(p); } }));
       act.appendChild(el('button', { class:'ghost', text:'ویرایش', onclick: function(){ openPersonFormModal(p); } }));
       act.appendChild(el('button', { class:'ghost', text:'ادغام', onclick: function(){ openPersonMergeModal(p); } }));
       act.appendChild(el('button', { class:'ghost', text: p.active ? 'غیرفعال' : 'فعال', onclick: async function(){
@@ -4723,25 +4866,233 @@ function renderAdminPeople(){
   ]));
 }
 
+function buildAdminUnitsCard(){
+  var isAdmin = !!(syncState.user && syncState.user.role === 'admin');
+  var units = adminState.units || [];
+  var people = adminState.people || [];
+  var card = el('section', { class:'card' });
+  card.appendChild(el('div', { class:'card-head' }, [
+    el('span', { class:'card-icon', text:'🏢' }),
+    el('span', { class:'card-title', text:'واحدها، مسئول واحد و پست‌ها (' + units.length + ')' })
+  ]));
+  var body = el('div', { class:'card-body' });
+  body.appendChild(el('p', { class:'settings-desc',
+    text:'سلسله مراتب سازمان را اینجا تعریف کنید: برای هر واحد یک «مسئول واحد» انتخاب کنید و پست‌های همان واحد را اضافه کنید. هنگام تعریف یا ویرایش فرد، واحد و پست‌های همان واحد قابل انتخاب خواهند بود.' }));
+
+  if(isAdmin){
+    var nameInp = el('input', { type:'text', placeholder:'نام واحد جدید (مثلاً واحد مالی)', style:'flex:1' });
+    var addBtn = el('button', { type:'button', class:'primary', text:'+ افزودن واحد', onclick: async function(){
+      var n = nameInp.value.trim();
+      if(!n) return;
+      try{ await window.electronAPI.adminUnitCreate({ name: n }); loadAdminData(); }
+      catch(e){ alert('خطا: ' + (e && e.message ? e.message : String(e))); }
+    } });
+    nameInp.addEventListener('keypress', function(e){ if(e.key === 'Enter') addBtn.click(); });
+    body.appendChild(el('div', { style:'display:flex;gap:8px;margin-bottom:12px' }, [nameInp, addBtn]));
+  }
+
+  if(!units.length){
+    body.appendChild(el('p', { class:'muted', style:'font-size:12px;margin:0', text:'هنوز واحدی تعریف نشده است.' }));
+  }
+
+  units.forEach(function(u){
+    var headSel = el('select');
+    fillSelect(headSel, [['','— بدون مسئول —']].concat(people.map(function(p){
+      return [String(p.id), p.fullName + (p.positionTitle || p.position ? ' (' + (p.positionTitle || p.position) + ')' : '')];
+    })), u.headPersonId ? String(u.headPersonId) : '');
+    if(isAdmin){
+      headSel.onchange = async function(){
+        try{ await window.electronAPI.adminUnitUpdate(u.id, { headPersonId: headSel.value ? Number(headSel.value) : null }); loadAdminData(); }
+        catch(e){ alert('خطا: ' + (e && e.message ? e.message : String(e))); }
+      };
+    } else {
+      headSel.disabled = true;
+    }
+
+    var posWrap = el('div', { style:'display:flex;flex-wrap:wrap;gap:6px;margin-top:8px' });
+    (u.positions || []).forEach(function(pos){
+      posWrap.appendChild(el('span', { class:'pill open', style:'display:inline-flex;align-items:center;gap:6px;padding:3px 10px' }, [
+        el('span', { text: pos.title }),
+        isAdmin ? el('button', { type:'button', class:'ghost danger', text:'×', title:'حذف پست', style:'padding:0 4px;border:none;background:transparent;font-size:13px', onclick: async function(){
+          if(!confirm('پست «' + pos.title + '» حذف شود؟')) return;
+          try{ await window.electronAPI.adminPositionDelete(pos.id); loadAdminData(); }
+          catch(e){ alert('خطا: ' + (e && e.message ? e.message : String(e))); }
+        } }) : null
+      ]));
+    });
+    if(!(u.positions || []).length){
+      posWrap.appendChild(el('span', { class:'muted', style:'font-size:11.5px', text:'پستی برای این واحد تعریف نشده است.' }));
+    }
+
+    var posInp = el('input', { type:'text', placeholder:'عنوان پست جدید در این واحد (مثلاً کارشناس مالی)', style:'flex:1' });
+    var posBtn = el('button', { type:'button', text:'+ پست', onclick: async function(){
+      var t = posInp.value.trim();
+      if(!t) return;
+      try{ await window.electronAPI.adminPositionCreate(u.id, t); loadAdminData(); }
+      catch(e){ alert('خطا: ' + (e && e.message ? e.message : String(e))); }
+    } });
+    posInp.addEventListener('keypress', function(e){ if(e.key === 'Enter') posBtn.click(); });
+
+    body.appendChild(el('div', { style:'border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px;background:#fff' }, [
+      el('div', { style:'display:flex;align-items:center;gap:8px;flex-wrap:wrap' }, [
+        el('b', { style:'font-size:13.5px', text: u.name }),
+        el('span', { class:'card-count', text: (u.positions || []).length + ' پست' }),
+        isAdmin ? el('button', { type:'button', class:'ghost danger', text:'حذف واحد', style:'margin-right:auto', onclick: async function(){
+          if(!confirm('واحد «' + u.name + '» حذف شود؟ افراد این واحد بدون واحد می‌شوند.')) return;
+          try{ await window.electronAPI.adminUnitDelete(u.id); loadAdminData(); }
+          catch(e){ alert('خطا: ' + (e && e.message ? e.message : String(e))); }
+        } }) : null
+      ]),
+      el('div', { class:'meta-grid', style:'margin-top:8px' }, [
+        el('label', { class:'field' }, [el('span', { text:'مسئول واحد' }), headSel])
+      ]),
+      posWrap,
+      isAdmin ? el('div', { style:'display:flex;gap:8px;margin-top:8px' }, [posInp, posBtn]) : null
+    ]));
+  });
+
+  card.appendChild(body);
+  return card;
+}
+
+function openPersonAccountModal(person){
+  var hasAccount = !!person.username;
+  var msg = el('div', { style:'font-size:12px;margin-top:10px;color:var(--muted)' });
+  var roleSel = el('select');
+  fillSelect(roleSel, [['user','کاربر عادی (ورک‌اسپیس خودش)'],['manager','مدیرعامل (فقط داشبورد مدیریتی)'],['admin','مدیر سیستم']], person.userRole || 'user');
+
+  if(hasAccount){
+    var newPw = el('input', { type:'password', placeholder:'رمز عبور جدید (حداقل ۶ کاراکتر)', dir:'ltr', autocomplete:'new-password' });
+    var saveBtn = el('button', { class:'primary', type:'button', text:'ذخیره تغییرات حساب', onclick: async function(){
+      msg.style.color = 'var(--muted)';
+      msg.textContent = 'در حال ذخیره…';
+      try{
+        var patch = { role: roleSel.value };
+        if(newPw.value) patch.password = newPw.value;
+        await window.electronAPI.adminUpdateUser(person.userId, patch);
+        closeModal();
+        loadAdminData();
+      }catch(e){
+        msg.style.color = 'var(--bad-ink)';
+        msg.textContent = 'خطا: ' + (e && e.message ? e.message : String(e));
+      }
+    } });
+    modalLayer.replaceChildren(el('div', { class:'modal-backdrop' }, [el('div', { class:'modal', role:'dialog', 'aria-modal':'true' }, [
+      el('h2', { text:'حساب کاربری «' + person.fullName + '»' }),
+      el('p', { class:'sub', text:'این فرد حساب کاربری دارد: ' + person.username + ' — می‌توانید نقش او را تغییر دهید یا رمز عبور جدید تعیین کنید.' }),
+      el('div', { class:'meta-grid' }, [
+        el('label', { class:'field' }, [el('span', { text:'نام کاربری' }), el('input', { type:'text', value: person.username, dir:'ltr', disabled:true })]),
+        el('label', { class:'field' }, [el('span', { text:'نقش' }), roleSel]),
+        el('label', { class:'field' }, [el('span', { text:'رمز عبور جدید (اختیاری)' }), newPw])
+      ]),
+      el('div', { style:'margin-top:14px;display:flex;gap:8px' }, [
+        saveBtn,
+        el('button', { type:'button', text:'بستن', onclick: closeModal })
+      ]),
+      msg
+    ])]));
+    modalLayer.classList.remove('hidden');
+    return;
+  }
+
+  var userInp = el('input', { type:'text', placeholder:'نام کاربری (لاتین؛ مثلاً a.karimi)', dir:'ltr', autocomplete:'off' });
+  var pwInp = el('input', { type:'password', placeholder:'رمز عبور (حداقل ۶ کاراکتر)', dir:'ltr', autocomplete:'new-password' });
+  var createBtn = el('button', { class:'primary', type:'button', text:'ایجاد حساب کاربری', onclick: async function(){
+    msg.style.color = 'var(--muted)';
+    msg.textContent = 'در حال ساخت حساب…';
+    try{
+      await window.electronAPI.adminPersonAccount({ id: person.id, username: userInp.value.trim(), password: pwInp.value, role: roleSel.value });
+      closeModal();
+      loadAdminData();
+    }catch(e){
+      msg.style.color = 'var(--bad-ink)';
+      msg.textContent = 'خطا: ' + (e && e.message ? e.message : String(e));
+    }
+  } });
+  modalLayer.replaceChildren(el('div', { class:'modal-backdrop' }, [el('div', { class:'modal', role:'dialog', 'aria-modal':'true' }, [
+    el('h2', { text:'ایجاد حساب کاربری برای «' + person.fullName + '»' }),
+    el('p', { class:'sub', text:'با این حساب، فرد می‌تواند وارد رضوان شود و داده‌های خودش را روی سرور ثبت کند. نام نمایشی حساب همان نام چارت خواهد بود.' }),
+    el('div', { class:'meta-grid' }, [
+      el('label', { class:'field' }, [el('span', { text:'نام کاربری' }), userInp]),
+      el('label', { class:'field' }, [el('span', { text:'رمز عبور' }), pwInp]),
+      el('label', { class:'field' }, [el('span', { text:'نقش' }), roleSel])
+    ]),
+    el('div', { style:'margin-top:14px;display:flex;gap:8px' }, [
+      createBtn,
+      el('button', { type:'button', text:'بستن', onclick: closeModal })
+    ]),
+    msg
+  ])]));
+  modalLayer.classList.remove('hidden');
+}
+
 function openPersonFormModal(person, presetName){
   var isEdit = !!person;
+  var units = adminState.units || [];
   var nameInput = el('input', { type:'text', value: person ? person.fullName : (presetName || ''), placeholder:'نام و نام خانوادگی' });
-  var posInput = el('input', { type:'text', value: person ? person.position : '', placeholder:'سمت (مثلاً مدیر مالی)' });
-  var orgInput = el('input', { type:'text', value: person ? person.org : '', placeholder:'واحد / سازمان' });
   var kindSel = el('select');
   fillSelect(kindSel, [['internal','داخلی (کارکنان سازمان)'],['external','خارج سازمان (پیمانکار، مهمان، …)']], person ? person.kind : 'internal');
+  var orgInput = el('input', { type:'text', value: person ? (person.unitName || person.org || '') : '', placeholder:'واحد / سازمان' });
+  var unitSel = el('select');
+  fillSelect(unitSel, [['','— بدون واحد —']].concat(units.map(function(u){ return [String(u.id), u.name]; })), person && person.unitId ? String(person.unitId) : '');
+  var posSel = el('select');
+  var posHint = el('div', { style:'font-size:11px;color:var(--muted);margin-top:4px' });
+  function currentUnit(){
+    var id = Number(unitSel.value);
+    for(var i=0;i<units.length;i++) if(units[i].id === id) return units[i];
+    return null;
+  }
+  function fillPositions(){
+    var u = currentUnit();
+    var opts = [['','— بدون پست —']];
+    if(u) (u.positions || []).forEach(function(p){ if(p.active !== false) opts.push([String(p.id), p.title]); });
+    var curId = person && person.positionId ? String(person.positionId) : '';
+    var curTitle = person ? (person.position || '') : '';
+    if(curTitle && !opts.some(function(o){ return o[1] === curTitle; })) opts.push(['legacy:' + curTitle, curTitle + ' (ثبت قبلی)']);
+    fillSelect(posSel, opts, curId);
+    if(!u) posHint.textContent = 'برای انتخاب پست، ابتدا واحد را انتخاب کنید.';
+    else if(!(u.positions || []).length) posHint.textContent = 'برای این واحد هنوز پستی تعریف نشده است؛ در بخش «واحدها، مسئول واحد و پست‌ها» پست اضافه کنید.';
+    else posHint.textContent = '';
+  }
+  fillPositions();
+  unitSel.onchange = function(){
+    var u = currentUnit();
+    if(u) orgInput.value = u.name;
+    fillPositions();
+  };
+  var headBox = el('input', { type:'checkbox', style:'width:auto' });
+  headBox.checked = !!(person && person.isHead);
   var aliasInput = el('input', { type:'text', value: person && person.aliases ? person.aliases.join('، ') : '', placeholder:'نام‌های دیگر با کاما جدا شوند' });
   var msg = el('div', { style:'font-size:12px;margin-top:10px;color:var(--muted)' });
   var saveBtn = el('button', { class:'primary', type:'button', text: isEdit ? 'ذخیره' : 'افزودن', onclick: async function(){
     msg.style.color = 'var(--muted)';
     msg.textContent = 'در حال ذخیره…';
     var aliases = aliasInput.value.split(/[،,]/).map(function(s){ return s.trim(); }).filter(Boolean);
-    try{
-      if(isEdit){
-        await window.electronAPI.adminPersonUpdate(person.id, { fullName: nameInput.value.trim(), position: posInput.value.trim(), org: orgInput.value.trim(), kind: kindSel.value, aliases: aliases });
-      } else {
-        await window.electronAPI.adminPersonCreate({ fullName: nameInput.value.trim(), position: posInput.value.trim(), org: orgInput.value.trim(), kind: kindSel.value, aliases: aliases });
+    var unitId = unitSel.value ? Number(unitSel.value) : null;
+    var posVal = posSel.value;
+    var positionId = (posVal && posVal.indexOf('legacy:') !== 0) ? Number(posVal) : null;
+    var positionTitle = '';
+    if(posVal){
+      if(posVal.indexOf('legacy:') === 0) positionTitle = posVal.slice(7);
+      else {
+        var u = currentUnit();
+        var found = u ? (u.positions || []).filter(function(p){ return String(p.id) === posVal; })[0] : null;
+        positionTitle = found ? found.title : '';
       }
+    }
+    var payload = {
+      fullName: nameInput.value.trim(),
+      position: positionTitle,
+      org: orgInput.value.trim(),
+      kind: kindSel.value,
+      aliases: aliases,
+      unitId: unitId,
+      positionId: positionId,
+      isHead: headBox.checked && !!unitId
+    };
+    try{
+      if(isEdit) await window.electronAPI.adminPersonUpdate(person.id, payload);
+      else await window.electronAPI.adminPersonCreate(payload);
       closeModal();
       loadAdminData();
     }catch(e){
@@ -4753,10 +5104,12 @@ function openPersonFormModal(person, presetName){
     el('h2', { text: isEdit ? 'ویرایش فرد' : 'افزودن فرد به چارت' }),
     el('div', { class:'meta-grid' }, [
       el('label', { class:'field' }, [el('span', { text:'نام و نام خانوادگی' }), nameInput]),
-      el('label', { class:'field' }, [el('span', { text:'سمت' }), posInput]),
-      el('label', { class:'field' }, [el('span', { text:'واحد / سازمان' }), orgInput]),
       el('label', { class:'field' }, [el('span', { text:'نوع' }), kindSel]),
-      el('label', { class:'field' }, [el('span', { text:'نام‌های جایگزین (با کاما)' }), aliasInput])
+      el('label', { class:'field' }, [el('span', { text:'واحد' }), unitSel]),
+      el('label', { class:'field' }, [el('span', { text:'پست (وابسته به واحد)' }), posSel, posHint]),
+      el('label', { class:'field' }, [el('span', { text:'واحد / سازمان (متن نمایشی)' }), orgInput]),
+      el('label', { class:'field' }, [el('span', { text:'نام‌های جایگزین (با کاما)' }), aliasInput]),
+      el('label', { class:'field', style:'flex-direction:row;align-items:center;gap:6px' }, [headBox, el('span', { text:'این فرد مسئول این واحد است' })])
     ]),
     el('div', { style:'margin-top:14px;display:flex;gap:8px' }, [
       saveBtn,
@@ -4925,6 +5278,18 @@ async function init(){
     if(f) importFile(f);
     e.target.value = '';
   });
+
+  /* Module bar (رضوان modules) */
+  Array.prototype.forEach.call(document.querySelectorAll('#activity-bar .act-btn'), function(b){
+    b.addEventListener('click', function(){ setModule(b.getAttribute('data-module')); });
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-module-open]'), function(b){
+    b.addEventListener('click', function(){ setModule(b.getAttribute('data-module-open')); });
+  });
+  try{
+    var savedModule = localStorage.getItem(MODULE_KEY);
+    if(savedModule && MODULES.some(function(m){ return m.id === savedModule; })) state.module = savedModule;
+  }catch(e){}
 
   bindLoginOverlay();
 

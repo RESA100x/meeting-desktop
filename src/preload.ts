@@ -44,6 +44,14 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.invoke('admin-person-merge', { id, ...payload }),
   adminRequestApprove: (id: number) => ipcRenderer.invoke('admin-request-approve', { id }),
   adminRequestReject: (id: number) => ipcRenderer.invoke('admin-request-reject', { id }),
+  adminUnitCreate: (payload: { name: string; headPersonId?: number | null }) => ipcRenderer.invoke('admin-unit-create', payload),
+  adminUnitUpdate: (id: number, patch: any) => ipcRenderer.invoke('admin-unit-update', { id, patch }),
+  adminUnitDelete: (id: number) => ipcRenderer.invoke('admin-unit-delete', { id }),
+  adminPositionCreate: (unitId: number, title: string) => ipcRenderer.invoke('admin-position-create', { unitId, title }),
+  adminPositionUpdate: (id: number, patch: any) => ipcRenderer.invoke('admin-position-update', { id, patch }),
+  adminPositionDelete: (id: number) => ipcRenderer.invoke('admin-position-delete', { id }),
+  adminPersonAccount: (payload: { id: number; username: string; password: string; role: string }) =>
+    ipcRenderer.invoke('admin-person-account', payload),
   onUpdateProgress: (func: (progress: { percent: number; transferred: number; total: number }) => void) => {
     const handler = (_event: any, progress: any) => func(progress);
     ipcRenderer.on('update-progress', handler);
