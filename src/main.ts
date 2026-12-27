@@ -574,13 +574,30 @@ ipcMain.handle('sync-logout', async () => {
   return syncStatus();
 });
 
+const SESSION_KICKED_MSG = 'حساب کاربری شما در دستگاه دیگری وارد شده است. لطفاً دوباره وارد شوید.';
+
+async function handleSessionInvalidated(): Promise<void> {
+  const cfg = readSyncConfig();
+  if (!cfg.token && !cfg.user) return;
+  cfg.token = '';
+  cfg.user = null;
+  cfg.serverRevision = 0;
+  cfg.lastError = SESSION_KICKED_MSG;
+  cfg.dirty = false;
+  writeSyncConfig(cfg);
+  try {
+    await reloadDatabase();
+  } catch {
+    /* ignore */
+  }
+  mainWindow?.webContents.send('session-kicked');
+}
+
 ipcMain.handle('sync-pull', async () => {
   const resp = await serverRequest('GET', '/api/workspace');
   if (resp.status === 401) {
-    const cfg = readSyncConfig();
-    cfg.lastError = 'نشست منقضی شده است؛ دوباره وارد شوید.';
-    writeSyncConfig(cfg);
-    throw new Error(cfg.lastError);
+    await handleSessionInvalidated();
+    throw new Error(SESSION_KICKED_MSG);
   }
   if (!resp.ok) throw new Error(serverErrorText(resp));
   const cfg = readSyncConfig();
@@ -620,6 +637,10 @@ ipcMain.handle('sync-push', async (_event, { data }: { data: any }) => {
         updatedAt: (server.data && server.data.updatedAt) || null,
       },
     };
+  }
+  if (resp.status === 401) {
+    await handleSessionInvalidated();
+    throw new Error(SESSION_KICKED_MSG);
   }
   if (!resp.ok) {
     const fresh = readSyncConfig();

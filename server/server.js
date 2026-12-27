@@ -681,6 +681,8 @@ function makeApp(cfg, db) {
         return sendJson(res, 401, { error: 'نام کاربری یا رمز عبور درست نیست.' });
       }
       clearLoginRate(ip, 'login');
+      /* Single active session per account: a new login invalidates all previous sessions. */
+      db.prepare('DELETE FROM sessions WHERE user_id = ?').run(row.id);
       const token = createSession(db, row.id, cfg.sessionDays);
       return sendJson(res, 200, {
         token,

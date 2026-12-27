@@ -62,4 +62,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('update-available', handler);
     return () => ipcRenderer.removeListener('update-available', handler);
   },
+  onSessionKicked: (func: () => void) => {
+    const handler = () => func();
+    ipcRenderer.on('session-kicked', handler);
+    return () => ipcRenderer.removeListener('session-kicked', handler);
+  },
 });

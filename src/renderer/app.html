@@ -889,7 +889,7 @@
 var PERSIAN_MONTHS = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور',
                      'مهر','آبان','آذر','دی','بهمن','اسفند'];
 var PERSIAN_WEEKDAYS = ['ش','ی','د','س','چ','پ','ج'];
-var APP_VERSION = '2.0.0';
+var APP_VERSION = '2.1.0';
 
 var MEETING_STATUS = [
   ['planned','برنامه‌ریزی‌شده'],
@@ -1157,6 +1157,92 @@ function storageMessage(text, error, sticky){
     storageMsgTimer = setTimeout(function(){ box.textContent = ''; }, 2500);
   }
 }
+var meetingSnapshots = {};
+function snapshotMeeting(m){
+  var copy = Object.assign({}, m);
+  delete copy.updatedAt;
+  return JSON.stringify(copy);
+}
+function resetMeetingSnapshots(){
+  meetingSnapshots = {};
+  (state.meetings || []).forEach(function(m){
+    if(m && m.id) meetingSnapshots[m.id] = snapshotMeeting(m);
+  });
+}
+function stampChangedMeetings(){
+  var now = new Date().toISOString();
+  var seen = {};
+  (state.meetings || []).forEach(function(m){
+    if(!m || !m.id) return;
+    seen[m.id] = true;
+    var snap = snapshotMeeting(m);
+    if(meetingSnapshots[m.id] !== snap){
+      if(meetingSnapshots[m.id] !== undefined || !m.updatedAt) m.updatedAt = now;
+      meetingSnapshots[m.id] = snap;
+    }
+  });
+  Object.keys(meetingSnapshots).forEach(function(id){
+    if(!seen[id]) delete meetingSnapshots[id];
+  });
+}
+
+function mergeWorkspaceData(localData, remoteData){
+  var local = localData || {};
+  var remote = remoteData || {};
+  var tombstones = {};
+  (local.deletedMeetings || []).concat(remote.deletedMeetings || []).forEach(function(t){
+    if(!t || !t.id) return;
+    var at = t.at || '';
+    if(!tombstones[t.id] || at > tombstones[t.id]) tombstones[t.id] = at;
+  });
+  var byId = {};
+  var order = [];
+  function addMeeting(m){
+    if(!m || !m.id) return;
+    if(!byId[m.id]){ byId[m.id] = m; order.push(m.id); return; }
+    var cur = byId[m.id];
+    var a = cur.updatedAt || '', b = m.updatedAt || '';
+    if(b > a) byId[m.id] = m;
+    else if(b === a && m.locked && !cur.locked) byId[m.id] = m;
+  }
+  normalizeMeetings(local).forEach(addMeeting);
+  normalizeMeetings(remote).forEach(addMeeting);
+  var meetings = order.map(function(id){ return byId[id]; }).filter(function(m){
+    var t = tombstones[m.id];
+    if(!t) return true;
+    return (m.updatedAt || '') > t;
+  });
+  var contacts = (local.contacts || []).slice();
+  (remote.contacts || []).forEach(function(c){ if(contacts.indexOf(c) === -1) contacts.push(c); });
+  var types = (local.meetingTypes || []).slice();
+  (remote.meetingTypes || []).forEach(function(t){
+    if(t && t.id && !types.some(function(x){ return x && x.id === t.id; })) types.push(t);
+  });
+  var auditById = {};
+  (local.audit || []).concat(remote.audit || []).forEach(function(a){
+    if(a && a.id) auditById[a.id] = a;
+  });
+  var audit = Object.keys(auditById).map(function(k){ return auditById[k]; }).sort(function(a,b){
+    return String(b.at || '').localeCompare(String(a.at || ''));
+  }).slice(0, 300);
+  var deletedMeetings = Object.keys(tombstones).map(function(id){ return { id: id, at: tombstones[id] }; });
+  return {
+    format: 'resa-meeting-minutes', version: 4,
+    companyTitle: local.companyTitle || remote.companyTitle || state.companyTitle,
+    contacts: contacts, meetingTypes: types, meetings: meetings, audit: audit,
+    activeId: local.activeId || remote.activeId || (meetings[0] ? meetings[0].id : null),
+    deletedMeetings: deletedMeetings
+  };
+}
+
+async function mergeWithServer(remoteData){
+  var merged = mergeWorkspaceData(buildPayload(), remoteData);
+  applyServerData(merged);
+  await saveToStorage();
+  await pushToServer();
+  await refreshSyncStatus();
+}
+
 async function loadFromStorage(){
   var result = await apiGet();
   revision = result.revision;
@@ -1167,18 +1253,22 @@ async function loadFromStorage(){
   state.meetingTypes = p.meetingTypes || [];
   state.meetings = normalizeMeetings(p);
   state.audit = Array.isArray(p.audit) ? p.audit : [];
+  state.deletedMeetings = Array.isArray(p.deletedMeetings) ? p.deletedMeetings : [];
   state.activeId = p.activeId || (state.meetings[0] ? state.meetings[0].id : null);
+  resetMeetingSnapshots();
   return true;
 }
 
 function buildPayload(){
   return {format:'resa-meeting-minutes',version:4,companyTitle:state.companyTitle,
     contacts:state.contacts,meetingTypes:state.meetingTypes,
-    meetings:state.meetings,audit:state.audit||[],activeId:state.activeId};
+    meetings:state.meetings,audit:state.audit||[],activeId:state.activeId,
+    deletedMeetings:state.deletedMeetings||[]};
 }
 
 async function saveToStorage(){
   try{
+    stampChangedMeetings();
     var resp = await apiPost(buildPayload(), revision);
     revision = resp.revision;
     storageMessage('ذخیره شد');
@@ -2062,6 +2152,8 @@ function buildEditor(m){
       onclick: function(){
         if(!confirm('این جلسه حذف شود؟')) return;
         pushAudit('delete', 'حذف صورت‌جلسه: ' + (m.title || 'بدون عنوان'), { meetingId: m.id });
+        state.deletedMeetings = state.deletedMeetings || [];
+        state.deletedMeetings.push({ id: m.id, at: new Date().toISOString() });
         state.meetings = state.meetings.filter(function(x){
           return x.id !== m.id;
         });
@@ -2623,6 +2715,71 @@ function buildResolutionItem(m, rs, idx, rerender){
 /* ============================================================
    SETTINGS
    ============================================================ */
+function openAppUpdateModal(){
+  var info = el('div', { style:'margin-bottom:10px;color:var(--muted);font-size:12.5px' });
+  var result = el('div');
+  var checkBtn = el('button', { type:'button', class:'primary', text:'بررسی بروزرسانی از گیت‌هاب' });
+  var closeBtn = el('button', { type:'button', text:'بستن', onclick: closeModal });
+  function installUpdate(){
+    checkBtn.disabled = true; checkBtn.textContent = 'در حال دانلود…';
+    var progressLine = el('p', { style:'color:var(--muted)', text:'در حال دریافت فایل بروزرسانی…' });
+    result.replaceChildren(progressLine);
+    var offProgress = window.electronAPI.onUpdateProgress(function(p){
+      var pct = Math.max(0, Math.min(100, Math.round(p.percent || 0)));
+      progressLine.textContent = 'در حال دریافت فایل بروزرسانی… ' + pct + ' ٪';
+    });
+    window.electronAPI.updateDownload().then(function(r){
+      if(offProgress) offProgress();
+      checkBtn.disabled = false; checkBtn.textContent = 'بررسی بروزرسانی از گیت‌هاب';
+      if(r.downloaded){
+        result.innerHTML = '<p style="color:#166534;font-weight:700">✅ فایل بروزرسانی دانلود شد.</p>' +
+          '<p>برای اعمال بروزرسانی، برنامه دوباره راه‌اندازی می‌شود.</p>' +
+          '<button type="button" class="primary" style="margin-top:8px" id="btn-install-now">نصب و راه‌اندازی دوباره</button>';
+        $('#btn-install-now').addEventListener('click', function(){ window.electronAPI.updateInstall(); });
+      } else if(r.error){
+        result.innerHTML = '<p style="color:#a40000">' + esc(r.error) + '</p>';
+      } else {
+        result.innerHTML = '<p style="color:#a40000">خطای نامعلوم.</p>';
+      }
+    }).catch(function(e){
+      if(offProgress) offProgress();
+      checkBtn.disabled = false; checkBtn.textContent = 'بررسی بروزرسانی از گیت‌هاب';
+      result.innerHTML = '<p style="color:#a40000">' + esc(e && e.message ? e.message : String(e)) + '</p>';
+    });
+  }
+  checkBtn.addEventListener('click', async function(){
+    checkBtn.disabled = true; checkBtn.textContent = 'در حال بررسی…';
+    info.textContent = ''; result.innerHTML = '';
+    var r;
+    try{ r = await window.electronAPI.updateCheck(); }catch(e){
+      result.innerHTML = '<p style="color:#a40000">' + esc(e && e.message ? e.message : String(e)) + '</p>';
+      checkBtn.disabled = false; checkBtn.textContent = 'بررسی بروزرسانی از گیت‌هاب';
+      return;
+    }
+    checkBtn.disabled = false; checkBtn.textContent = 'بررسی بروزرسانی از گیت‌هاب';
+    if(!r.configured){ info.textContent = 'بررسی بروزرسانی فقط در نسخهٔ نصب‌شده فعال است.'; return; }
+    if(r.error){ info.textContent = r.error; return; }
+    var cur = r.current || APP_VERSION, lat = r.latest || '—';
+    info.innerHTML = 'نسخه فعلی: <b>' + esc(cur) + '</b> &nbsp;|&nbsp; آخرین نسخه: <b>' + esc(lat) + '</b>';
+    if(r.updateAvailable){
+      result.innerHTML = '<p style="color:#166534;font-weight:700;margin:6px 0">✅ بروزرسانی موجود است: ' + esc(r.tag || '') + '</p>' +
+        (r.body ? '<p style="font-size:12px;color:var(--muted);white-space:pre-wrap;max-height:200px;overflow:auto">' + esc(r.body).replace(/\n/g,'<br>') + '</p>' : '') +
+        '<button type="button" class="primary" style="margin-top:8px" id="btn-install-update">نصب بروزرسانی</button>';
+      $('#btn-install-update').addEventListener('click', installUpdate);
+    } else {
+      result.innerHTML = '<p style="color:#166534">برنامه به‌روز است.</p>';
+    }
+  });
+  modalLayer.replaceChildren(el('div', { class:'modal-backdrop' }, [el('div', { class:'modal', role:'dialog', 'aria-modal':'true' }, [
+    el('h2', { text:'بروزرسانی برنامه' }),
+    el('p', { text:'نسخهٔ فعلی: ' + APP_VERSION + ' — بروزرسانی از مخزن گیت‌هاب (RESA100x/meeting-desktop) دریافت و نصب می‌شود.' }),
+    info, result,
+    el('div', { style:'margin-top:14px;display:flex;gap:8px' }, [checkBtn, closeBtn])
+  ])]));
+  modalLayer.classList.remove('hidden');
+  checkBtn.click();
+}
+
 function buildUpdateCard(){
   var body = el('div', { class:'card-body' });
   body.appendChild(el('p', { class:'settings-desc',
@@ -3048,6 +3205,7 @@ function buildDataCard(){
       el('button', { type:'button', class:'danger', text:'🗑 پاک کردن همه‌چیز',
         onclick: function(){
           if(!confirm('همهٔ جلسات، مخاطبین و انواع جلسه حذف شوند؟')) return;
+          state.deletedMeetings = (state.deletedMeetings || []).concat(state.meetings.map(function(x){ return { id: x.id, at: new Date().toISOString() }; }));
           state.meetings = [];
           state.meetingTypes = [];
           state.activeId = null;
@@ -3085,7 +3243,9 @@ function restoreBackup(file){
     state.meetingTypes = Array.isArray(payload.meetingTypes) ? payload.meetingTypes : [];
     state.meetings = normalizeMeetings(payload);
     state.audit = Array.isArray(payload.audit) ? payload.audit : [];
+    state.deletedMeetings = Array.isArray(payload.deletedMeetings) ? payload.deletedMeetings : [];
     state.activeId = payload.activeId || (state.meetings[0] ? state.meetings[0].id : null);
+    resetMeetingSnapshots();
     renderContacts();
     var saved = await saveToStorage();
     render();
@@ -3776,7 +3936,9 @@ function applyServerData(data){
   state.meetingTypes = data.meetingTypes || [];
   state.meetings = normalizeMeetings(data);
   state.audit = Array.isArray(data.audit) ? data.audit : [];
+  state.deletedMeetings = Array.isArray(data.deletedMeetings) ? data.deletedMeetings : [];
   state.activeId = data.activeId || (state.meetings[0] ? state.meetings[0].id : null);
+  resetMeetingSnapshots();
   renderContacts();
   render();
 }
@@ -3794,15 +3956,19 @@ async function pullFromServer(){
 function showSyncChoiceModal(remoteData){
   modalLayer.replaceChildren(el('div', { class:'modal-backdrop' }, [el('div', { class:'modal', role:'dialog', 'aria-modal':'true' }, [
     el('h2', { text:'داده روی سرور وجود دارد' }),
-    el('p', { text:'برای این حساب کاربری روی سرور داده ذخیره شده و روی این سیستم هم داده محلی دارید. کدام را نگه داریم؟' }),
+    el('p', { text:'برای این حساب کاربری روی سرور داده ذخیره شده و روی این سیستم هم داده محلی دارید. با «ادغام» جلسات هر دو طرف با هم ترکیب می‌شوند و چیزی از دست نمی‌رود.' }),
     el('div', { style:'margin-top:14px;display:flex;gap:8px;flex-wrap:wrap' }, [
-      el('button', { class:'primary', text:'بارگیری داده‌های سرور', onclick: async function(){
+      el('button', { class:'primary', text:'🔀 ادغام داده‌های محلی و سرور (پیشنهادی)', onclick: async function(){
+        closeModal();
+        await mergeWithServer(remoteData);
+      } }),
+      el('button', { text:'بارگیری داده‌های سرور (جایگزینی محلی)', onclick: async function(){
         closeModal();
         applyServerData(remoteData);
         await saveToStorage();
         await refreshSyncStatus();
       } }),
-      el('button', { text:'ارسال داده‌های محلی به سرور', onclick: async function(){
+      el('button', { text:'ارسال داده‌های محلی به سرور (جایگزینی سرور)', onclick: async function(){
         closeModal();
         await pushToServer();
       } }),
@@ -3815,9 +3981,13 @@ function showSyncChoiceModal(remoteData){
 function showConflictModal(server){
   modalLayer.replaceChildren(el('div', { class:'modal-backdrop' }, [el('div', { class:'modal', role:'dialog', 'aria-modal':'true' }, [
     el('h2', { text:'داده روی سرور تغییر کرده است' }),
-    el('p', { text:'نسخهٔ سرور با نسخهٔ محلی فرق دارد (مثلاً از دستگاه دیگری ارسال شده). کدام را نگه داریم؟' }),
+    el('p', { text:'نسخهٔ سرور با نسخهٔ محلی فرق دارد (مثلاً از دستگاه دیگری ارسال شده). با «ادغام» جلسات هر دو طرف با هم ترکیب می‌شوند و چیزی از دست نمی‌رود.' }),
     el('div', { style:'margin-top:14px;display:flex;gap:8px;flex-wrap:wrap' }, [
-      el('button', { class:'primary', text:'بارگیری از سرور', onclick: async function(){
+      el('button', { class:'primary', text:'🔀 ادغام نسخهٔ محلی و سرور (پیشنهادی)', onclick: async function(){
+        closeModal();
+        await mergeWithServer(server && server.data);
+      } }),
+      el('button', { text:'بارگیری از سرور (جایگزینی محلی)', onclick: async function(){
         closeModal();
         if(server && server.data){ applyServerData(server.data); await saveToStorage(); }
         await refreshSyncStatus();
@@ -3969,9 +4139,23 @@ function buildServerCard(){
         renderSettings();
       } }),
       el('button', { type:'button', text:'دریافت از سرور', onclick: async function(){
-        if(state.meetings.length && !confirm('داده‌های محلی با داده‌های سرور جایگزین شود؟')) return;
-        try{ await pullFromServer(); renderSettings(); }
-        catch(e){ alert('دریافت ناموفق بود: ' + (e && e.message ? e.message : String(e))); }
+        try{
+          var r = await window.electronAPI.syncPull();
+          if(!r || !r.data){ msg.textContent = 'دادهٔ سرور خالی است.'; return; }
+          if(!state.meetings.length){
+            applyServerData(r.data); await saveToStorage(); renderSettings(); return;
+          }
+          modalLayer.replaceChildren(el('div', { class:'modal-backdrop' }, [el('div', { class:'modal', role:'dialog', 'aria-modal':'true' }, [
+            el('h2', { text:'دریافت داده از سرور' }),
+            el('p', { text:'دادهٔ محلی و سرور هر دو موجود است. «ادغام» جلسات هر دو طرف را با هم ترکیب می‌کند تا چیزی از دست نرود.' }),
+            el('div', { style:'margin-top:14px;display:flex;gap:8px;flex-wrap:wrap' }, [
+              el('button', { class:'primary', text:'🔀 ادغام با سرور (پیشنهادی)', onclick: async function(){ closeModal(); await mergeWithServer(r.data); renderSettings(); } }),
+              el('button', { text:'جایگزینی با دادهٔ سرور', onclick: async function(){ closeModal(); applyServerData(r.data); await saveToStorage(); renderSettings(); } }),
+              el('button', { text:'انصراف', onclick: closeModal })
+            ])
+          ])]));
+          modalLayer.classList.remove('hidden');
+        }catch(e){ alert('دریافت ناموفق بود: ' + (e && e.message ? e.message : String(e))); }
       } }),
       el('button', { type:'button', text:'تغییر رمز', onclick: function(){ openChangePasswordModal(); } }),
       el('button', { type:'button', class:'danger', text:'خروج از حساب', onclick: async function(){
@@ -4444,7 +4628,8 @@ function renderManagerDashboard(root){
     ]),
     el('div', { style:'display:flex;gap:8px;align-items:center;flex-wrap:wrap' }, [
       el('span', { class:'muted', style:'font-size:11.5px', text:'به‌روزرسانی: ' + fmtSyncDateTime(new Date().toISOString()) }),
-      el('button', { type:'button', text:'🔄 به‌روزرسانی', onclick: function(){ resetManagerState(); renderManagerView(); } })
+      el('button', { type:'button', text:'🔄 به‌روزرسانی داده', onclick: function(){ resetManagerState(); renderManagerView(); } }),
+      el('button', { type:'button', text:'⬆️ بروزرسانی برنامه', onclick: function(){ openAppUpdateModal(); } })
     ])
   ]));
 
@@ -5326,7 +5511,20 @@ async function init(){
   }catch(e){ /* keep fallback */ }
   if(window.electronAPI.onUpdateAvailable){
     window.electronAPI.onUpdateAvailable(function(info){
-      storageMessage('نسخهٔ جدید ' + (info && info.version ? info.version : '') + ' موجود است — تنظیمات ← بروز‌رسانی برنامه', false, true);
+      var hint = isManagerMode() ? 'دکمهٔ «بروزرسانی برنامه» در بالای داشبورد' : 'تنظیمات ← بروزرسانی برنامه';
+      storageMessage('نسخهٔ جدید ' + (info && info.version ? info.version : '') + ' موجود است — ' + hint, false, true);
+    });
+  }
+  if(window.electronAPI.onSessionKicked){
+    window.electronAPI.onSessionKicked(async function(){
+      try{ await refreshSyncStatus(); }catch(e){}
+      state.meetings = []; state.activeId = null; state.contacts = []; state.meetingTypes = []; state.deletedMeetings = [];
+      state.view = 'editor'; resetManagerState();
+      try{ await loadFromStorage(); }catch(e){}
+      renderContacts(); render();
+      showLoginOverlay();
+      var err = $('#login-error');
+      if(err) err.textContent = 'حساب کاربری شما در دستگاه دیگری وارد شده است. لطفاً دوباره وارد شوید.';
     });
   }
 
