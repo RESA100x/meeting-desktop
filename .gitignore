@@ -6,6 +6,7 @@ release/
 *.sqlite3.tmp
 build/icon.png
 server/config.json
+server/people.seed.json
 server/data/
 server/updates/
 server/version.json
