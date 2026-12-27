@@ -510,8 +510,38 @@ function serverErrorText(resp: ServerResponse): string {
 
 ipcMain.handle('sync-status', () => syncStatus());
 
-ipcMain.handle('sync-login', async (_event, { serverUrl, username, password }: { serverUrl: string; username: string; password: string }) => {
+/* Shared "not logged in" database (used by offline mode). Returns how many meetings it holds
+   unless it was already migrated into some account on this machine. */
+async function readDefaultDbInfo(): Promise<{ exists: boolean; meetings: number }> {
+  const defaultDb = path.join(getDataDir(), 'meeting-data.sqlite3');
+  if (!fs.existsSync(defaultDb)) return { exists: false, meetings: 0 };
+  if (fs.existsSync(path.join(getDataDir(), 'offline-imported.json'))) return { exists: true, meetings: 0 };
+  try {
+    const SQL = await initSqlJs({
+      locateFile: (file: string) => path.join(getSqlJsDir(), 'dist', file),
+    });
+    const db = new SQL.Database(fs.readFileSync(defaultDb));
+    const rows: any[] = db.exec('SELECT payload FROM workspace WHERE id=1') as any[];
+    db.close();
+    if (!rows || rows.length === 0 || rows[0].values.length === 0) return { exists: true, meetings: 0 };
+    const data = JSON.parse(rows[0].values[0][0]);
+    return { exists: true, meetings: Array.isArray(data.meetings) ? data.meetings.length : 0 };
+  } catch {
+    return { exists: true, meetings: 0 };
+  }
+}
+
+ipcMain.handle('sync-login', async (_event, { serverUrl, username, password, importOffline }: { serverUrl: string; username: string; password: string; importOffline?: boolean }) => {
   const url = normalizeServerUrl(serverUrl);
+  /* First login of this account on this machine: if the shared offline DB has data, ask the user
+     whether it belongs to them before copying it into their profile. */
+  const userDbPath = path.join(getDataDir(), 'meeting-data-' + safeProfileName(username) + '.sqlite3');
+  if (importOffline === undefined && !fs.existsSync(userDbPath)) {
+    const info = await readDefaultDbInfo();
+    if (info.meetings > 0) {
+      return { needsOfflineChoice: true, meetings: info.meetings };
+    }
+  }
   const cfg = readSyncConfig();
   cfg.serverUrl = url;
   writeSyncConfig(cfg);
@@ -536,12 +566,18 @@ ipcMain.handle('sync-login', async (_event, { serverUrl, username, password }: {
     lastLocalEditAt: sameUser ? previous.lastLocalEditAt : null,
   };
   writeSyncConfig(next);
-  /* Switch local database to this user's profile (first login copies the default DB). */
+  /* Switch local database to this user's profile. On first login, copy the shared offline DB only
+     when the user confirmed it belongs to them. */
   const userDb = path.join(getDataDir(), 'meeting-data-' + safeProfileName(next.user!.username) + '.sqlite3');
   const defaultDb = path.join(getDataDir(), 'meeting-data.sqlite3');
-  if (!fs.existsSync(userDb) && fs.existsSync(defaultDb)) {
+  if (!fs.existsSync(userDb) && importOffline === true && fs.existsSync(defaultDb)) {
     try {
       fs.copyFileSync(defaultDb, userDb);
+      fs.writeFileSync(
+        path.join(getDataDir(), 'offline-imported.json'),
+        JSON.stringify({ username: next.user!.username, at: new Date().toISOString() }),
+        'utf-8',
+      );
     } catch {
       /* ignore */
     }

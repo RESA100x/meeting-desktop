@@ -18,8 +18,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   updateDownload: () => ipcRenderer.invoke('update-download'),
   updateInstall: () => ipcRenderer.invoke('update-install'),
   syncStatus: () => ipcRenderer.invoke('sync-status'),
-  syncLogin: (serverUrl: string, username: string, password: string) =>
-    ipcRenderer.invoke('sync-login', { serverUrl, username, password }),
+  syncLogin: (serverUrl: string, username: string, password: string, importOffline?: boolean) =>
+    ipcRenderer.invoke('sync-login', { serverUrl, username, password, importOffline }),
   syncLogout: () => ipcRenderer.invoke('sync-logout'),
   syncPull: () => ipcRenderer.invoke('sync-pull'),
   syncPush: (data: any) => ipcRenderer.invoke('sync-push', { data }),

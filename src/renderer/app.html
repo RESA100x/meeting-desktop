@@ -889,7 +889,7 @@
 var PERSIAN_MONTHS = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور',
                      'مهر','آبان','آذر','دی','بهمن','اسفند'];
 var PERSIAN_WEEKDAYS = ['ش','ی','د','س','چ','پ','ج'];
-var APP_VERSION = '2.1.0';
+var APP_VERSION = '2.1.1';
 
 var MEETING_STATUS = [
   ['planned','برنامه‌ریزی‌شده'],
@@ -4002,12 +4002,32 @@ function showConflictModal(server){
   modalLayer.classList.remove('hidden');
 }
 
-async function doServerLogin(serverUrl, username, password){
-  var st = await window.electronAPI.syncLogin(serverUrl, username, password);
+function showOfflineImportChoice(serverUrl, username, password, meetings){
+  modalLayer.replaceChildren(el('div', { class:'modal-backdrop' }, [el('div', { class:'modal', role:'dialog', 'aria-modal':'true' }, [
+    el('h2', { text:'دادهٔ آفلاین روی این سیستم' }),
+    el('p', { text:'این سیستم ' + meetings + ' جلسهٔ آفلاین (ثبت‌شده بدون حساب کاربری) دارد. آیا این داده‌ها متعلق به شماست و به حساب «' + username + '» منتقل شود؟ اگر این سیستم مال شما نیست، «شروع خالی» را بزنید تا داده‌های فرد قبلی با حساب شما ترکیب نشود.' }),
+    el('div', { style:'margin-top:14px;display:flex;gap:8px;flex-wrap:wrap' }, [
+      el('button', { class:'primary', text:'بله، به حساب من منتقل شود', onclick: async function(){ closeModal(); await doServerLogin(serverUrl, username, password, true); } }),
+      el('button', { text:'نه، حساب را خالی شروع کن', onclick: async function(){ closeModal(); await doServerLogin(serverUrl, username, password, false); } }),
+      el('button', { text:'انصراف', onclick: closeModal })
+    ])
+  ])]));
+  modalLayer.classList.remove('hidden');
+}
+
+async function doServerLogin(serverUrl, username, password, importOffline){
+  var st = await window.electronAPI.syncLogin(serverUrl, username, password, importOffline);
+  if(st && st.needsOfflineChoice){
+    showOfflineImportChoice(serverUrl, username, password, st.meetings || 0);
+    return;
+  }
   syncState = st;
   localStorage.setItem(SERVER_URL_KEY, st.serverUrl || serverUrl);
   renderSyncStatusUI();
-  /* Main process switched to this user's local database; reload it. */
+  /* Main process switched to this user's local database; drop the previous user's in-memory state first. */
+  state.meetings = []; state.activeId = null; state.contacts = []; state.meetingTypes = [];
+  state.audit = []; state.deletedMeetings = [];
+  resetMeetingSnapshots();
   try{ await loadFromStorage(); }catch(e){ /* ignore */ }
   resetManagerState();
   if(isManagerMode()) state.view = 'manager';
