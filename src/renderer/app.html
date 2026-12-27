@@ -895,7 +895,23 @@
         <button class="nav-btn" data-mgr-section="hr-units"><span class="nav-ico">🏢</span><span>واحدها و مسئولان</span></button>
         <button class="nav-btn" data-mgr-section="hr-people"><span class="nav-ico">👥</span><span>نیروی انسانی</span></button>
         <button class="nav-btn" data-mgr-section="hr-requests"><span class="nav-ico">📥</span><span>درخواست‌های در انتظار</span></button>
-        <button class="nav-btn" data-mgr-section="hr-accounts"><span class="nav-ico">🔑</span><span>حساب‌های کاربری</span></button>
+        <button id="btn-hr-accounts" class="nav-btn" data-mgr-section="hr-accounts"><span class="nav-ico">🔑</span><span>حساب‌های کاربری</span></button>
+        <button id="btn-hr-chart" class="nav-btn hidden" data-atab="people"><span class="nav-ico">🏅</span><span>چارت افراد و حساب‌ها</span></button>
+      </div>
+      <!-- ماژول «مدیریت»: داشبورد مدیریتی، تنظیمات مدیریت و چارت افراد.
+           مدیرعامل داشبورد و چارت را می‌بیند؛ «تنظیمات مدیریت» فقط برای مدیر سیستم است. -->
+      <div id="module-menu-manage" class="module-menu hidden">
+        <div class="nav-group">
+          <div class="nav-label">مدیریت و جمع‌بندی</div>
+          <button id="btn-admin-dashboard" class="nav-btn" data-atab="dashboard"><span class="nav-ico">📊</span><span>داشبورد مدیریتی</span></button>
+          <button id="btn-admin-manage" class="nav-btn" data-atab="manage"><span class="nav-ico">🧩</span><span>تنظیمات مدیریت</span></button>
+          <button id="btn-admin-people" class="nav-btn" data-atab="people"><span class="nav-ico">🏅</span><span>چارت افراد و حساب‌ها</span></button>
+        </div>
+        <div class="nav-group">
+          <div class="nav-label">ماژول‌های مدیریتی</div>
+          <button class="nav-btn" data-module-open="hr"><span class="nav-ico">👤</span><span>منابع انسانی</span></button>
+          <button class="nav-btn" data-module-open="phonebook"><span class="nav-ico">📞</span><span>دفتر تلفن</span></button>
+        </div>
       </div>
       <div id="module-menu-mgr-meeting" class="module-menu hidden">
         <div class="nav-group">
@@ -991,7 +1007,7 @@
 var PERSIAN_MONTHS = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور',
                      'مهر','آبان','آذر','دی','بهمن','اسفند'];
 var PERSIAN_WEEKDAYS = ['ش','ی','د','س','چ','پ','ج'];
-var APP_VERSION = '2.6.0';
+var APP_VERSION = '2.7.0';
 
 var MEETING_STATUS = [
   ['planned','برنامه‌ریزی‌شده'],
@@ -1194,9 +1210,12 @@ var MODULES = [
   { id:'hr', title:'منابع انسانی', icon:'👤', access:'manager', implemented:true,
     desc:'داشبورد مدیریت منابع انسانی — چارت سازمان، واحدها، نیروی انسانی و حساب‌های کاربری.' },
   { id:'settings', title:'تنظیمات', icon:'⚙️', access:'public', deny:['manager'], implemented:true,
-    desc:'تنظیمات عمومی، انواع جلسه، سرور و حساب کاربری، داده‌ها و بروزرسانی برنامه.' }
+    desc:'تنظیمات عمومی، انواع جلسه، سرور و حساب کاربری، داده‌ها و بروزرسانی برنامه.' },
+  { id:'manage', title:'مدیریت', icon:'🛡️', access:'admin', implemented:true, deny:['manager'],
+    desc:'داشبورد مدیریتی، چارت افراد و حساب‌ها — برای مدیر سیستم، مدیرعامل و دارندگان دسترسی چارت. «تنظیمات مدیریت» (کاربران و سطح دسترسی ماژول‌ها) فقط برای مدیر سیستم است.' }
 ];
 var MODULE_KEY = 'rezvan_active_module';
+var MODULE_POLICY_KEY = 'rezvan_module_policy';
 var MEETING_VIEWS = ['editor','dashboard','list','resolutions','actions','contacts','reports','admin'];
 function persistModule(){
   try{ localStorage.setItem(MODULE_KEY, state.module); }catch(e){}
@@ -1208,14 +1227,64 @@ function moduleById(id){
 function currentUserRole(){
   return (syncState.user && syncState.user.role) || 'user';
 }
-function canAccessModule(m){
-  if(!m) return false;
-  if(!syncState.loggedIn) return m.access === 'public';
-  var role = currentUserRole();
+/* سیاست سطح دسترسی ماژول‌ها؛ از سرور می‌آید و روی سیستم هم کش می‌شود تا در حالت آفلاین هم رعایت شود. */
+var modulePolicy = null;
+function loadModulePolicyCache(){
+  try{
+    var raw = localStorage.getItem(MODULE_POLICY_KEY);
+    modulePolicy = raw ? JSON.parse(raw) : null;
+  }catch(e){ modulePolicy = null; }
+  if(!modulePolicy || typeof modulePolicy !== 'object') modulePolicy = null;
+}
+function saveModulePolicyCache(policy){
+  modulePolicy = policy || null;
+  try{
+    if(policy) localStorage.setItem(MODULE_POLICY_KEY, JSON.stringify(policy));
+    else localStorage.removeItem(MODULE_POLICY_KEY);
+  }catch(e){}
+}
+function refreshModulePolicy(){
+  if(!window.electronAPI.moduleAccess) return Promise.resolve(null);
+  return window.electronAPI.moduleAccess().then(function(res){
+    var pol = res && res.policy ? res.policy : null;
+    saveModulePolicyCache(pol);
+    afterModulePolicyChange();
+    return pol;
+  }).catch(function(){ return null; });
+}
+function afterModulePolicyChange(){
+  renderActivityBar();
+  normalizeModuleAccess();
+  updateNavUI();
+  render();
+}
+/* پیش‌فرض رجیستری وقتی سیاست سرور برای آن ماژول تعیین نشده باشد. */
+function roleDefaultAllows(m, role){
   if(m.access === 'admin') return role === 'admin';
   if(m.access === 'manager') return role === 'admin' || role === 'manager';
   if(m.deny && m.deny.indexOf(role) !== -1) return false;
   return true;
+}
+function canAccessModule(m){
+  if(!m) return false;
+  if(!syncState.loggedIn) return m.access === 'public';
+  /* ماژول مدیریت: مدیر سیستم همهٔ تب‌ها را دارد؛ دارندهٔ دسترسی چارت (منابع انسانی)
+     فقط تب «چارت افراد» را می‌بیند و راهش هم همین ماژول است. */
+  if(m.id === 'manage') return canManageChart();
+  var role = currentUserRole();
+  if(role === 'admin') return true; /* مدیر سیستم همیشه دسترسی دارد (هم‌راستا با سرور). */
+  var pol = modulePolicy && modulePolicy[m.id];
+  if(pol && Array.isArray(pol.roles)){
+    if(pol.roles.indexOf(role) !== -1) return true;
+    if(Array.isArray(pol.users) && syncState.user){
+      return pol.users.indexOf(String(syncState.user.username || '').toLowerCase()) !== -1;
+    }
+    return false;
+  }
+  return roleDefaultAllows(m, role);
+}
+function hasModuleAccess(id){
+  return canAccessModule(moduleById(id));
 }
 function visibleModules(){
   return MODULES.filter(canAccessModule);
@@ -1231,6 +1300,7 @@ function setModule(id){
   persistModule();
   if(m.id === 'settings') state.view = 'settings';
   else if(m.id === 'hr') state.view = 'hr';
+  else if(m.id === 'manage') state.view = 'admin';
   else if(m.id === 'meeting')
     state.view = isManagerMode() ? 'manager' : (MEETING_VIEWS.indexOf(state.view) === -1 ? 'editor' : state.view);
   else state.view = 'module';
@@ -2001,7 +2071,20 @@ function updateNavUI(){
     b.classList.toggle('active', on);
   });
   var adminBtn = $('#btn-admin');
-  if(adminBtn) adminBtn.classList.toggle('hidden', !canManage() || manager);
+  if(adminBtn) adminBtn.classList.toggle('hidden', !canManageChart() || manager);
+  /* میان‌برهای ماژول مدیریت (و چارت افراد در منوی منابع انسانی) */
+  var adminDashBtn = $('#btn-admin-dashboard');
+  if(adminDashBtn) adminDashBtn.classList.toggle('hidden', !canManage());
+  var adminManageBtn = $('#btn-admin-manage');
+  if(adminManageBtn) adminManageBtn.classList.toggle('hidden', !canManage());
+  var hrAccountsBtn = $('#btn-hr-accounts');
+  if(hrAccountsBtn) hrAccountsBtn.classList.toggle('hidden', !canManage());
+  var hrChartBtn = $('#btn-hr-chart');
+  if(hrChartBtn) hrChartBtn.classList.toggle('hidden', !canManageChart());
+  Array.prototype.forEach.call(document.querySelectorAll('.sidebar .nav-btn[data-atab]'), function(b){
+    var key = b.getAttribute('data-atab');
+    b.classList.toggle('active', state.module === 'manage' && state.view === 'admin' && adminState.tab === key);
+  });
   var importBtn = $('#btn-import');
   if(importBtn) importBtn.classList.toggle('hidden', logged);
   var fileGroup = $('#nav-group-file');
@@ -2011,7 +2094,7 @@ function updateNavUI(){
   document.body.classList.toggle('manager-mode', manager);
   /* مدیرعامل منوی مخصوص خودش را برای ماژول جلسه‌ساز می‌بیند. */
   var wantedMenu = (manager && state.module === 'meeting') ? 'mgr-meeting' : state.module;
-  ['meeting','mgr-meeting','phonebook','tools','hr','settings'].forEach(function(id){
+  ['meeting','mgr-meeting','phonebook','tools','hr','settings','manage'].forEach(function(id){
     var m = document.getElementById('module-menu-' + id);
     if(m) m.classList.toggle('hidden', id !== wantedMenu);
   });
@@ -2050,6 +2133,8 @@ function normalizeModuleAccess(){
     state.view = 'hr';
   } else if(m.id === 'settings'){
     state.view = 'settings';
+  } else if(m.id === 'manage'){
+    state.view = 'admin';
   } else {
     state.view = 'module';
   }
@@ -2298,7 +2383,13 @@ function renderHrView(){
   reqSection.id = 'hr-requests';
   viewHr.appendChild(reqSection);
 
-  /* حساب‌های کاربری */
+  /* حساب‌های کاربری — فهرست کامل فقط برای مدیر سیستم/مدیرعامل؛ دارندهٔ دسترسی منابع انسانی
+     حساب هر فرد را در جدول «نیروی انسانی» می‌بیند و می‌تواند از تب «چارت افراد» حساب بسازد. */
+  if(!canManage()){
+    viewHr.appendChild(pageSection('حساب‌های کاربری', '🔑', el('p', { class:'muted',
+      text:'فهرست کامل حساب‌ها فقط برای مدیر سیستم و مدیرعامل نمایش داده می‌شود. وضعیت حساب هر فرد در ستون «حساب کاربری» جدول نیروی انسانی آمده است و ساخت/تغییر آن از «مدیریت ← چارت افراد» انجام می‌شود.' })));
+    return;
+  }
   var atable = el('table', { class:'admin-table' });
   atable.appendChild(el('thead', {}, [el('tr', {}, ['نام کاربری','نام نمایشی','نقش','فرد متناظر'].map(function(h){ return el('th', { text:h }); }))]));
   var abody = el('tbody');
@@ -4255,6 +4346,12 @@ function canManage(){
     (syncState.user.role === 'admin' || syncState.user.role === 'manager'));
 }
 
+/* مدیریت چارت/کاربران: مدیر سیستم، مدیرعامل، یا هر کسی که دسترسی ماژول منابع انسانی به او داده شده است. */
+function canManageChart(){
+  if(!syncState.loggedIn || !syncState.user) return false;
+  return syncState.user.role === 'admin' || syncState.user.role === 'manager' || hasModuleAccess('hr');
+}
+
 function isManagerMode(){
   return !!(syncState.loggedIn && syncState.user && syncState.user.role === 'manager');
 }
@@ -4416,7 +4513,7 @@ function renderSyncStatusUI(){
     }
   }
   var adminBtn = $('#btn-admin');
-  if(adminBtn) adminBtn.classList.toggle('hidden', !canManage());
+  if(adminBtn) adminBtn.classList.toggle('hidden', !canManageChart());
   updateNavUI();
 }
 
@@ -4499,6 +4596,7 @@ async function reconnectToServer(){
       }
     }
     await refreshSyncStatus();
+    try{ await refreshModulePolicy(); }catch(e){ /* ignore */ }
   }catch(e){
     /* still offline */
   }
@@ -4661,6 +4759,7 @@ async function doServerLogin(serverUrl, username, password, importOffline){
     }
   }
   await refreshSyncStatus();
+  try{ await refreshModulePolicy(); }catch(e){}
   hideLoginOverlay();
 }
 
@@ -4947,7 +5046,7 @@ function buildServerCard(){
 
 /* ---------------- management view (admin / manager) ---------------- */
 
-var adminState = { users: [], workspaces: [], people: [], peopleRequests: [], units: [], filterUser:'', filterPerson:'', filterStatus:'', filterLate:false, filterQ:'', error:'', tab:'dashboard' };
+var adminState = { users: [], workspaces: [], people: [], peopleRequests: [], units: [], modulePolicy: null, filterUser:'', filterPerson:'', filterStatus:'', filterLate:false, filterQ:'', error:'', tab:'dashboard' };
 var adminContent = null;
 var adminUpdateBox = null;
 var serverUpdateState = { info:null, busy:false, error:'', message:'' };
@@ -4956,22 +5055,30 @@ function renderAdmin(){
   viewAdmin.innerHTML = '';
   adminContent = null;
   adminUpdateBox = null;
-  if(!canManage()){
+  if(!canManageChart()){
     viewAdmin.appendChild(el('div', { class:'card' }, [el('div', { class:'card-body' }, [
-      el('p', { text:'برای مشاهدهٔ بخش مدیریت باید با حساب مدیر سیستم یا مدیرعامل وارد سرور شوید.' }),
+      el('p', { text:'برای مشاهدهٔ بخش مدیریت باید با حساب مدیر سیستم یا مدیرعامل وارد سرور شوید، یا دسترسی ماژول منابع انسانی برای شما تعیین شده باشد.' }),
       el('button', { class:'primary', text:'رفتن به تنظیمات', onclick: function(){ state.view = 'settings'; render(); } })
     ])]));
     return;
   }
+  var fullAccess = canManage();
+  var admTabs = [];
+  if(fullAccess){
+    admTabs.push(['dashboard','داشبورد مدیریتی']);
+    admTabs.push(['manage','تنظیمات مدیریت']);
+  }
+  admTabs.push(['people','چارت افراد']);
+  var tabAllowed = admTabs.some(function(tb){ return tb[0] === adminState.tab; });
+  if(!tabAllowed) adminState.tab = admTabs[0][0];
   viewAdmin.appendChild(el('div', { class:'editor-toolbar' }, [
     el('h2', { text:'مدیریت و جمع‌بندی', style:'margin:0;flex:1' }),
     el('button', { type:'button', text:'به‌روزرسانی', onclick: function(){ loadAdminData(); } })
   ]));
-  viewAdmin.appendChild(el('div', { class:'admin-tabs' }, [
-    el('button', { type:'button', class: adminState.tab === 'dashboard' ? 'active' : '', text:'داشبورد مدیریتی', onclick: function(){ adminState.tab = 'dashboard'; renderAdmin(); } }),
-    el('button', { type:'button', class: adminState.tab === 'manage' ? 'active' : '', text:'تنظیمات مدیریت', onclick: function(){ adminState.tab = 'manage'; renderAdmin(); } }),
-    el('button', { type:'button', class: adminState.tab === 'people' ? 'active' : '', text:'چارت افراد', onclick: function(){ adminState.tab = 'people'; renderAdmin(); } })
-  ]));
+  viewAdmin.appendChild(el('div', { class:'admin-tabs' }, admTabs.map(function(tb){
+    return el('button', { type:'button', class: adminState.tab === tb[0] ? 'active' : '', text: tb[1],
+      onclick: function(){ adminState.tab = tb[0]; renderAdmin(); } });
+  })));
   adminContent = el('div');
   viewAdmin.appendChild(adminContent);
   adminContent.appendChild(el('p', { class:'settings-desc', text:'در حال بارگیری داده‌ها از سرور…' }));
@@ -4980,18 +5087,25 @@ function renderAdmin(){
 }
 
 async function loadAdminData(){
-  try{
-    var res = await Promise.all([window.electronAPI.adminUsers(), window.electronAPI.adminWorkspaces(), window.electronAPI.adminPeople()]);
-    adminState.users = res[0] || [];
-    adminState.workspaces = res[1] || [];
-    var ppl = res[2] || {};
-    adminState.people = ppl.people || [];
-    adminState.peopleRequests = ppl.requests || [];
-    adminState.units = ppl.units || [];
-    adminState.error = '';
-  }catch(e){
-    adminState.error = e && e.message ? e.message : String(e);
+  adminState.error = '';
+  if(isAdminUser() && window.electronAPI.moduleAccess){
+    try{
+      var pol = await window.electronAPI.moduleAccess();
+      adminState.modulePolicy = (pol && pol.policy) ? pol.policy : null;
+      saveModulePolicyCache(adminState.modulePolicy);
+    }catch(e){ /* ignore */ }
   }
+  var res = await Promise.all([
+    canManage() ? window.electronAPI.adminUsers().catch(function(){ return []; }) : Promise.resolve([]),
+    canManage() ? window.electronAPI.adminWorkspaces().catch(function(){ return []; }) : Promise.resolve([]),
+    canManageChart() ? window.electronAPI.adminPeople().catch(function(e){ adminState.error = errText(e); return {}; }) : Promise.resolve({})
+  ]);
+  adminState.users = res[0] || [];
+  adminState.workspaces = res[1] || [];
+  var ppl = res[2] || {};
+  adminState.people = ppl.people || [];
+  adminState.peopleRequests = ppl.requests || [];
+  adminState.units = ppl.units || [];
   refreshPeople();
   renderAdminContent();
 }
@@ -5317,22 +5431,18 @@ async function loadManagerData(){
   if(managerState.loading) return;
   managerState.loading = true;
   managerState.error = '';
-  try{
-    var res = await Promise.all([
-      window.electronAPI.adminUsers(),
-      window.electronAPI.adminWorkspaces(),
-      window.electronAPI.adminPeople()
-    ]);
-    adminState.users = res[0] || [];
-    adminState.workspaces = res[1] || [];
-    var ppl = res[2] || {};
-    adminState.people = ppl.people || [];
-    adminState.peopleRequests = ppl.requests || [];
-    adminState.units = ppl.units || [];
-    managerState.loaded = true;
-  }catch(e){
-    managerState.error = e && e.message ? e.message : String(e);
-  }
+  var res = await Promise.all([
+    canManage() ? window.electronAPI.adminUsers().catch(function(){ return []; }) : Promise.resolve([]),
+    canManage() ? window.electronAPI.adminWorkspaces().catch(function(){ return []; }) : Promise.resolve([]),
+    canManageChart() ? window.electronAPI.adminPeople().catch(function(e){ managerState.error = errText(e); return {}; }) : Promise.resolve({})
+  ]);
+  adminState.users = res[0] || [];
+  adminState.workspaces = res[1] || [];
+  var ppl = res[2] || {};
+  adminState.people = ppl.people || [];
+  adminState.peopleRequests = ppl.requests || [];
+  adminState.units = ppl.units || [];
+  managerState.loaded = !managerState.error;
   managerState.loading = false;
   refreshPeople();
   if(isManagerMode() || state.view === 'hr') render();
@@ -5682,6 +5792,7 @@ function findAdminPersonByKey(key){
 
 function renderAdminPeople(){
   var isAdmin = !!(syncState.user && syncState.user.role === 'admin');
+  var canEdit = canManageChart();
   var people = adminState.people || [];
   var requests = adminState.peopleRequests || [];
 
@@ -5700,7 +5811,7 @@ function renderAdminPeople(){
         el('td', { text: rq.requestedByName || '—' }),
         el('td', { text: fmtSyncDateTime(rq.createdAt) })
       ];
-      if(isAdmin){
+      if(canEdit){
         var act = el('td', { style:'white-space:nowrap' });
         act.appendChild(el('button', { class:'ghost', text:'تأیید', onclick: async function(){
           try{ await window.electronAPI.adminRequestApprove(rq.id); loadAdminData(); }
@@ -5742,7 +5853,7 @@ function renderAdminPeople(){
     var ub = el('tbody');
     unmatched.forEach(function(u){
       var act = el('td', { style:'white-space:nowrap' });
-      if(isAdmin){
+      if(canEdit){
         act.appendChild(el('button', { class:'ghost', text:'افزودن به چارت', onclick: function(){ openPersonFormModal(null, u.name); } }));
         act.appendChild(el('button', { class:'ghost', text:'ادغام با فرد موجود', onclick: function(){ openPersonMergeModal(null, u.name); } }));
       }
@@ -5762,7 +5873,7 @@ function renderAdminPeople(){
 
   var ptable = el('table', { class:'admin-table' });
   var pheads = ['نام و نام خانوادگی','سمت','واحد / سازمان','نوع','نام‌های جایگزین','وضعیت','حساب کاربری'];
-  if(isAdmin) pheads.push('عملیات');
+  if(canEdit) pheads.push('عملیات');
   ptable.appendChild(el('thead', {}, [el('tr', {}, pheads.map(function(h){ return el('th', { text:h }); }))]));
   var pbody = el('tbody');
   people.forEach(function(p){
@@ -5778,9 +5889,13 @@ function renderAdminPeople(){
       el('td', {}, [el('span', { class:'pill ' + (p.active ? 'done' : 'cancelled'), text: p.active ? 'فعال' : 'غیرفعال' })]),
       el('td', {}, [ p.username ? el('span', { class:'pill done', text: p.username }) : el('span', { class:'muted', text:'—' }) ])
     ];
-    if(isAdmin){
+    if(canEdit){
       var act = el('td', { style:'white-space:nowrap' });
-      act.appendChild(el('button', { class:'ghost', text: p.username ? 'حساب کاربری' : '+ حساب کاربری', onclick: function(){ openPersonAccountModal(p); } }));
+      /* تعیین نام کاربری/رمز برای فرد بدون حساب: مجاز برای دارندهٔ دسترسی چارت؛
+         تغییر نقش و رمز حساب موجود فقط توسط مدیر سیستم. */
+      if(isAdmin || !p.username){
+        act.appendChild(el('button', { class:'ghost', text: p.username ? 'حساب کاربری' : '+ حساب کاربری', onclick: function(){ openPersonAccountModal(p); } }));
+      }
       act.appendChild(el('button', { class:'ghost', text:'ویرایش', onclick: function(){ openPersonFormModal(p); } }));
       act.appendChild(el('button', { class:'ghost', text:'ادغام', onclick: function(){ openPersonMergeModal(p); } }));
       act.appendChild(el('button', { class:'ghost', text: p.active ? 'غیرفعال' : 'فعال', onclick: async function(){
@@ -5800,7 +5915,7 @@ function renderAdminPeople(){
   adminContent.appendChild(el('section', { class:'card' }, [
     el('div', { class:'card-head' }, [
       el('span', { class:'card-title', text:'چارت افراد (' + people.length + ')' }),
-      isAdmin ? el('button', { type:'button', class:'primary', text:'+ افزودن فرد', onclick: function(){ openPersonFormModal(null); } }) : null
+      canEdit ? el('button', { type:'button', class:'primary', text:'+ افزودن فرد', onclick: function(){ openPersonFormModal(null); } }) : null
     ]),
     el('div', { class:'card-body' }, [
       el('p', { class:'settings-desc', text:'فهرست رسمی افراد سازمان و افراد بیرون از سازمان (پیمانکار، مهمان و…). کلاینت‌ها این فهرست را خودکار به‌روز می‌کنند؛ اگر کاربری نامی وارد کند که در چارت نیست، درخواست افزودن برای شما ارسال می‌شود.' }),
@@ -5810,7 +5925,7 @@ function renderAdminPeople(){
 }
 
 function buildAdminUnitsCard(){
-  var isAdmin = !!(syncState.user && syncState.user.role === 'admin');
+  var canEdit = canManageChart();
   var units = adminState.units || [];
   var people = adminState.people || [];
   var card = el('section', { class:'card' });
@@ -5822,7 +5937,7 @@ function buildAdminUnitsCard(){
   body.appendChild(el('p', { class:'settings-desc',
     text:'سلسله مراتب سازمان را اینجا تعریف کنید: برای هر واحد یک «مسئول واحد» انتخاب کنید و پست‌های همان واحد را اضافه کنید. هنگام تعریف یا ویرایش فرد، واحد و پست‌های همان واحد قابل انتخاب خواهند بود.' }));
 
-  if(isAdmin){
+  if(canEdit){
     var nameInp = el('input', { type:'text', placeholder:'نام واحد جدید (مثلاً واحد مالی)', style:'flex:1' });
     var addBtn = el('button', { type:'button', class:'primary', text:'+ افزودن واحد', onclick: async function(){
       var n = nameInp.value.trim();
@@ -5843,7 +5958,7 @@ function buildAdminUnitsCard(){
     fillSelect(headSel, [['','— بدون مسئول —']].concat(people.map(function(p){
       return [String(p.id), p.fullName + (p.positionTitle || p.position ? ' (' + (p.positionTitle || p.position) + ')' : '')];
     })), u.headPersonId ? String(u.headPersonId) : '');
-    if(isAdmin){
+    if(canEdit){
       headSel.onchange = async function(){
         try{ await window.electronAPI.adminUnitUpdate(u.id, { headPersonId: headSel.value ? Number(headSel.value) : null }); loadAdminData(); }
         catch(e){ alert('خطا: ' + (e && e.message ? e.message : String(e))); }
@@ -5856,7 +5971,7 @@ function buildAdminUnitsCard(){
     (u.positions || []).forEach(function(pos){
       posWrap.appendChild(el('span', { class:'pill open', style:'display:inline-flex;align-items:center;gap:6px;padding:3px 10px' }, [
         el('span', { text: pos.title }),
-        isAdmin ? el('button', { type:'button', class:'ghost danger', text:'×', title:'حذف پست', style:'padding:0 4px;border:none;background:transparent;font-size:13px', onclick: async function(){
+        canEdit ? el('button', { type:'button', class:'ghost danger', text:'×', title:'حذف پست', style:'padding:0 4px;border:none;background:transparent;font-size:13px', onclick: async function(){
           if(!confirm('پست «' + pos.title + '» حذف شود؟')) return;
           try{ await window.electronAPI.adminPositionDelete(pos.id); loadAdminData(); }
           catch(e){ alert('خطا: ' + (e && e.message ? e.message : String(e))); }
@@ -5880,7 +5995,7 @@ function buildAdminUnitsCard(){
       el('div', { style:'display:flex;align-items:center;gap:8px;flex-wrap:wrap' }, [
         el('b', { style:'font-size:13.5px', text: u.name }),
         el('span', { class:'card-count', text: (u.positions || []).length + ' پست' }),
-        isAdmin ? el('button', { type:'button', class:'ghost danger', text:'حذف واحد', style:'margin-right:auto', onclick: async function(){
+        canEdit ? el('button', { type:'button', class:'ghost danger', text:'حذف واحد', style:'margin-right:auto', onclick: async function(){
           if(!confirm('واحد «' + u.name + '» حذف شود؟ افراد این واحد بدون واحد می‌شوند.')) return;
           try{ await window.electronAPI.adminUnitDelete(u.id); loadAdminData(); }
           catch(e){ alert('خطا: ' + (e && e.message ? e.message : String(e))); }
@@ -5890,7 +6005,7 @@ function buildAdminUnitsCard(){
         el('label', { class:'field' }, [el('span', { text:'مسئول واحد' }), headSel])
       ]),
       posWrap,
-      isAdmin ? el('div', { style:'display:flex;gap:8px;margin-top:8px' }, [posInp, posBtn]) : null
+      canEdit ? el('div', { style:'display:flex;gap:8px;margin-top:8px' }, [posInp, posBtn]) : null
     ]));
   });
 
@@ -5900,9 +6015,24 @@ function buildAdminUnitsCard(){
 
 function openPersonAccountModal(person){
   var hasAccount = !!person.username;
+  var canSetRole = !!(syncState.user && syncState.user.role === 'admin');
   var msg = el('div', { style:'font-size:12px;margin-top:10px;color:var(--muted)' });
   var roleSel = el('select');
-  fillSelect(roleSel, [['user','کاربر عادی (ورک‌اسپیس خودش)'],['manager','مدیرعامل (فقط داشبورد مدیریتی)'],['admin','مدیر سیستم']], person.userRole || 'user');
+  fillSelect(roleSel, canSetRole
+    ? [['user','کاربر عادی (ورک‌اسپیس خودش)'],['manager','مدیرعامل (فقط داشبورد مدیریتی)'],['admin','مدیر سیستم']]
+    : [['user','کاربر عادی (ورک‌اسپیس خودش)']], person.userRole || 'user');
+
+  if(hasAccount && !canSetRole){
+    var note = 'این فرد حساب کاربری دارد: ' + person.username + ' (نقش: ' + syncRoleLabel(person.userRole || 'user') + ').';
+    modalLayer.replaceChildren(el('div', { class:'modal-backdrop' }, [el('div', { class:'modal', role:'dialog', 'aria-modal':'true' }, [
+      el('h2', { text:'حساب کاربری — ' + person.fullName }),
+      el('p', { class:'sub', text: note }),
+      el('p', { class:'sub', text:'تغییر نقش و بازنشانی رمز عبور از این بخش فقط توسط مدیر سیستم انجام می‌شود.' }),
+      el('div', { style:'margin-top:14px' }, [el('button', { type:'button', text:'بستن', onclick: closeModal })])
+    ])]));
+    modalLayer.classList.remove('hidden');
+    return;
+  }
 
   if(hasAccount){
     var newPw = el('input', { type:'password', placeholder:'رمز عبور جدید (حداقل ۶ کاراکتر)', dir:'ltr', autocomplete:'new-password' });
@@ -6105,6 +6235,88 @@ function openPersonMergeModal(target, presetAlias){
   modalLayer.classList.remove('hidden');
 }
 
+/* سطح دسترسی ماژول‌ها — فقط مدیر سیستم می‌تواند آن را تعریف کند. */
+function buildModuleAccessCard(){
+  var head = el('div', { class:'card-head' }, [
+    el('span', { class:'card-icon', text:'🔐' }),
+    el('span', { class:'card-title', text:'سطح دسترسی ماژول‌ها' })
+  ]);
+  var body = el('div', { class:'card-body' });
+  body.appendChild(el('p', { class:'settings-desc',
+    text:'مشخص کنید هر ماژول برای چه نقش‌هایی و چه حساب‌هایی در دسترس باشد (مدیر سیستم همیشه دسترسی دارد). دسترسی به ماژول منابع انسانی، اجازهٔ مدیریت چارت (افراد، واحدها، پست‌ها و ساخت حساب کاربری برای افراد چارت) را هم می‌دهد؛ تغییر نقش و بازنشانی رمز حساب‌های موجود فقط در اختیار مدیر سیستم است.' }));
+  var knownUsers = (adminState.users || []).map(function(u){ return u.username; }).filter(Boolean);
+  if(knownUsers.length){
+    body.appendChild(el('p', { class:'muted', style:'font-size:11.5px;margin-top:-4px',
+      text:'حساب‌های کاربری موجود: ' + knownUsers.join('، ') + ' — نام کاربری را عیناً (حروف کوچک) در فهرست مجازها بنویسید.' }));
+  }
+  var policy = adminState.modulePolicy;
+  if(!policy){
+    body.appendChild(el('p', { class:'muted', text:'سیاست دسترسی از سرور دریافت نشد؛ دکمهٔ «به‌روزرسانی» بالای صفحه را بزنید.' }));
+    return el('section', { class:'card' }, [head, body]);
+  }
+  var drafts = {};
+  var list = el('div');
+  var roleLabels = [['user','کاربر عادی'],['manager','مدیرعامل'],['admin','مدیر سیستم']];
+  Object.keys(policy).forEach(function(id){
+    var entry = policy[id] || {};
+    var m = moduleById(id);
+    var title = (m && m.title) || entry.title || id;
+    var locked = !!entry.locked || id === 'manage';
+    drafts[id] = { roles: (entry.roles || []).slice(), users: (entry.users || []).join('، ') };
+    var boxes = el('div', { style:'display:flex;gap:14px;flex-wrap:wrap;align-items:center' });
+    roleLabels.forEach(function(rl){
+      var role = rl[0];
+      var cb = el('input', { type:'checkbox', checked: drafts[id].roles.indexOf(role) !== -1 ? 'checked' : null, disabled: (locked || role === 'admin') ? 'disabled' : null });
+      cb.addEventListener('change', function(){
+        var idx = drafts[id].roles.indexOf(role);
+        if(cb.checked && idx === -1) drafts[id].roles.push(role);
+        if(!cb.checked && idx !== -1) drafts[id].roles.splice(idx, 1);
+      });
+      boxes.appendChild(el('label', { style:'display:flex;gap:5px;align-items:center;font-size:12.5px' }, [cb, el('span', { text: rl[1] })]));
+    });
+    var usersInp = el('input', { type:'text', dir:'ltr', value: drafts[id].users,
+      placeholder:'نام کاربری‌های مجاز، با کاما جدا کنید', style:'margin-top:8px' });
+    usersInp.addEventListener('input', function(){ drafts[id].users = usersInp.value; });
+    list.appendChild(el('div', { style:'border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px' }, [
+      el('div', { style:'display:flex;align-items:center;gap:8px;flex-wrap:wrap' }, [
+        el('b', { style:'font-size:13.5px', text: title }),
+        locked ? el('span', { class:'pill in_progress', text:'فقط مدیر سیستم' }) : null
+      ]),
+      boxes,
+      usersInp
+    ]));
+  });
+  body.appendChild(list);
+  var msg = el('div', { style:'font-size:12px;margin-top:8px;color:var(--muted)' });
+  var saveBtn = el('button', { type:'button', class:'primary', text:'ذخیرهٔ سطح دسترسی', onclick: async function(){
+    var next = {};
+    Object.keys(drafts).forEach(function(id){
+      next[id] = {
+        roles: drafts[id].roles.slice(),
+        users: drafts[id].users.split(/[,،;\s]+/).map(function(s){ return s.trim().toLowerCase(); }).filter(Boolean)
+      };
+    });
+    saveBtn.disabled = true;
+    msg.style.color = 'var(--muted)';
+    msg.textContent = 'در حال ذخیره…';
+    try{
+      var res = await window.electronAPI.adminModuleAccessSave(next);
+      adminState.modulePolicy = (res && res.policy) ? res.policy : next;
+      saveModulePolicyCache(adminState.modulePolicy);
+      msg.textContent = 'ذخیره شد؛ از این پس کاربران بر همین اساس دسترسی دارند.';
+      toast('سطح دسترسی ماژول‌ها ذخیره شد.', 'ok');
+      loadAdminData();
+    }catch(e){
+      msg.style.color = 'var(--bad-ink)';
+      msg.textContent = 'ذخیره ناموفق بود: ' + errText(e);
+    }
+    saveBtn.disabled = false;
+  } });
+  body.appendChild(el('div', { style:'display:flex;gap:8px;align-items:center;flex-wrap:wrap' }, [saveBtn]));
+  body.appendChild(msg);
+  return el('section', { class:'card' }, [head, body]);
+}
+
 function renderAdminManage(){
   if(!adminUpdateBox) adminUpdateBox = el('div');
   adminContent.appendChild(el('section', { class:'card' }, [
@@ -6112,6 +6324,7 @@ function renderAdminManage(){
     el('div', { class:'card-body' }, [adminUpdateBox])
   ]));
   renderServerUpdateCard();
+  if(isAdminUser()) adminContent.appendChild(buildModuleAccessCard());
 
   /* users table */
   var utbody = el('tbody');
@@ -6782,6 +6995,7 @@ function pendingResolutionsList(rows, limit){
    ============================================================ */
 async function init(){
   /* Bind buttons FIRST — defensive */
+  loadModulePolicyCache();
   Array.prototype.forEach.call(document.querySelectorAll('.sidebar .nav-btn[data-view]'), function(b){
     b.addEventListener('click', function(){
       var v = b.getAttribute('data-view');
@@ -6831,6 +7045,15 @@ async function init(){
       if(!t || !t.closest) return;
       var open = t.closest('[data-module-open]');
       if(open){ setModule(open.getAttribute('data-module-open')); return; }
+      var atab = t.closest('[data-atab]');
+      if(atab && canManageChart()){
+        state.module = 'manage';
+        state.view = 'admin';
+        adminState.tab = atab.getAttribute('data-atab');
+        persistModule();
+        render();
+        return;
+      }
       var filter = t.closest('[data-mgr-filter]');
       if(filter){ applyManagerFilter(filter.getAttribute('data-mgr-filter')); return; }
       var section = t.closest('[data-mgr-section]');
@@ -6948,6 +7171,7 @@ async function init(){
   if(syncState.loggedIn){
     hideLoginOverlay();
     try{ await refreshPeople(); }catch(e){ /* ignore */ }
+    try{ await refreshModulePolicy(); }catch(e){ /* ignore */ }
     renderContacts();
     render();
   } else {

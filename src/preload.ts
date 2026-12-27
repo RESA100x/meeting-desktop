@@ -38,6 +38,8 @@ const api: Record<string, (...args: any[]) => any> = {
   changePassword: (currentPassword: string, newPassword: string) =>
     ipcRenderer.invoke('change-password', { currentPassword, newPassword }),
   peopleGet: () => ipcRenderer.invoke('people-get'),
+  moduleAccess: () => ipcRenderer.invoke('module-access'),
+  adminModuleAccessSave: (policy: any) => ipcRenderer.invoke('admin-module-access', { policy }),
   peopleRefresh: () => ipcRenderer.invoke('people-refresh'),
   peopleRequest: (payload: any) => ipcRenderer.invoke('people-request', payload),
   adminPeople: () => ipcRenderer.invoke('admin-people'),

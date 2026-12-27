@@ -164,6 +164,11 @@ function openDb(cfg) {
       updated_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_unit_positions_unit ON unit_positions(unit_id);
+    CREATE TABLE IF NOT EXISTS settings (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
   `);
   ensureColumn(db, 'people', 'unit_id', 'unit_id INTEGER');
   ensureColumn(db, 'people', 'position_id', 'position_id INTEGER');
@@ -175,6 +180,84 @@ function openDb(cfg) {
 function ensureColumn(db, table, column, ddl) {
   const cols = db.prepare('PRAGMA table_info(' + table + ')').all().map((c) => c.name);
   if (!cols.includes(column)) db.exec('ALTER TABLE ' + table + ' ADD COLUMN ' + ddl);
+}
+
+/* ---------------- سطح دسترسی ماژول‌ها (سیاست ذخیره‌شده روی سرور) ---------------- */
+const MODULE_ACCESS_KEY = 'module_access';
+const ROLE_VALUES = ['user', 'manager', 'admin'];
+/* پیش‌فرض‌ها همان چیزی است که در رجیستری برنامه هم هست؛ مدیر سیستم می‌تواند آن‌ها را ویرایش کند. */
+const MODULE_DEFAULTS = {
+  meeting: { title: 'جلسه‌ساز', roles: ['admin', 'manager', 'user'] },
+  phonebook: { title: 'دفتر تلفن', roles: ['admin', 'manager', 'user'] },
+  tools: { title: 'ابزارها', roles: ['admin', 'manager', 'user'] },
+  hr: { title: 'منابع انسانی', roles: ['admin', 'manager'] },
+  settings: { title: 'تنظیمات', roles: ['admin', 'user'] },
+  manage: { title: 'مدیریت و جمع‌بندی', roles: ['admin'], locked: true },
+};
+
+function readSetting(db, key) {
+  try {
+    const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(key);
+    return row ? row.value : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeSetting(db, key, value) {
+  db.prepare(`
+    INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
+    ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+  `).run(key, value, nowIso());
+}
+
+/* ورودی دلخواه را به یک سیاست کامل و امن تبدیل می‌کند. */
+function normalizeModulePolicy(input) {
+  const src = input && typeof input === 'object' ? input : {};
+  const out = {};
+  for (const id of Object.keys(MODULE_DEFAULTS)) {
+    const def = MODULE_DEFAULTS[id];
+    const raw = src[id] && typeof src[id] === 'object' ? src[id] : {};
+    const wanted = Array.isArray(raw.roles)
+      ? raw.roles.map((r) => String(r || '').toLowerCase())
+      : def.roles.slice();
+    let roles = ROLE_VALUES.filter((r) => wanted.includes(r));
+    const users = Array.isArray(raw.users)
+      ? raw.users
+          .map((u) => String(u || '').trim().toLowerCase())
+          .filter((u) => u && u.length <= 64)
+          .slice(0, 300)
+      : [];
+    /* مدیر سیستم نباید دسترسی خودش را از دست بدهد؛ ماژول مدیریت هم فقط برای اوست. */
+    if (!roles.includes('admin')) roles.push('admin');
+    if (def.locked) roles = ['admin'];
+    /* جلسه‌ساز ماژول پایه است و همیشه برای هر سه نقش در دسترس می‌ماند. */
+    if (id === 'meeting') roles = ['admin', 'manager', 'user'];
+    out[id] = { title: def.title, locked: Boolean(def.locked), roles, users };
+  }
+  return out;
+}
+
+function readModulePolicy(db) {
+  const stored = readSetting(db, MODULE_ACCESS_KEY);
+  let parsed = null;
+  if (stored) {
+    try {
+      parsed = JSON.parse(stored);
+    } catch {
+      parsed = null;
+    }
+  }
+  return normalizeModulePolicy(parsed);
+}
+
+function userCanModule(user, policy, id) {
+  if (!user) return false;
+  if (user.role === 'admin') return true;
+  const entry = policy[id];
+  if (!entry) return false;
+  if (entry.roles.includes(user.role)) return true;
+  return entry.users.includes(String(user.username || '').toLowerCase());
 }
 
 function normalizeName(value) {
@@ -856,6 +939,15 @@ function makeApp(cfg, db, tlsInfo) {
     return user;
   }
 
+  /* نقش مجاز یا دارندهٔ دسترسی همان ماژول (مثلاً منابع انسانی = مدیریت چارت). */
+  function requireRoleOrModule(req, res, roles, moduleId) {
+    const user = requireAuth(req, res);
+    if (!user) return null;
+    if (roles.includes(user.role) || userCanModule(user, readModulePolicy(db), moduleId)) return user;
+    sendJson(res, 403, { error: 'دسترسی به این بخش برای حساب شما مجاز نیست.' });
+    return null;
+  }
+
   async function handle(req, res) {
     const url = new URL(req.url, 'http://localhost');
     const pathname = url.pathname;
@@ -924,6 +1016,13 @@ function makeApp(cfg, db, tlsInfo) {
       const user = requireAuth(req, res);
       if (!user) return;
       return sendJson(res, 200, { id: user.id, username: user.username, displayName: user.displayName, role: user.role });
+    }
+
+    /* سیاست دسترسی ماژول‌ها برای همهٔ کاربران واردشده (رابط کاربری از همین پیروی می‌کند). */
+    if (method === 'GET' && pathname === '/api/module-access') {
+      const user = requireAuth(req, res);
+      if (!user) return;
+      return sendJson(res, 200, { policy: readModulePolicy(db) });
     }
 
     if (method === 'POST' && pathname === '/api/me/password') {
@@ -1151,7 +1250,7 @@ function makeApp(cfg, db, tlsInfo) {
     }
 
     if (method === 'GET' && pathname === '/api/admin/people') {
-      const user = requireRole(req, res, ['admin', 'manager']);
+      const user = requireRoleOrModule(req, res, ['admin', 'manager'], 'hr');
       if (!user) return;
       const people = peopleWithRelations(db, db.prepare('SELECT * FROM people ORDER BY active DESC, full_name').all());
       const requests = db.prepare(`
@@ -1163,7 +1262,7 @@ function makeApp(cfg, db, tlsInfo) {
     }
 
     if (method === 'POST' && pathname === '/api/admin/people') {
-      const user = requireRole(req, res, ['admin']);
+      const user = requireRoleOrModule(req, res, ['admin'], 'hr');
       if (!user) return;
       const body = await readJson(req, maxBody);
       const fullName = String(body.fullName || '').trim().slice(0, 120);
@@ -1185,7 +1284,7 @@ function makeApp(cfg, db, tlsInfo) {
 
     const personMatch = /^\/api\/admin\/people\/(\d+)$/.exec(pathname);
     if (personMatch) {
-      const actor = requireRole(req, res, ['admin']);
+      const actor = requireRoleOrModule(req, res, ['admin'], 'hr');
       if (!actor) return;
       const personId = Number(personMatch[1]);
       const target = db.prepare('SELECT * FROM people WHERE id = ?').get(personId);
@@ -1234,7 +1333,7 @@ function makeApp(cfg, db, tlsInfo) {
     /* ---------------- units & positions (سلسله مراتب چارت) ---------------- */
 
     if (method === 'POST' && pathname === '/api/admin/units') {
-      const actor = requireRole(req, res, ['admin']);
+      const actor = requireRoleOrModule(req, res, ['admin'], 'hr');
       if (!actor) return;
       const body = await readJson(req, maxBody);
       const name = String(body.name || '').trim().slice(0, 120);
@@ -1249,7 +1348,7 @@ function makeApp(cfg, db, tlsInfo) {
 
     const unitMatch = /^\/api\/admin\/units\/(\d+)$/.exec(pathname);
     if (unitMatch) {
-      const actor = requireRole(req, res, ['admin']);
+      const actor = requireRoleOrModule(req, res, ['admin'], 'hr');
       if (!actor) return;
       const unitId = Number(unitMatch[1]);
       const unit = db.prepare('SELECT * FROM units WHERE id = ?').get(unitId);
@@ -1280,7 +1379,7 @@ function makeApp(cfg, db, tlsInfo) {
 
     const unitPosMatch = /^\/api\/admin\/units\/(\d+)\/positions$/.exec(pathname);
     if (unitPosMatch && method === 'POST') {
-      const actor = requireRole(req, res, ['admin']);
+      const actor = requireRoleOrModule(req, res, ['admin'], 'hr');
       if (!actor) return;
       const unitId = Number(unitPosMatch[1]);
       const unit = db.prepare('SELECT * FROM units WHERE id = ?').get(unitId);
@@ -1295,7 +1394,7 @@ function makeApp(cfg, db, tlsInfo) {
 
     const posMatch = /^\/api\/admin\/positions\/(\d+)$/.exec(pathname);
     if (posMatch) {
-      const actor = requireRole(req, res, ['admin']);
+      const actor = requireRoleOrModule(req, res, ['admin'], 'hr');
       if (!actor) return;
       const posId = Number(posMatch[1]);
       const pos = db.prepare('SELECT * FROM unit_positions WHERE id = ?').get(posId);
@@ -1324,7 +1423,7 @@ function makeApp(cfg, db, tlsInfo) {
 
     const acctMatch = /^\/api\/admin\/people\/(\d+)\/account$/.exec(pathname);
     if (acctMatch && method === 'POST') {
-      const actor = requireRole(req, res, ['admin']);
+      const actor = requireRoleOrModule(req, res, ['admin'], 'hr');
       if (!actor) return;
       const personId = Number(acctMatch[1]);
       const person = db.prepare('SELECT * FROM people WHERE id = ?').get(personId);
@@ -1332,7 +1431,13 @@ function makeApp(cfg, db, tlsInfo) {
       if (person.user_id) return sendJson(res, 409, { error: 'برای این فرد قبلاً حساب کاربری ساخته شده است.' });
       const body = await readJson(req, maxBody);
       const username = String(body.username || '').trim();
-      const role = ROLES.includes(body.role) ? body.role : 'user';
+      const requestedRole = ROLES.includes(body.role) ? body.role : 'user';
+      /* دارندهٔ دسترسی منابع انسانی فقط می‌تواند «کاربر عادی» بسازد؛
+         ساخت حساب مدیر/مدیرعامل فقط با نقش مدیر سیستم مجاز است (جلوگیری از ارتقای سطح دسترسی). */
+      if (actor.role !== 'admin' && requestedRole !== 'user') {
+        return sendJson(res, 403, { error: 'ساخت حساب با نقش مدیر یا مدیرعامل فقط توسط مدیر سیستم مجاز است.' });
+      }
+      const role = actor.role === 'admin' ? requestedRole : 'user';
       const password = String(body.password || '');
       if (!USERNAME_RE.test(username)) return sendJson(res, 400, { error: 'نام کاربری باید ۳ تا ۳۲ کاراکتر لاتین/عدد/._- باشد.' });
       if (password.length < cfg.passwordMinLength) {
@@ -1353,7 +1458,7 @@ function makeApp(cfg, db, tlsInfo) {
 
     const mergeMatch = /^\/api\/admin\/people\/(\d+)\/merge$/.exec(pathname);
     if (mergeMatch && method === 'POST') {
-      const actor = requireRole(req, res, ['admin']);
+      const actor = requireRoleOrModule(req, res, ['admin'], 'hr');
       if (!actor) return;
       const targetId = Number(mergeMatch[1]);
       const target = db.prepare('SELECT * FROM people WHERE id = ?').get(targetId);
@@ -1385,7 +1490,7 @@ function makeApp(cfg, db, tlsInfo) {
 
     const reqMatch = /^\/api\/admin\/people-requests\/(\d+)\/(approve|reject)$/.exec(pathname);
     if (reqMatch && method === 'POST') {
-      const actor = requireRole(req, res, ['admin']);
+      const actor = requireRoleOrModule(req, res, ['admin'], 'hr');
       if (!actor) return;
       const reqId = Number(reqMatch[1]);
       const action = reqMatch[2];
@@ -1410,6 +1515,22 @@ function makeApp(cfg, db, tlsInfo) {
     }
 
     /* ---------------- server self-update ---------------- */
+
+    if (pathname === '/api/admin/module-access') {
+      const actor = requireRole(req, res, ['admin']);
+      if (!actor) return;
+      if (method === 'GET') {
+        return sendJson(res, 200, { policy: readModulePolicy(db) });
+      }
+      if (method === 'PUT') {
+        const body = await readJson(req, maxBody);
+        const policy = normalizeModulePolicy(body && body.policy ? body.policy : body);
+        writeSetting(db, MODULE_ACCESS_KEY, JSON.stringify(policy));
+        console.log('[admin] سطح دسترسی ماژول‌ها توسط ' + actor.username + ' به‌روزرسانی شد.');
+        return sendJson(res, 200, { policy });
+      }
+      return sendJson(res, 405, { error: 'Method not allowed' });
+    }
 
     if (method === 'GET' && pathname === '/api/admin/server-update') {
       const user = requireRole(req, res, ['admin', 'manager']);

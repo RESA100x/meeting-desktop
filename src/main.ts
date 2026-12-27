@@ -1079,6 +1079,19 @@ ipcMain.handle('change-password', async (_event, payload: { currentPassword: str
 
 ipcMain.handle('people-get', () => readPeopleCache());
 
+/* Module access policy from the server (drives which modules the UI shows). */
+ipcMain.handle('module-access', async () => {
+  const resp = await serverRequest('GET', '/api/module-access');
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  return resp.data;
+});
+
+ipcMain.handle('admin-module-access', async (_event, payload: { policy: any }) => {
+  const resp = await serverRequest('PUT', '/api/admin/module-access', { policy: payload.policy });
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  return resp.data;
+});
+
 ipcMain.handle('people-refresh', async () => {
   const resp = await serverRequest('GET', '/api/people');
   if (!resp.ok) throw new Error(serverErrorText(resp));
