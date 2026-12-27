@@ -611,10 +611,7 @@
   .sidebar-footer .sync-status.online{background:var(--ok-soft);border-color:#BFE9DA}
   .sidebar-footer .sync-status.error{background:var(--bad-soft);border-color:#F2C9CB}
 
-  body.manager-mode .sidebar-body{display:none}
-  body.manager-mode .sidebar-footer #sync-status{display:none}
-  body.manager-mode .sidebar-footer{margin-top:auto}
-  body.manager-mode .sidebar{width:236px}
+  body.manager-mode .sidebar{width:248px}
 
   .mgr-hero{
     display:flex;gap:22px;align-items:center;flex-wrap:wrap;
@@ -749,7 +746,6 @@
   .act-btn .act-ico{font-size:20px;line-height:1}
   .act-btn .act-label{font-size:10px;font-weight:700;white-space:nowrap}
   .act-btn .act-soon{font-size:8.5px;color:var(--muted);font-weight:600}
-  body.manager-mode .activity-bar{display:none}
   .module-menu{display:flex;flex-direction:column}
   .module-soon{font-size:11.5px;color:var(--muted);margin:2px 0 10px;line-height:1.9}
   .titlebar-sub{font-size:10.5px;font-weight:700;color:var(--muted);background:var(--gray-soft);border-radius:6px;padding:2px 8px}
@@ -847,20 +843,8 @@
 </div>
 
 <div class="app">
-    <nav class="activity-bar" id="activity-bar" aria-label="ماژول‌های رضوان">
-    <button type="button" class="act-btn active" data-module="meeting" title="جلسه‌ساز — ثبت صورت‌جلسه و مصوبات">
-      <span class="act-ico">📋</span><span class="act-label">جلسه‌ساز</span>
-    </button>
-    <button type="button" class="act-btn" data-module="phonebook" title="دفتر تلفن — به‌زودی">
-      <span class="act-ico">📞</span><span class="act-label">دفتر تلفن</span><span class="act-soon">به‌زودی</span>
-    </button>
-    <button type="button" class="act-btn" data-module="tools" title="ابزارها — به‌زودی">
-      <span class="act-ico">🧰</span><span class="act-label">ابزارها</span><span class="act-soon">به‌زودی</span>
-    </button>
-    <button type="button" class="act-btn" data-module="settings" title="تنظیمات برنامه">
-      <span class="act-ico">⚙️</span><span class="act-label">تنظیمات</span>
-    </button>
-  </nav>
+  <!-- ماژول‌ها از روی رجیستری MODULES و بر اساس سطح دسترسی کاربر ساخته می‌شوند. -->
+  <nav class="activity-bar" id="activity-bar" aria-label="ماژول‌های رضوان"></nav>
   <aside class="sidebar">
     <div class="sidebar-body">
       <div id="module-menu-meeting" class="module-menu">
@@ -899,7 +883,36 @@
         <button class="nav-btn" data-stab="data"><span class="nav-ico">💾</span><span>داده‌ها و پشتیبان‌گیری</span></button>
         <button class="nav-btn" data-stab="update"><span class="nav-ico">⬆️</span><span>بروزرسانی برنامه</span></button>
       </div>
-      <div class="nav-group">
+      <div id="module-menu-hr" class="module-menu hidden">
+        <div class="nav-label">منابع انسانی</div>
+        <button class="nav-btn" data-view="hr"><span class="nav-ico">📊</span><span>داشبورد منابع انسانی</span></button>
+        <button class="nav-btn" data-mgr-section="hr-units"><span class="nav-ico">🏢</span><span>واحدها و مسئولان</span></button>
+        <button class="nav-btn" data-mgr-section="hr-people"><span class="nav-ico">👥</span><span>نیروی انسانی</span></button>
+        <button class="nav-btn" data-mgr-section="hr-requests"><span class="nav-ico">📥</span><span>درخواست‌های در انتظار</span></button>
+        <button class="nav-btn" data-mgr-section="hr-accounts"><span class="nav-ico">🔑</span><span>حساب‌های کاربری</span></button>
+      </div>
+      <div id="module-menu-mgr-meeting" class="module-menu hidden">
+        <div class="nav-group">
+          <div class="nav-label">داشبورد مدیریتی</div>
+          <button class="nav-btn" data-mgr-filter="any"><span class="nav-ico">📊</span><span>نمای کلی سازمان</span></button>
+          <button class="nav-btn" data-mgr-filter="late"><span class="nav-ico">⚠️</span><span>مصوبات از مهلت گذشته</span></button>
+          <button class="nav-btn" data-mgr-filter="in_progress"><span class="nav-ico">⏳</span><span>در جریان</span></button>
+          <button class="nav-btn" data-mgr-filter="done"><span class="nav-ico">✅</span><span>انجام‌شده</span></button>
+        </div>
+        <div class="nav-group">
+          <div class="nav-label">جمع‌بندی</div>
+          <button class="nav-btn" data-mgr-section="mgr-users"><span class="nav-ico">👥</span><span>وضعیت کاربران</span></button>
+          <button class="nav-btn" data-mgr-section="mgr-people"><span class="nav-ico">🏅</span><span>عملکرد افراد</span></button>
+          <button class="nav-btn" data-mgr-section="mgr-follow"><span class="nav-ico">🎯</span><span>مصوبات نیازمند پیگیری</span></button>
+          <button class="nav-btn" data-mgr-section="mgr-actions"><span class="nav-ico">📝</span><span>تاریخچهٔ اقدامات</span></button>
+        </div>
+        <div class="nav-group">
+          <div class="nav-label">ماژول‌های مدیریتی</div>
+          <button class="nav-btn" data-module-open="hr"><span class="nav-ico">👤</span><span>منابع انسانی</span></button>
+          <button class="nav-btn" data-module-open="phonebook"><span class="nav-ico">📞</span><span>دفتر تلفن</span></button>
+        </div>
+      </div>
+      <div id="nav-group-file" class="nav-group">
         <div class="nav-label">فایل</div>
         <button id="btn-import" class="nav-btn"><span class="nav-ico">📥</span><span>ورود فایل (آفلاین)</span></button>
         <input id="file-input" type="file" accept=".html,.htm,.json" hidden>
@@ -933,6 +946,7 @@
       <div id="view-admin" class="hidden"></div>
       <div id="view-settings" class="hidden"></div>
       <div id="view-manager" class="hidden"></div>
+      <div id="view-hr" class="hidden"></div>
       <div id="view-module" class="hidden"></div>
     </div>
   </main>
@@ -971,7 +985,7 @@
 var PERSIAN_MONTHS = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور',
                      'مهر','آبان','آذر','دی','بهمن','اسفند'];
 var PERSIAN_WEEKDAYS = ['ش','ی','د','س','چ','پ','ج'];
-var APP_VERSION = '2.4.0';
+var APP_VERSION = '2.5.0';
 
 var MEETING_STATUS = [
   ['planned','برنامه‌ریزی‌شده'],
@@ -1160,29 +1174,60 @@ var state = {
 /* ============================================================
    رضوان — MODULE REGISTRY
    هر ماژول جدید فقط یک آیتم در این آرایه و یک view می‌خواهد.
+   access: public (همهٔ کاربران) | manager (مدیرعامل/مدیر سیستم) | admin
+   deny: فهرست نقش‌هایی که نباید ماژول را ببینند (مثلاً «تنظیمات» برای مدیرعامل).
+   implemented:false یعنی ماژول هنوز ساخته نشده و صفحهٔ «به‌زودی» نشان داده می‌شود.
    ============================================================ */
 var MODULES = [
-  { id:'meeting', title:'جلسه‌ساز', icon:'📋',
+  { id:'meeting', title:'جلسه‌ساز', icon:'📋', access:'public', implemented:true,
     desc:'ثبت صورت‌جلسه، حاضران، دستور کار، مصوبات و پیگیری اقدامات.' },
-  { id:'phonebook', title:'دفتر تلفن', icon:'📞',
+  { id:'phonebook', title:'دفتر تلفن', icon:'📞', access:'public', implemented:false,
     desc:'مخاطبین سازمان، شماره‌های تماس و گروه‌های تماس — در نسخه‌های بعدی رضوان اضافه می‌شود.' },
-  { id:'tools', title:'ابزارها', icon:'🧰',
+  { id:'tools', title:'ابزارها', icon:'🧰', access:'public', implemented:false,
     desc:'ابزارهای کاربردی سازمان مانند تبدیل تاریخ، ماشین‌حساب و … — در نسخه‌های بعدی رضوان اضافه می‌شود.' },
-  { id:'settings', title:'تنظیمات', icon:'⚙️',
+  { id:'hr', title:'منابع انسانی', icon:'👤', access:'manager', implemented:true,
+    desc:'داشبورد مدیریت منابع انسانی — چارت سازمان، واحدها، نیروی انسانی و حساب‌های کاربری.' },
+  { id:'settings', title:'تنظیمات', icon:'⚙️', access:'public', deny:['manager'], implemented:true,
     desc:'تنظیمات عمومی، انواع جلسه، سرور و حساب کاربری، داده‌ها و بروزرسانی برنامه.' }
 ];
 var MODULE_KEY = 'rezvan_active_module';
+var MEETING_VIEWS = ['editor','dashboard','list','resolutions','actions','contacts','reports','admin'];
+function persistModule(){
+  try{ localStorage.setItem(MODULE_KEY, state.module); }catch(e){}
+}
+function moduleById(id){
+  for(var i=0;i<MODULES.length;i++) if(MODULES[i].id === id) return MODULES[i];
+  return null;
+}
+function currentUserRole(){
+  return (syncState.user && syncState.user.role) || 'user';
+}
+function canAccessModule(m){
+  if(!m) return false;
+  if(!syncState.loggedIn) return m.access === 'public';
+  var role = currentUserRole();
+  if(m.access === 'admin') return role === 'admin';
+  if(m.access === 'manager') return role === 'admin' || role === 'manager';
+  if(m.deny && m.deny.indexOf(role) !== -1) return false;
+  return true;
+}
+function visibleModules(){
+  return MODULES.filter(canAccessModule);
+}
 function currentModule(){
   for(var i=0;i<MODULES.length;i++) if(MODULES[i].id === state.module) return MODULES[i];
   return MODULES[0];
 }
 function setModule(id){
-  var ok = MODULES.some(function(m){ return m.id === id; });
-  state.module = ok ? id : 'meeting';
-  try{ localStorage.setItem(MODULE_KEY, state.module); }catch(e){}
-  var meetingViews = ['editor','dashboard','list','resolutions','actions','contacts','reports','admin'];
-  if(state.module === 'settings') state.view = 'settings';
-  else if(meetingViews.indexOf(state.view) === -1) state.view = 'editor';
+  var m = moduleById(id);
+  if(!m || !canAccessModule(m)) m = moduleById('meeting');
+  state.module = m.id;
+  persistModule();
+  if(m.id === 'settings') state.view = 'settings';
+  else if(m.id === 'hr') state.view = 'hr';
+  else if(m.id === 'meeting')
+    state.view = isManagerMode() ? 'manager' : (MEETING_VIEWS.indexOf(state.view) === -1 ? 'editor' : state.view);
+  else state.view = 'module';
   render();
 }
 
@@ -1905,6 +1950,7 @@ var viewResolutions = $('#view-resolutions');
 var viewActions = $('#view-actions');
 var viewContacts = $('#view-contacts');
 var viewReports = $('#view-reports');
+var viewHr = $('#view-hr');
 
 function updateNavUI(){
   var logged = !!(syncState.loggedIn && syncState.user);
@@ -1928,45 +1974,95 @@ function updateNavUI(){
   if(logoutBtn) logoutBtn.classList.toggle('hidden', !logged);
   var dot = $('#user-dot');
   if(dot) dot.className = 'user-dot' + (logged ? (syncState.lastError ? ' error' : ' online') : '');
+  renderActivityBar();
   Array.prototype.forEach.call(document.querySelectorAll('.sidebar .nav-btn[data-view]'), function(b){
-    b.classList.toggle('active', !manager && state.view === b.getAttribute('data-view'));
+    b.classList.toggle('active', state.view === b.getAttribute('data-view'));
   });
   Array.prototype.forEach.call(document.querySelectorAll('.sidebar .nav-btn[data-stab]'), function(b){
     var stab = b.getAttribute('data-stab');
     var mapped = (stab === 'update') ? 'data' : (stab === 'contacts' ? 'general' : stab);
-    var on = !manager && state.view === 'settings' &&
+    var on = state.module === 'settings' && state.view === 'settings' &&
       (settingsSideStab ? stab === settingsSideStab : settingsTab === mapped && stab !== 'update' && stab !== 'contacts');
+    b.classList.toggle('active', on);
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('.sidebar .nav-btn[data-mgr-filter]'), function(b){
+    var key = b.getAttribute('data-mgr-filter');
+    var on = manager && state.view === 'manager' &&
+      ((key === 'late') ? managerState.filterLate :
+       (key === 'any') ? (!managerState.filterStatus && !managerState.filterLate) :
+       (managerState.filterStatus === key));
     b.classList.toggle('active', on);
   });
   var adminBtn = $('#btn-admin');
   if(adminBtn) adminBtn.classList.toggle('hidden', !canManage() || manager);
   var importBtn = $('#btn-import');
   if(importBtn) importBtn.classList.toggle('hidden', logged);
+  var fileGroup = $('#nav-group-file');
+  if(fileGroup) fileGroup.classList.toggle('hidden', logged);
   var inner = document.querySelector('.main-inner');
   if(inner) inner.classList.toggle('wide', manager);
   document.body.classList.toggle('manager-mode', manager);
-  Array.prototype.forEach.call(document.querySelectorAll('#activity-bar .act-btn'), function(b){
-    b.classList.toggle('active', b.getAttribute('data-module') === state.module);
-  });
-  ['meeting','phonebook','tools','settings'].forEach(function(id){
+  /* مدیرعامل منوی مخصوص خودش را برای ماژول جلسه‌ساز می‌بیند. */
+  var wantedMenu = (manager && state.module === 'meeting') ? 'mgr-meeting' : state.module;
+  ['meeting','mgr-meeting','phonebook','tools','hr','settings'].forEach(function(id){
     var m = document.getElementById('module-menu-' + id);
-    if(m) m.classList.toggle('hidden', id !== state.module);
+    if(m) m.classList.toggle('hidden', id !== wantedMenu);
   });
   var sub = $('#titlebar-sub');
   if(sub) sub.textContent = currentModule().title;
 }
 
+/* نوار ماژول‌ها از روی رجیستری ساخته می‌شود؛ فقط ماژول‌های مجازِ نقشِ جاری نمایش داده می‌شوند. */
+function renderActivityBar(){
+  var bar = $('#activity-bar');
+  if(!bar) return;
+  bar.replaceChildren();
+  visibleModules().forEach(function(m){
+    bar.appendChild(el('button', {
+      type:'button',
+      class:'act-btn' + (m.id === state.module ? ' active' : ''),
+      'data-module': m.id,
+      title: m.title + (m.implemented ? '' : ' — به‌زودی'),
+      onclick: function(){ setModule(m.id); }
+    }, [
+      el('span', { class:'act-ico', text: m.icon }),
+      el('span', { class:'act-label', text: m.title }),
+      m.implemented ? null : el('span', { class:'act-soon', text:'به‌زودی' })
+    ]));
+  });
+}
+
+function normalizeModuleAccess(){
+  var m = moduleById(state.module);
+  if(!m || !canAccessModule(m)) state.module = 'meeting';
+  m = moduleById(state.module);
+  if(m.id === 'meeting'){
+    if(isManagerMode()) state.view = 'manager';
+    else if(state.view === 'manager' || state.view === 'module' || MEETING_VIEWS.indexOf(state.view) === -1) state.view = 'editor';
+  } else if(m.id === 'hr'){
+    state.view = 'hr';
+  } else if(m.id === 'settings'){
+    state.view = 'settings';
+  } else {
+    state.view = 'module';
+  }
+}
+
 function render(){
+  normalizeModuleAccess();
   renderArchive();
   var manager = isManagerMode();
   var dashboard = $('#view-dashboard');
   [viewEditor, dashboard, viewList, viewResolutions, viewActions, viewContacts,
-   viewReports, viewAdmin, viewSettings, viewManager, viewModule].forEach(function(v){
+   viewReports, viewAdmin, viewSettings, viewManager, viewHr, viewModule].forEach(function(v){
     if(v) v.classList.add('hidden');
   });
-  if(manager){
+  if(manager && state.view === 'manager'){
     viewManager.classList.remove('hidden');
     renderManagerView();
+  } else if(state.view === 'hr'){
+    viewHr.classList.remove('hidden');
+    renderHrView();
   } else if(state.view === 'dashboard'){
     dashboard.classList.remove('hidden');
     renderDashboard(dashboard);
@@ -1991,7 +2087,7 @@ function render(){
   } else if(state.view === 'settings'){
     viewSettings.classList.remove('hidden');
     renderSettings();
-  } else if(state.module !== 'meeting'){
+  } else if(state.view === 'module' || state.module !== 'meeting'){
     viewModule.classList.remove('hidden');
     renderModuleView();
   } else {
@@ -2015,6 +2111,207 @@ function renderModuleView(){
       el('button', { type:'button', class:'primary', text:'بازگشت به جلسه‌ساز', onclick: function(){ setModule('meeting'); } })
     ])
   ]));
+}
+
+/* ============================================================
+   v2.5 — میان‌برهای منوی مدیرعامل
+   ============================================================ */
+function applyManagerFilter(key){
+  if(!isManagerMode()) return;
+  state.module = 'meeting';
+  persistModule();
+  state.view = 'manager';
+  if(key === 'any'){
+    managerState.filterStatus = ''; managerState.filterLate = false;
+    managerState.filterUser = ''; managerState.filterPerson = ''; managerState.filterQ = '';
+  } else if(key === 'late'){
+    managerState.filterStatus = ''; managerState.filterLate = true;
+  } else {
+    managerState.filterStatus = key; managerState.filterLate = false;
+  }
+  render();
+}
+function managerScrollTo(id){
+  var node = document.getElementById(id);
+  if(node && node.scrollIntoView) node.scrollIntoView({ behavior:'smooth', block:'start' });
+}
+
+/* ============================================================
+   v2.5 — ماژول منابع انسانی (فقط مدیرعامل/مدیر سیستم)
+   ============================================================ */
+function personAccountName(username, list){
+  for(var i=0;i<list.length;i++) if(list[i] && list[i].username === username) return list[i];
+  return null;
+}
+function renderHrView(){
+  if(!viewHr) return;
+  viewHr.replaceChildren();
+  if(!managerState.loaded){
+    if(!managerState.loading && !managerState.error) loadManagerData();
+    viewHr.appendChild(pageHead('داشبورد مدیریت منابع انسانی', 'چارت سازمان، واحدها، نیروی انسانی و حساب‌های کاربری'));
+    viewHr.appendChild(el('section', { class:'card' }, [el('div', { class:'card-body' }, [
+      managerState.error
+        ? el('p', { class:'muted', text:'بارگیری داده‌ها ناموفق بود: ' + managerState.error })
+        : loadingState('در حال بارگیری داده‌های منابع انسانی از سرور…'),
+      managerState.error ? el('button', { type:'button', class:'primary', text:'تلاش دوباره', onclick: function(){ resetManagerState(); render(); } }) : null
+    ])]));
+    return;
+  }
+
+  var units = adminState.units || [];
+  var people = adminState.people || [];
+  var requests = adminState.peopleRequests || [];
+  var users = adminState.users || [];
+
+  var internalN = people.filter(function(p){ return p.kind !== 'external'; }).length;
+  var externalN = people.filter(function(p){ return p.kind === 'external'; }).length;
+  var withAccount = people.filter(function(p){ return !!p.username; }).length;
+  var headlessUnits = units.filter(function(u){ return !u.headPersonId; }).length;
+
+  viewHr.appendChild(pageHead('داشبورد مدیریت منابع انسانی',
+    'نمای کلی چارت سازمان، واحدها و نیروی انسانی' + (state.companyTitle ? ' — ' + state.companyTitle : ''),
+    [
+      el('button', { type:'button', text:'🔄 به‌روزرسانی داده', onclick: function(){ resetManagerState(); render(); } }),
+      el('button', { type:'button', text:'📋 داشبورد جلسات و مصوبات', onclick: function(){ setModule('meeting'); } })
+    ]));
+
+  viewHr.appendChild(el('div', { class:'kpi-grid' }, [
+    { cls:'', ico:'👥', val: people.length, label:'کل افراد چارت' },
+    { cls:'ok', ico:'🏢', val: internalN, label:'داخلی' },
+    { cls:'info', ico:'🌐', val: externalN, label:'خارج سازمان' },
+    { cls:'', ico:'🗂️', val: units.length, label:'واحد سازمانی' },
+    { cls:'warn', ico:'🔑', val: withAccount, label:'دارای حساب کاربری' },
+    { cls: headlessUnits ? 'bad' : '', ico:'🧭', val: headlessUnits, label:'واحد بدون مسئول' }
+  ].map(function(k){
+    return el('div', { class:'kpi ' + k.cls }, [
+      el('div', { class:'kpi-ico', text: k.ico }),
+      el('div', {}, [el('b', { text:String(k.val) }), el('span', { text:k.label })])
+    ]);
+  })));
+
+  /* توزیع نیروی انسانی بر واحدها */
+  var byUnit = {};
+  people.forEach(function(p){
+    var key = p.unitName || p.org || 'بدون واحد';
+    if(!byUnit[key]) byUnit[key] = { count:0, head:'' };
+    byUnit[key].count += 1;
+    if(p.isHead) byUnit[key].head = p.fullName;
+  });
+  var unitKeys = Object.keys(byUnit).sort(function(a,b){ return a.localeCompare(b,'fa'); });
+  var bars = el('div');
+  if(!unitKeys.length){
+    bars.appendChild(emptyState('هنوز فردی در چارت سازمان ثبت نشده است.', '👥'));
+  } else {
+    var maxCount = 1;
+    unitKeys.forEach(function(n){ if(byUnit[n].count > maxCount) maxCount = byUnit[n].count; });
+    unitKeys.forEach(function(n){
+      bars.appendChild(el('div', { class:'stat-row' }, [
+        el('div', { class:'sr-label', text: n + (byUnit[n].head ? ' — ' + byUnit[n].head : (n === 'بدون واحد' ? '' : ' — بدون مسئول')), title: n }),
+        el('div', { class:'sr-track' }, [el('div', { class:'sr-fill', style:'width:' + Math.round(byUnit[n].count / maxCount * 100) + '%' })]),
+        el('div', { class:'sr-val', text: String(byUnit[n].count) + ' نفر' })
+      ]));
+    });
+  }
+  var headList = people.filter(function(p){ return p.isHead; }).map(function(p){ return p.fullName; }).sort(function(a,b){ return a.localeCompare(b,'fa'); });
+  var headsCard = pageSection('مسئولان واحدها (' + headList.length + ')', '🧭', headList.length
+    ? el('div', {}, headList.map(function(n){ return el('span', { class:'contact-chip', text: n }); }))
+    : el('p', { class:'muted', text:'برای هیچ واحدی مسئول انتخاب نشده است. این کار از «تنظیمات ← چارت افراد» (توسط مدیر سیستم) انجام می‌شود.' }));
+  viewHr.appendChild(el('div', { class:'grid-2' }, [
+    pageSection('توزیع نیروی انسانی بر واحدها', '📊', bars),
+    headsCard
+  ]));
+
+  /* جدول واحدها */
+  var unitsTable = el('table', { class:'admin-table' });
+  unitsTable.appendChild(el('thead', {}, [el('tr', {}, ['واحد سازمانی','مسئول واحد','تعداد پست','تعداد نفرات'].map(function(h){ return el('th', { text:h }); }))]));
+  var ubody = el('tbody');
+  units.forEach(function(u){
+    var headName = '—';
+    for(var i=0;i<people.length;i++) if(String(people[i].id) === String(u.headPersonId)) headName = people[i].fullName;
+    var members = people.filter(function(p){ return (p.unitName || p.org || 'بدون واحد') === u.name; }).length;
+    ubody.appendChild(el('tr', {}, [
+      el('td', { text: u.name }),
+      el('td', {}, [ headName === '—' ? el('span', { class:'muted', text:'— تعیین نشده' }) : el('span', { class:'head-flag', text: headName }) ]),
+      el('td', { text: String((u.positions || []).length) }),
+      el('td', { text: String(members) })
+    ]));
+  });
+  unitsTable.appendChild(ubody);
+  var unitsSection = pageSection('واحدها و مسئولان (' + units.length + ')', '🏢', units.length
+    ? el('div', { class:'table-wrap' }, [unitsTable])
+    : emptyState('هنوز واحدی تعریف نشده است.', '🏢'));
+  unitsSection.id = 'hr-units';
+  viewHr.appendChild(unitsSection);
+
+  /* جدول نیروی انسانی */
+  var ptable = el('table', { class:'admin-table' });
+  ptable.appendChild(el('thead', {}, [el('tr', {}, ['نام و نام خانوادگی','سمت','واحد / سازمان','نوع','حساب کاربری','وضعیت'].map(function(h){ return el('th', { text:h }); }))]));
+  var pbody = el('tbody');
+  people.slice().sort(function(a,b){ return String(a.fullName || '').localeCompare(String(b.fullName || ''),'fa'); }).forEach(function(p){
+    pbody.appendChild(el('tr', {}, [
+      el('td', {}, [
+        el('span', { text: p.fullName }),
+        p.isHead ? el('span', { class:'pill in_progress', style:'margin-right:6px', text:'مسئول واحد' }) : null
+      ]),
+      el('td', { text: p.positionTitle || p.position || '—' }),
+      el('td', { text: p.unitName || p.org || '—' }),
+      el('td', {}, [el('span', { class:'kind-badge' + (p.kind === 'external' ? ' external' : ''), text: personKindLabel(p.kind) })]),
+      el('td', {}, [p.username ? el('span', { class:'pill done', text: p.username }) : el('span', { class:'muted', text:'—' })]),
+      el('td', {}, [el('span', { class:'pill ' + (p.active ? 'done' : 'cancelled'), text: p.active ? 'فعال' : 'غیرفعال' })])
+    ]));
+  });
+  ptable.appendChild(pbody);
+  var peopleSection = pageSection('نیروی انسانی (' + people.length + ' نفر)', '👥', people.length
+    ? el('div', { class:'table-wrap' }, [ptable])
+    : emptyState('چارت افراد خالی است.', '👥'));
+  peopleSection.id = 'hr-people';
+  viewHr.appendChild(peopleSection);
+
+  /* درخواست‌های افزودن فرد (در انتظار تأیید مدیر سیستم) */
+  var rtable = el('table', { class:'admin-table' });
+  rtable.appendChild(el('thead', {}, [el('tr', {}, ['نام و نام خانوادگی','سمت','واحد / سازمان','نوع','درخواست‌کننده','تاریخ درخواست'].map(function(h){ return el('th', { text:h }); }))]));
+  var rbody = el('tbody');
+  requests.forEach(function(rq){
+    rbody.appendChild(el('tr', {}, [
+      el('td', { text: rq.fullName }),
+      el('td', { text: rq.position || '—' }),
+      el('td', { text: rq.org || '—' }),
+      el('td', {}, [el('span', { class:'kind-badge' + (rq.kind === 'external' ? ' external' : ''), text: personKindLabel(rq.kind) })]),
+      el('td', { text: rq.requestedByName || '—' }),
+      el('td', { text: fmtSyncDateTime(rq.createdAt) })
+    ]));
+  });
+  rtable.appendChild(rbody);
+  var reqSection = pageSection('درخواست‌های افزودن فرد در انتظار تأیید (' + requests.length + ')', '📥', requests.length
+    ? el('div', {}, [
+        el('p', { class:'settings-desc', text:'کاربران این افراد را دستی وارد کرده‌اند. تأیید یا رد این درخواست‌ها در «مدیریت ← چارت افراد» توسط مدیر سیستم انجام می‌شود.' }),
+        el('div', { class:'table-wrap' }, [rtable])
+      ])
+    : el('p', { class:'muted', text:'درخواستی در انتظار تأیید وجود ندارد.' }));
+  reqSection.id = 'hr-requests';
+  viewHr.appendChild(reqSection);
+
+  /* حساب‌های کاربری */
+  var atable = el('table', { class:'admin-table' });
+  atable.appendChild(el('thead', {}, [el('tr', {}, ['نام کاربری','نام نمایشی','نقش','فرد متناظر'].map(function(h){ return el('th', { text:h }); }))]));
+  var abody = el('tbody');
+  users.forEach(function(u){
+    var linkedPerson = personAccountName(u.username, people);
+    abody.appendChild(el('tr', {}, [
+      el('td', { text: u.username || '—', dir:'ltr' }),
+      el('td', { text: u.displayName || u.username || '—' }),
+      el('td', {}, [el('span', { class:'kind-badge' + (u.role === 'admin' ? ' external' : ''), text: syncRoleLabel(u.role) })]),
+      el('td', {}, [ linkedPerson
+        ? el('span', { class:'head-flag', text: linkedPerson.fullName })
+        : el('span', { class:'muted', text:'وصل نشده به چارت' }) ])
+    ]));
+  });
+  atable.appendChild(abody);
+  var accSection = pageSection('حساب‌های کاربری (' + users.length + ')', '🔑', users.length
+    ? el('div', { class:'table-wrap' }, [atable])
+    : emptyState('حساب کاربری ثبت نشده است.', '🔑'));
+  accSection.id = 'hr-accounts';
+  viewHr.appendChild(accSection);
 }
 
 function dateKey(value){
@@ -4258,7 +4555,7 @@ async function doServerLogin(serverUrl, username, password, importOffline){
   resetMeetingSnapshots();
   try{ await loadFromStorage(); }catch(e){ /* ignore */ }
   resetManagerState();
-  if(isManagerMode()) state.view = 'manager';
+  if(isManagerMode()){ state.module = 'meeting'; state.view = 'manager'; persistModule(); }
   renderContacts();
   render();
   await refreshPeople();
@@ -4851,7 +5148,7 @@ async function loadManagerData(){
   }
   managerState.loading = false;
   refreshPeople();
-  if(isManagerMode()) renderManagerView();
+  if(isManagerMode() || state.view === 'hr') render();
 }
 
 function renderManagerView(){
@@ -5034,7 +5331,7 @@ function renderManagerDashboard(root){
     ]));
   });
   utable.appendChild(ubody);
-  var usersCard = el('section', { class:'card' }, [
+  var usersCard = el('section', { class:'card', id:'mgr-users' }, [
     el('div', { class:'card-head' }, [el('span', { class:'card-icon', text:'👥' }), el('span', { class:'card-title', text:'وضعیت کاربران' })]),
     el('div', { class:'card-body' }, [usersShown.length ? el('div', { class:'table-wrap' }, [utable]) : el('p', { class:'muted', text:'کاربری با دادهٔ همگام‌شده وجود ندارد.' })])
   ]);
@@ -5077,7 +5374,7 @@ function renderManagerDashboard(root){
     ]));
   });
   ptable.appendChild(pbody);
-  var peopleCard = el('section', { class:'card' }, [
+  var peopleCard = el('section', { class:'card', id:'mgr-people' }, [
     el('div', { class:'card-head' }, [el('span', { class:'card-icon', text:'🏅' }), el('span', { class:'card-title', text:'عملکرد افراد' })]),
     el('div', { class:'card-body' }, [peopleList.length ? el('div', { class:'table-wrap' }, [ptable]) : el('p', { class:'muted', text:'فردی در مصوبات ثبت نشده است.' })])
   ]);
@@ -5139,7 +5436,7 @@ function renderManagerDashboard(root){
       ])
     ]));
   });
-  results.appendChild(el('section', { class:'card' }, [
+  results.appendChild(el('section', { class:'card', id:'mgr-actions' }, [
     el('div', { class:'card-head' }, [el('span', { class:'card-icon', text:'🕘' }), el('span', { class:'card-title', text:'آخرین اقدامات ثبت‌شده' })]),
     el('div', { class:'card-body' }, [tlItems.length ? tl : el('p', { class:'muted', text:'هنوز اقدامی ثبت نشده است.' })])
   ]));
@@ -6331,16 +6628,41 @@ async function init(){
     e.target.value = '';
   });
 
-  /* Module bar (رضوان modules) */
-  Array.prototype.forEach.call(document.querySelectorAll('#activity-bar .act-btn'), function(b){
-    b.addEventListener('click', function(){ setModule(b.getAttribute('data-module')); });
-  });
-  Array.prototype.forEach.call(document.querySelectorAll('[data-module-open]'), function(b){
-    b.addEventListener('click', function(){ setModule(b.getAttribute('data-module-open')); });
-  });
+  /* Module rail (رضوان modules) — delegated، چون نوار از روی MODULES بازسازی می‌شود. */
+  var actBarEl = $('#activity-bar');
+  if(actBarEl){
+    actBarEl.addEventListener('click', function(e){
+      var b = (e.target && e.target.closest) ? e.target.closest('.act-btn[data-module]') : null;
+      if(b) setModule(b.getAttribute('data-module'));
+    });
+  }
+  /* میان‌برهای منوی مدیرعامل و ماژول‌های مدیریتی */
+  var sidebarEl = document.querySelector('.sidebar');
+  if(sidebarEl){
+    sidebarEl.addEventListener('click', function(e){
+      var t = e.target;
+      if(!t || !t.closest) return;
+      var open = t.closest('[data-module-open]');
+      if(open){ setModule(open.getAttribute('data-module-open')); return; }
+      var filter = t.closest('[data-mgr-filter]');
+      if(filter){ applyManagerFilter(filter.getAttribute('data-mgr-filter')); return; }
+      var section = t.closest('[data-mgr-section]');
+      if(section){
+        var sid = section.getAttribute('data-mgr-section');
+        if(sid.indexOf('hr-') === 0){
+          if(state.module !== 'hr' || state.view !== 'hr'){ state.module = 'hr'; state.view = 'hr'; persistModule(); render(); }
+        } else if(!(state.module === 'meeting' && state.view === 'manager')){
+          state.module = 'meeting'; state.view = 'manager'; persistModule(); render();
+        }
+        managerScrollTo(sid);
+      }
+    });
+  }
   try{
     var savedModule = localStorage.getItem(MODULE_KEY);
-    if(savedModule && MODULES.some(function(m){ return m.id === savedModule; })) state.module = savedModule;
+    var savedObj = savedModule ? moduleById(savedModule) : null;
+    if(savedObj && canAccessModule(savedObj)) state.module = savedModule;
+    else state.module = 'meeting';
   }catch(e){}
 
   bindLoginOverlay();
