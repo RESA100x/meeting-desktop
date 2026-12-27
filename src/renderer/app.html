@@ -855,7 +855,7 @@
   </main>
 </div>
 
-<div id="login-overlay" class="hidden">
+<div id="login-overlay">
   <div class="login-card">
     <div class="login-logo">ر</div>
     <h1>ورود به رضوان</h1>
@@ -888,7 +888,7 @@
 var PERSIAN_MONTHS = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور',
                      'مهر','آبان','آذر','دی','بهمن','اسفند'];
 var PERSIAN_WEEKDAYS = ['ش','ی','د','س','چ','پ','ج'];
-var APP_VERSION = '2.2.0';
+var APP_VERSION = '2.2.1';
 
 var MEETING_STATUS = [
   ['planned','برنامه‌ریزی‌شده'],
@@ -3903,13 +3903,13 @@ function renderSyncStatusUI(){
 }
 
 function scheduleSync(){
-  if(!syncState.loggedIn) return;
+  if(!syncState.loggedIn || isManagerMode()) return;
   clearTimeout(syncTimer);
   syncTimer = setTimeout(function(){ pushToServer(); }, 1500);
 }
 
 async function pushToServer(){
-  if(!syncState.loggedIn || syncInFlight) return;
+  if(!syncState.loggedIn || syncInFlight || isManagerMode()) return;
   if(!syncState.online){
     syncState.dirty = true;
     renderSyncStatusUI();
@@ -3961,16 +3961,19 @@ async function reconnectToServer(){
     var st = await window.electronAPI.syncLogin(syncState.serverUrl, syncState.user.username, pendingPassword, false);
     if(st && st.needsOfflineChoice){ reconnectInFlight = false; return; }
     syncState = st;
+    var hadLocalChanges = !!syncState.dirty;
     renderSyncStatusUI();
     try{ await refreshPeople(); }catch(e){}
     if(syncState.online){
       var remote = await window.electronAPI.syncPull();
       var localHasData = state.meetings.length > 0;
-      if(remote && remote.data && localHasData){
-        showSyncChoiceModal(remote.data);
+      if(isManagerMode()){
+        if(remote && remote.data) await applyServerDataAndSave(remote.data);
+      } else if(remote && remote.data && localHasData){
+        if(hadLocalChanges) showSyncChoiceModal(remote.data);
+        else await applyServerDataAndSave(remote.data);
       } else if(remote && remote.data && !localHasData){
-        applyServerData(remote.data);
-        await saveToStorage();
+        await applyServerDataAndSave(remote.data);
       } else if(localHasData){
         await pushToServer();
       }
@@ -4023,6 +4026,13 @@ function applyServerData(data){
   render();
 }
 
+async function applyServerDataAndSave(data){
+  applyServerData(data);
+  await saveToStorage();
+  try{ await window.electronAPI.syncMarkClean(); }catch(e){}
+  try{ await refreshSyncStatus(); }catch(e){}
+}
+
 async function pullFromServer(){
   var r = await window.electronAPI.syncPull();
   if(r && r.data){
@@ -4044,9 +4054,7 @@ function showSyncChoiceModal(remoteData){
       } }),
       el('button', { text:'بارگیری داده‌های سرور (جایگزینی محلی)', onclick: async function(){
         closeModal();
-        applyServerData(remoteData);
-        await saveToStorage();
-        await refreshSyncStatus();
+        await applyServerDataAndSave(remoteData);
       } }),
       el('button', { text:'ارسال داده‌های محلی به سرور (جایگزینی سرور)', onclick: async function(){
         closeModal();
@@ -4069,8 +4077,8 @@ function showConflictModal(server){
       } }),
       el('button', { text:'بارگیری از سرور (جایگزینی محلی)', onclick: async function(){
         closeModal();
-        if(server && server.data){ applyServerData(server.data); await saveToStorage(); }
-        await refreshSyncStatus();
+        if(server && server.data) await applyServerDataAndSave(server.data);
+        else await refreshSyncStatus();
       } }),
       el('button', { text:'ارسال نسخهٔ محلی (جایگزینی سرور)', onclick: async function(){
         closeModal();
@@ -4103,6 +4111,7 @@ async function doServerLogin(serverUrl, username, password, importOffline){
   }
   syncState = st;
   pendingPassword = password || '';
+  var hadLocalChanges = !!syncState.dirty;
   localStorage.setItem(SERVER_URL_KEY, st.serverUrl || serverUrl);
   renderSyncStatusUI();
   /* Main process switched to this user's local database; drop the previous user's in-memory state first. */
@@ -4118,11 +4127,13 @@ async function doServerLogin(serverUrl, username, password, importOffline){
   if(syncState.online){
     var remote = await window.electronAPI.syncPull();
     var localHasData = state.meetings.length > 0;
-    if(remote && remote.data && localHasData){
-      showSyncChoiceModal(remote.data);
+    if(isManagerMode()){
+      if(remote && remote.data) await applyServerDataAndSave(remote.data);
+    } else if(remote && remote.data && localHasData){
+      if(hadLocalChanges) showSyncChoiceModal(remote.data);
+      else await applyServerDataAndSave(remote.data);
     } else if(remote && remote.data && !localHasData){
-      applyServerData(remote.data);
-      await saveToStorage();
+      await applyServerDataAndSave(remote.data);
     } else if(localHasData){
       await pushToServer();
     }
@@ -4255,14 +4266,14 @@ function buildServerCard(){
           var r = await window.electronAPI.syncPull();
           if(!r || !r.data){ msg.textContent = 'دادهٔ سرور خالی است.'; return; }
           if(!state.meetings.length){
-            applyServerData(r.data); await saveToStorage(); renderSettings(); return;
+            await applyServerDataAndSave(r.data); renderSettings(); return;
           }
           modalLayer.replaceChildren(el('div', { class:'modal-backdrop' }, [el('div', { class:'modal', role:'dialog', 'aria-modal':'true' }, [
             el('h2', { text:'دریافت داده از سرور' }),
             el('p', { text:'دادهٔ محلی و سرور هر دو موجود است. «ادغام» جلسات هر دو طرف را با هم ترکیب می‌کند تا چیزی از دست نرود.' }),
             el('div', { style:'margin-top:14px;display:flex;gap:8px;flex-wrap:wrap' }, [
               el('button', { class:'primary', text:'🔀 ادغام با سرور (پیشنهادی)', onclick: async function(){ closeModal(); await mergeWithServer(r.data); renderSettings(); } }),
-              el('button', { text:'جایگزینی با دادهٔ سرور', onclick: async function(){ closeModal(); applyServerData(r.data); await saveToStorage(); renderSettings(); } }),
+              el('button', { text:'جایگزینی با دادهٔ سرور', onclick: async function(){ closeModal(); await applyServerDataAndSave(r.data); renderSettings(); } }),
               el('button', { text:'انصراف', onclick: closeModal })
             ])
           ])]));
@@ -5693,6 +5704,7 @@ async function init(){
   render();
   startSyncRetry();
   if(syncState.loggedIn){
+    hideLoginOverlay();
     try{ await refreshPeople(); }catch(e){ /* ignore */ }
     renderContacts();
     render();

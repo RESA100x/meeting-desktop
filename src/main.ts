@@ -16,6 +16,7 @@ app.setName('MeetingMaker');
 
 let mainWindow: BrowserWindow | null = null;
 let sqlDb: any = null;
+let dbReady: Promise<void> = Promise.resolve();
 
 function getDataDir(): string {
   const dir = app.getPath('userData');
@@ -52,7 +53,8 @@ async function reloadDatabase(): Promise<void> {
     }
     sqlDb = null;
   }
-  await initDatabase();
+  dbReady = initDatabase();
+  await dbReady;
 }
 
 function peopleCachePath(): string {
@@ -123,6 +125,7 @@ async function initDatabase(): Promise<void> {
 }
 
 function getPayload(): { revision: number; data: any } {
+  if (!sqlDb) return { revision: 0, data: null };
   const rows: any[] = sqlDb.exec('SELECT revision, payload FROM workspace WHERE id=1') as any[];
   if (!rows || rows.length === 0 || rows[0].values.length === 0) {
     return { revision: 0, data: null };
@@ -242,13 +245,11 @@ if (!gotLock) {
     app.setAppUserModelId(APP_ID);
     Menu.setApplicationMenu(null);
     setupAutoUpdater();
-    try {
-      await initDatabase();
-    } catch (err) {
+    /* Open the window right away (login screen paints immediately); DB-dependent IPC calls await dbReady. */
+    dbReady = initDatabase().catch((err) => {
       dialog.showErrorBox(APP_NAME, 'پایگاه داده بارگیری نشد:\n' + errorMessage(err));
       app.quit();
-      return;
-    }
+    });
     createWindow();
     if (app.isPackaged) {
       autoUpdater.checkForUpdates().catch(() => {
@@ -258,7 +259,7 @@ if (!gotLock) {
   });
 
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0 && sqlDb) createWindow();
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
 
   app.on('window-all-closed', () => {
@@ -266,14 +267,18 @@ if (!gotLock) {
   });
 }
 
-ipcMain.handle('get-data', () => getPayload());
+ipcMain.handle('get-data', async () => {
+  await dbReady;
+  return getPayload();
+});
 
-ipcMain.handle('save-data', (_event, { revision, data }: { revision: number; data: any }) => {
+ipcMain.handle('save-data', async (_event, { revision, data }: { revision: number; data: any }) => {
+  await dbReady;
   try {
     const next = setPayload(revision, data);
     const cfg = readSyncConfig();
-    if (cfg.token) {
-      cfg.dirty = true;
+    if (cfg.user) {
+      if (cfg.user.role !== 'manager') writeDirtyFlag(cfg.user.username, true);
       cfg.lastLocalEditAt = new Date().toISOString();
       writeSyncConfig(cfg);
     }
@@ -441,9 +446,35 @@ function syncStatus() {
     serverRevision: cfg.serverRevision,
     lastSyncAt: cfg.lastSyncAt,
     lastError: cfg.lastError,
-    dirty: cfg.dirty,
+    dirty: cfg.user ? Boolean(readDirtyFlags()[cfg.user.username]) : false,
     lastLocalEditAt: cfg.lastLocalEditAt,
   };
+}
+
+/* Per-user "has local changes not yet sent to the server" flags (survive logout/restart). */
+
+function dirtyFlagsPath(): string {
+  return path.join(getDataDir(), 'dirty-users.json');
+}
+
+function readDirtyFlags(): Record<string, boolean> {
+  try {
+    const raw = JSON.parse(fs.readFileSync(dirtyFlagsPath(), 'utf-8'));
+    return raw && typeof raw === 'object' ? raw : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeDirtyFlag(username: string, dirty: boolean): void {
+  try {
+    const map = readDirtyFlags();
+    if (dirty) map[username] = true;
+    else delete map[username];
+    fs.writeFileSync(dirtyFlagsPath(), JSON.stringify(map), 'utf-8');
+  } catch {
+    /* ignore */
+  }
 }
 
 /* ---------------- cached credentials (offline login) ---------------- */
@@ -736,13 +767,20 @@ ipcMain.handle('sync-pull', async () => {
   const cfg = readSyncConfig();
   cfg.serverRevision = resp.data.revision || 0;
   cfg.lastError = null;
-  cfg.dirty = false;
   writeSyncConfig(cfg);
   return {
     revision: resp.data.revision || 0,
     data: resp.data.data || null,
     updatedAt: resp.data.updatedAt || null,
   };
+});
+
+ipcMain.handle('sync-mark-clean', () => {
+  const cfg = readSyncConfig();
+  if (cfg.user) writeDirtyFlag(cfg.user.username, false);
+  cfg.dirty = false;
+  writeSyncConfig(cfg);
+  return syncStatus();
 });
 
 ipcMain.handle('sync-push', async (_event, { data }: { data: any }) => {
@@ -787,6 +825,7 @@ ipcMain.handle('sync-push', async (_event, { data }: { data: any }) => {
   updated.lastError = null;
   updated.dirty = false;
   writeSyncConfig(updated);
+  if (updated.user) writeDirtyFlag(updated.user.username, false);
   return { ok: true, revision: updated.serverRevision, updatedAt: updated.lastSyncAt };
 });
 

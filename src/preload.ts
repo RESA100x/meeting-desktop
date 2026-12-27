@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   syncLogout: () => ipcRenderer.invoke('sync-logout'),
   syncPull: () => ipcRenderer.invoke('sync-pull'),
   syncPush: (data: any) => ipcRenderer.invoke('sync-push', { data }),
+  syncMarkClean: () => ipcRenderer.invoke('sync-mark-clean'),
   adminUsers: () => ipcRenderer.invoke('admin-users'),
   adminWorkspaces: () => ipcRenderer.invoke('admin-workspaces'),
   adminCreateUser: (payload: any) => ipcRenderer.invoke('admin-create-user', payload),
