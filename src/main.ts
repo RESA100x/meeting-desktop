@@ -5,6 +5,9 @@ import fs from 'fs';
 import path from 'path';
 import os from 'os';
 import crypto from 'crypto';
+import http from 'node:http';
+import https from 'node:https';
+import tls from 'node:tls';
 
 const APP_NAME = 'رضوان';
 const APP_ID = 'com.resa.meeting-desktop';
@@ -397,6 +400,8 @@ interface SyncConfig {
   lastError: string | null;
   dirty: boolean;
   lastLocalEditAt: string | null;
+  /* اثر انگشت گواهی سرور (SHA-256) برای اتصال‌های HTTPS؛ خالی یعنی هنوز تأیید نشده. */
+  tlsFingerprint: string;
 }
 
 const EMPTY_SYNC: SyncConfig = {
@@ -408,6 +413,7 @@ const EMPTY_SYNC: SyncConfig = {
   lastError: null,
   dirty: false,
   lastLocalEditAt: null,
+  tlsFingerprint: '',
 };
 
 function getSyncConfigPath(): string {
@@ -426,6 +432,7 @@ function readSyncConfig(): SyncConfig {
       lastError: typeof raw.lastError === 'string' ? raw.lastError : null,
       dirty: Boolean(raw.dirty),
       lastLocalEditAt: typeof raw.lastLocalEditAt === 'string' ? raw.lastLocalEditAt : null,
+      tlsFingerprint: typeof raw.tlsFingerprint === 'string' ? raw.tlsFingerprint : '',
     };
   } catch {
     return { ...EMPTY_SYNC };
@@ -448,6 +455,9 @@ function syncStatus() {
     lastError: cfg.lastError,
     dirty: cfg.user ? Boolean(readDirtyFlags()[cfg.user.username]) : false,
     lastLocalEditAt: cfg.lastLocalEditAt,
+    insecure: Boolean(cfg.serverUrl) && !/^https:\/\//i.test(cfg.serverUrl),
+    tlsPinned: Boolean(cfg.tlsFingerprint),
+    tlsFingerprint: cfg.tlsFingerprint || '',
   };
 }
 
@@ -554,6 +564,131 @@ interface ServerResponse {
   data: any;
 }
 
+/* وقتی گواهی سرور self-signed است و هنوز پین نشده، این پیشوند را برمی‌گردانیم تا
+   رابط کاربری اثر انگشت را به کاربر نشان دهد و بعد از تأیید، اتصال ادامه پیدا کند. */
+const TLS_CONFIRM_PREFIX = 'TLS_CONFIRM:';
+
+interface RawResult {
+  status: number;
+  body: string;
+  tls: {
+    enabled: boolean;
+    authorized: boolean;
+    authorizationError: string;
+    fingerprint: string;
+    pinned: boolean;
+  };
+}
+
+function normalizeFingerprint(value: string): string {
+  return String(value || '').toUpperCase().replace(/[^0-9A-F]/g, '');
+}
+
+function rawServerRequest(
+  urlStr: string,
+  options: {
+    method: string;
+    headers: Record<string, string>;
+    body?: string;
+    timeoutMs: number;
+    pinnedFingerprint?: string;
+    /* برای «شناسایی» گواهی: پاسخ را می‌پذیریم تا اثر انگشت را به کاربر نشان دهیم. */
+    allowUnpinned?: boolean;
+  },
+): Promise<RawResult> {
+  return new Promise((resolve, reject) => {
+    const parsed = new URL(urlStr);
+    const isHttps = /^https:/i.test(urlStr);
+    const lib = isHttps ? https : http;
+    const requestOptions: https.RequestOptions = {
+      protocol: parsed.protocol,
+      hostname: parsed.hostname,
+      port: parsed.port ? Number(parsed.port) : (isHttps ? 443 : 80),
+      path: parsed.pathname + parsed.search,
+      method: options.method,
+      headers: options.headers,
+      agent: false,
+    };
+    if (isHttps) {
+      /* خودمان اعتبار گواهی را بررسی می‌کنیم: اول با CAهای سیستم، بعد با پین اثر انگشت. */
+      requestOptions.rejectUnauthorized = false;
+      requestOptions.checkServerIdentity = () => undefined;
+    }
+    const req = lib.request(requestOptions, (res) => {
+      const chunks: Buffer[] = [];
+      let tlsInfo: RawResult['tls'] = {
+        enabled: false, authorized: true, authorizationError: '', fingerprint: '', pinned: false,
+      };
+      const socket = res.socket as tls.TLSSocket | null;
+      if (isHttps && socket && typeof socket.getPeerCertificate === 'function') {
+        let fingerprint = '';
+        try { fingerprint = socket.getPeerCertificate()?.fingerprint256 || ''; } catch { /* ignore */ }
+        tlsInfo = {
+          enabled: true,
+          authorized: socket.authorized === true,
+          authorizationError: socket.authorizationError ? String(socket.authorizationError) : '',
+          fingerprint,
+          pinned: false,
+        };
+      }
+      if (tlsInfo.enabled && !tlsInfo.authorized) {
+        const pinned = normalizeFingerprint(options.pinnedFingerprint || '');
+        const actual = normalizeFingerprint(tlsInfo.fingerprint);
+        if (pinned && pinned === actual) {
+          tlsInfo.pinned = true;
+        } else if (options.allowUnpinned) {
+          tlsInfo.pinned = false;
+        } else {
+          res.resume();
+          if (pinned) {
+            reject(new Error(
+              'گواهی سرور با اثر انگشت ذخیره‌شده یکسان نیست؛ ممکن است سرور عوض شده باشد یا کسی وسط راه نشسته باشد. ' +
+                'اثر انگشت فعلی: ' + (tlsInfo.fingerprint || '—'),
+            ));
+          } else {
+            reject(new Error(TLS_CONFIRM_PREFIX + JSON.stringify({
+              fingerprint: tlsInfo.fingerprint,
+              url: urlStr,
+              reason: tlsInfo.authorizationError,
+            })));
+          }
+          return;
+        }
+      }
+      res.on('data', (chunk) => chunks.push(Buffer.from(chunk)));
+      res.on('end', () => resolve({
+        status: res.statusCode || 0,
+        body: Buffer.concat(chunks).toString('utf8'),
+        tls: tlsInfo,
+      }));
+      res.on('error', reject);
+    });
+    req.setTimeout(options.timeoutMs, () => req.destroy(new Error('timeout')));
+    req.on('error', reject);
+    if (options.body !== undefined) req.write(options.body);
+    req.end();
+  });
+}
+
+/* اگر کاربر آدرس بدون HTTPS داده ولی سرور حالا روی همان پورت TLS دارد،
+   پیام گویا بدهیم تا به‌جای «اتصال برقرار نشد» بداند آدرس را به https تغییر دهد. */
+async function serverNowSpeaksTls(serverUrl: string): Promise<boolean> {
+  if (!/^http:\/\//i.test(serverUrl)) return false;
+  const httpsUrl = serverUrl.replace(/^http:\/\//i, 'https://');
+  try {
+    const raw = await rawServerRequest(httpsUrl + '/api/health', {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      timeoutMs: 5000,
+      pinnedFingerprint: readSyncConfig().tlsFingerprint,
+      allowUnpinned: true,
+    });
+    return raw.tls.enabled === true && raw.status >= 200 && raw.status < 400;
+  } catch {
+    return false;
+  }
+}
+
 async function serverRequest(
   method: string,
   apiPath: string,
@@ -568,29 +703,35 @@ async function serverRequest(
   const token = tokenOverride !== undefined ? tokenOverride : cfg.token;
   if (token) headers.Authorization = 'Bearer ' + token;
   if (body !== undefined) headers['Content-Type'] = 'application/json';
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs || 20000);
+  let raw: RawResult;
   try {
-    const res = await fetch(url, {
+    raw = await rawServerRequest(url, {
       method,
       headers,
       body: body !== undefined ? JSON.stringify(body) : undefined,
-      signal: controller.signal,
+      timeoutMs: timeoutMs || 20000,
+      pinnedFingerprint: cfg.tlsFingerprint,
     });
-    const text = await res.text();
-    let data: any = null;
-    try {
-      data = text ? JSON.parse(text) : null;
-    } catch {
-      data = null;
-    }
-    return { status: res.status, ok: res.ok, data };
   } catch (err) {
     const msg = errorMessage(err);
+    if (msg.indexOf(TLS_CONFIRM_PREFIX) !== -1 || msg.indexOf('اثر انگشت') !== -1) throw err;
+    if (await serverNowSpeaksTls(cfg.serverUrl)) {
+      throw new Error(
+        'این سرور حالا با HTTPS سرو می‌کند، اما برنامه با آدرس بدون HTTPS وصل می‌شود. ' +
+          'در «تنظیمات ← سرور و حساب کاربری» آدرس را به «' +
+          cfg.serverUrl.replace(/^http:\/\//i, 'https://') +
+          '» تغییر دهید؛ در اولین اتصال اثر انگشت گواهی نمایش داده می‌شود و پس از تأیید، اتصال برقرار می‌شود.',
+      );
+    }
     throw new Error('اتصال به سرور برقرار نشد (' + cfg.serverUrl + '): ' + msg);
-  } finally {
-    clearTimeout(timer);
   }
+  let data: any = null;
+  try {
+    data = raw.body ? JSON.parse(raw.body) : null;
+  } catch {
+    data = null;
+  }
+  return { status: raw.status, ok: raw.status >= 200 && raw.status < 300, data };
 }
 
 function serverErrorText(resp: ServerResponse): string {
@@ -599,6 +740,37 @@ function serverErrorText(resp: ServerResponse): string {
 }
 
 ipcMain.handle('sync-status', () => syncStatus());
+
+/* ---------------- TLS: شناسایی و پین گواهی سرور ---------------- */
+
+ipcMain.handle('tls-probe', async (_event, { serverUrl }: { serverUrl: string }) => {
+  const url = normalizeServerUrl(serverUrl);
+  const raw = await rawServerRequest(url + '/api/health', {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+    timeoutMs: 8000,
+    pinnedFingerprint: readSyncConfig().tlsFingerprint,
+    allowUnpinned: true,
+  });
+  let health: any = null;
+  try { health = raw.body ? JSON.parse(raw.body) : null; } catch { health = null; }
+  return { url, status: raw.status, health, tls: raw.tls };
+});
+
+ipcMain.handle('tls-trust', async (_event, { serverUrl, fingerprint }: { serverUrl: string; fingerprint: string }) => {
+  const cfg = readSyncConfig();
+  cfg.serverUrl = normalizeServerUrl(serverUrl);
+  cfg.tlsFingerprint = String(fingerprint || '').trim();
+  writeSyncConfig(cfg);
+  return syncStatus();
+});
+
+ipcMain.handle('tls-clear-pin', () => {
+  const cfg = readSyncConfig();
+  cfg.tlsFingerprint = '';
+  writeSyncConfig(cfg);
+  return syncStatus();
+});
 
 /* Shared "not logged in" database (used by offline mode). Returns how many meetings it holds
    unless it was already migrated into some account on this machine. */
@@ -639,6 +811,10 @@ ipcMain.handle('sync-login', async (_event, { serverUrl, username, password, imp
   try {
     resp = await serverRequest('POST', '/api/auth/login', { username, password }, '');
   } catch (err) {
+    /* اگر اتصال به‌خاطر گواهی تأییدنشده متوقف شده، نباید آن را به «ورود آفلاین» تبدیل کنیم؛
+       کاربر باید اثر انگشت گواهی را ببیند و تأیید کند. */
+    const tlsMsg = errorMessage(err);
+    if (tlsMsg.indexOf(TLS_CONFIRM_PREFIX) !== -1 || tlsMsg.indexOf('اثر انگشت') !== -1) throw err;
     /* Server unreachable: allow offline login with credentials cached from a previous online login. */
     const cached = verifyCachedCredential(username, password);
     if (!cached) {
@@ -662,6 +838,7 @@ ipcMain.handle('sync-login', async (_event, { serverUrl, username, password, imp
       lastError: 'آفلاین — سرور در دسترس نیست؛ پس از اتصال، داده‌ها ارسال می‌شوند.',
       dirty: sameUser ? prev.dirty : false,
       lastLocalEditAt: sameUser ? prev.lastLocalEditAt : null,
+      tlsFingerprint: cfg.tlsFingerprint,
     };
     writeSyncConfig(offlineCfg);
     await ensureUserDb(username, importOffline);
@@ -686,6 +863,7 @@ ipcMain.handle('sync-login', async (_event, { serverUrl, username, password, imp
     lastError: null,
     dirty: sameUser ? previous.dirty : false,
     lastLocalEditAt: sameUser ? previous.lastLocalEditAt : null,
+    tlsFingerprint: previous.tlsFingerprint,
   };
   writeSyncConfig(next);
   saveCachedCredential(next.user!.username, password, next.user!.displayName, next.user!.role);
@@ -731,6 +909,7 @@ ipcMain.handle('sync-logout', async () => {
     lastError: null,
     dirty: false,
     lastLocalEditAt: null,
+    tlsFingerprint: cfg.tlsFingerprint,
   };
   writeSyncConfig(next);
   await reloadDatabase();
@@ -874,15 +1053,20 @@ ipcMain.handle('server-update-apply', async () => {
 ipcMain.handle('server-health', async () => {
   const cfg = readSyncConfig();
   if (!cfg.serverUrl) throw new Error('آدرس سرور تنظیم نشده است.');
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 4000);
-  try {
-    const res = await fetch(cfg.serverUrl + '/api/health', { signal: controller.signal });
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    return await res.json();
-  } finally {
-    clearTimeout(timer);
-  }
+  const raw = await rawServerRequest(cfg.serverUrl + '/api/health', {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+    timeoutMs: 5000,
+    pinnedFingerprint: cfg.tlsFingerprint,
+    allowUnpinned: true,
+  });
+  let health: any = null;
+  try { health = raw.body ? JSON.parse(raw.body) : null; } catch { health = null; }
+  if (!health) throw new Error('پاسخ سرور نامعتبر است (HTTP ' + raw.status + ').');
+  return Object.assign({}, health, {
+    needsTlsConfirm: Boolean(raw.tls.enabled && !raw.tls.authorized && !cfg.tlsFingerprint),
+    tlsFingerprint: raw.tls.fingerprint || '',
+  });
 });
 
 ipcMain.handle('change-password', async (_event, payload: { currentPassword: string; newPassword: string }) => {

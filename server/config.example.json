@@ -2,5 +2,21 @@
   "port": 8787,
   "host": "0.0.0.0",
   "dbFile": "data/meeting.db",
-  "sessionDays": 30
+  "sessionDays": 30,
+  "adminPanel": true,
+  "passwordMinLength": 8,
+  "loginRateMax": 10,
+  "loginRateIpMax": 60,
+  "loginRateWindowMs": 300000,
+  "loginRateIpWindowMs": 600000,
+  "tls": {
+    "enabled": true,
+    "certFile": "",
+    "keyFile": "",
+    "autoGenerate": true,
+    "names": [],
+    "commonName": "Rezvan Server",
+    "org": "Rezvan",
+    "days": 3650
+  }
 }

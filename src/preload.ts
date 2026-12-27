@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
 
-contextBridge.exposeInMainWorld('electronAPI', {
+const api: Record<string, (...args: any[]) => any> = {
   getData: () => ipcRenderer.invoke('get-data'),
   saveData: (revision: number, data: any) => ipcRenderer.invoke('save-data', { revision, data }),
   saveFile: (filename: string, html: string) => ipcRenderer.invoke('save-file', { filename, html }),
@@ -18,6 +18,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   updateDownload: () => ipcRenderer.invoke('update-download'),
   updateInstall: () => ipcRenderer.invoke('update-install'),
   syncStatus: () => ipcRenderer.invoke('sync-status'),
+  tlsProbe: (serverUrl: string) => ipcRenderer.invoke('tls-probe', { serverUrl }),
+  tlsTrust: (serverUrl: string, fingerprint: string) => ipcRenderer.invoke('tls-trust', { serverUrl, fingerprint }),
+  tlsClearPin: () => ipcRenderer.invoke('tls-clear-pin'),
   syncLogin: (serverUrl: string, username: string, password: string, importOffline?: boolean) =>
     ipcRenderer.invoke('sync-login', { serverUrl, username, password, importOffline }),
   syncLogout: () => ipcRenderer.invoke('sync-logout'),
@@ -68,4 +71,35 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('session-kicked', handler);
     return () => ipcRenderer.removeListener('session-kicked', handler);
   },
+};
+
+/* Electron خطای پرتاب‌شده در فرایند اصلی را با «Error invoking remote method …: Error: …»
+   بسته‌بندی می‌کند. این پوشش را همین‌جا حذف می‌کنیم تا متن خطای نمایش‌داده‌شده به کاربر تمیز باشد
+   (و پیشوند TLS_CONFIRM: دست‌نخورده بماند). */
+function normalizeIpcError(err: any): never {
+  const raw = err && err.message !== undefined && err.message !== null ? String(err.message) : String(err);
+  const clean = raw.replace(/^Error invoking remote method[^:]*:\s*/, '').replace(/^Error:\s*/, '');
+  if (err && typeof err === 'object' && 'message' in err) {
+    try { (err as { message: string }).message = clean; } catch { /* ignore */ }
+    throw err;
+  }
+  throw new Error(clean);
+}
+
+/* هر متد API را می‌پیچیم تا خطاهای IPC پیش از رسیدن به رابط کاربری تمیز شوند. */
+const friendlyApi: Record<string, (...args: any[]) => any> = {};
+Object.keys(api).forEach((key) => {
+  friendlyApi[key] = (...args: any[]) => {
+    try {
+      const result = api[key](...args);
+      if (result && typeof result.then === 'function') {
+        return result.catch(normalizeIpcError);
+      }
+      return result;
+    } catch (err) {
+      normalizeIpcError(err);
+    }
+  };
 });
+
+contextBridge.exposeInMainWorld('electronAPI', friendlyApi);

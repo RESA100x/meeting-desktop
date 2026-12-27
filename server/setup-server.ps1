@@ -19,6 +19,10 @@ param(
   [string]$BackupDir = 'D:\apps\backups',
   [string]$BackupTime = '02:00',
   [int]$KeepDays = 30,
+  # فقط همین بازهٔ آدرس‌ها اجازهٔ اتصال دارند (پیش‌فرض: شبکهٔ محلی/VPN).
+  [string]$RemoteAddress = 'LocalSubnet',
+  # اگر می‌خواهید از هر آدرسی (اینترنت/VPN دلخواه) در دسترس باشد، این سوئیچ را بزنید.
+  [switch]$AllowAnyRemote,
   [switch]$NoStart
 )
 
@@ -46,12 +50,18 @@ Set-Content -LiteralPath (Join-Path $AppDir 'node-path.txt') -Value $NodeExe -En
 
 Write-Host "[1/5] Firewall rule for TCP $Port ..."
 $ruleName = "MeetingMaker $Port"
+if ($AllowAnyRemote) { $RemoteAddress = 'Any' }
 $existingRule = Get-NetFirewallRule -DisplayName $ruleName -ErrorAction SilentlyContinue
 if (-not $existingRule) {
-  New-NetFirewallRule -DisplayName $ruleName -Direction Inbound -Protocol TCP -LocalPort $Port -Action Allow -Profile Any | Out-Null
-  Write-Host "      created."
+  New-NetFirewallRule -DisplayName $ruleName -Direction Inbound -Protocol TCP -LocalPort $Port `
+    -Action Allow -Profile Any -RemoteAddress $RemoteAddress | Out-Null
+  Write-Host "      created (remote: $RemoteAddress)."
 } else {
-  Write-Host "      already exists."
+  Set-NetFirewallRule -DisplayName $ruleName -RemoteAddress $RemoteAddress -Action Allow | Out-Null
+  Write-Host "      already exists — remote addr set to $RemoteAddress."
+}
+if ($RemoteAddress -ne 'Any') {
+  Write-Host "      note: only $RemoteAddress can reach this port. Add your VPN subnet if it is not LocalSubnet."
 }
 
 Write-Host "[2/5] Scheduled task: server at startup ..."
@@ -99,14 +109,23 @@ if (-not $NoStart) {
 
 Write-Host "[5/5] Health check ..."
 try {
-  $health = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/api/health" -TimeoutSec 5
-  Write-Host "      OK: $($health.name) v$($health.version)"
+  # سرور با گواهی self-signed اجرا می‌شود؛ برای بررسی محلی اعتبار گواهی را نادیده می‌گیریم.
+  [System.Net.ServicePointManager]::ServerCertificateValidationCallback = { $true }
+  $health = Invoke-RestMethod -Uri "https://127.0.0.1:$Port/api/health" -TimeoutSec 5
+  Write-Host "      OK: $($health.name) v$($health.version) (TLS: $($health.tls))"
+  if ($health.fingerprint) { Write-Host "      TLS fingerprint (SHA-256): $($health.fingerprint)" }
 } catch {
-  Write-Host "      server not responding yet. Check: Get-ScheduledTaskInfo -TaskName $serverTaskName"
+  try {
+    $health = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/api/health" -TimeoutSec 5
+    Write-Host "      OK (without TLS): $($health.name) v$($health.version)"
+    Write-Host '      warning: TLS is not serving; enable tls in config for outside-network access.'
+  } catch {
+    Write-Host "      server not responding yet. Check: Get-ScheduledTaskInfo -TaskName $serverTaskName"
+  }
 }
 
 Write-Host ''
 Write-Host 'Done.'
-Write-Host "  Dashboard: http://<server-ip>:$Port/admin"
+Write-Host "  Dashboard: https://<server-ip>:$Port/admin"
 Write-Host "  Server log: $AppDir\logs\server.log"
 Write-Host "  Backups:    $BackupDir"

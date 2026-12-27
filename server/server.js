@@ -12,9 +12,11 @@
  */
 
 const http = require('node:http');
+const https = require('node:https');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const os = require('node:os');
 const { execFileSync, spawn } = require('node:child_process');
 const { DatabaseSync } = require('node:sqlite');
 
@@ -47,6 +49,24 @@ const DEFAULT_CONFIG = {
   dbFile: 'data/meeting.db',
   sessionDays: 30,
   maxBodyBytes: 32 * 1024 * 1024,
+  /* امنیت: TLS (HTTPS) روی همین پورت. برای استفاده از بیرون شبکه باید فعال باشد. */
+  tls: {
+    enabled: true,
+    certFile: '',
+    keyFile: '',
+    autoGenerate: true,
+    names: [],
+    commonName: 'Rezvan Server',
+    org: 'Rezvan',
+    days: 3650,
+  },
+  /* پنل وب مدیریت روی /admin؛ برای سرورِ در معرض اینترنت می‌توانید خاموشش کنید. */
+  adminPanel: true,
+  passwordMinLength: 8,
+  loginRateMax: 10,
+  loginRateIpMax: 60,
+  loginRateWindowMs: 5 * 60 * 1000,
+  loginRateIpWindowMs: 10 * 60 * 1000,
 };
 
 const ROLES = ['user', 'manager', 'admin'];
@@ -59,7 +79,10 @@ function loadConfig() {
   } catch (err) {
     if (err.code !== 'ENOENT') console.warn('config.json: ' + err.message);
   }
-  return Object.assign({}, DEFAULT_CONFIG, cfg);
+  const merged = Object.assign({}, DEFAULT_CONFIG, cfg);
+  merged.tls = Object.assign({}, DEFAULT_CONFIG.tls, (cfg && cfg.tls) || {});
+  if (!Array.isArray(merged.tls.names)) merged.tls.names = merged.tls.names ? [String(merged.tls.names)] : [];
+  return merged;
 }
 
 function nowIso() {
@@ -236,6 +259,177 @@ function authenticate(req, db) {
   return { tokenHash: th, id: row.id, username: row.username, displayName: row.display_name, role: row.role };
 }
 
+/* ---------------- TLS (HTTPS) ----------------
+   بدون وابستگی npm: اگر cert/key داده نشده باشد یک گواهی self-signed می‌سازیم
+   و «اثر انگشت» آن را چاپ می‌کنیم تا در برنامهٔ کلاینت پین شود. */
+
+function derLen(len) {
+  if (len < 0x80) return Buffer.from([len]);
+  const bytes = [];
+  let n = len;
+  while (n > 0) { bytes.unshift(n & 0xff); n = Math.floor(n / 256); }
+  return Buffer.from([0x80 | bytes.length, ...bytes]);
+}
+function derNode(tag, body) {
+  return Buffer.concat([Buffer.from([tag]), derLen(body.length), body]);
+}
+function derSeq(...parts) { return derNode(0x30, Buffer.concat(parts)); }
+function derSet(...parts) { return derNode(0x31, Buffer.concat(parts)); }
+function derNull() { return Buffer.from([0x05, 0x00]); }
+function derBool(v) { return Buffer.concat([Buffer.from([0x01, 0x01]), Buffer.from([v ? 0xff : 0x00])]); }
+function derBitString(buf, unused) {
+  return derNode(0x03, Buffer.concat([Buffer.from([unused || 0]), buf]));
+}
+function derOctet(body) { return derNode(0x04, body); }
+function derUtf8(text) { return derNode(0x0c, Buffer.from(String(text), 'utf8')); }
+function derExplicit(num, body) { return derNode(0xa0 + num, body); }
+function derInt(value) {
+  let b = Buffer.isBuffer(value) ? value : Buffer.from([value]);
+  let start = 0;
+  while (start < b.length - 1 && b[start] === 0 && (b[start + 1] & 0x80) === 0) start += 1;
+  b = b.subarray(start);
+  if (b[0] & 0x80) b = Buffer.concat([Buffer.from([0x00]), b]);
+  return derNode(0x02, b);
+}
+function derOid(oid) {
+  const parts = String(oid).split('.').map(Number);
+  const body = [40 * parts[0] + parts[1]];
+  for (let i = 2; i < parts.length; i += 1) {
+    const bytes = [];
+    let v = parts[i];
+    do { bytes.unshift(v & 0x7f); v = Math.floor(v / 128); } while (v > 0);
+    for (let j = 0; j < bytes.length - 1; j += 1) bytes[j] |= 0x80;
+    body.push(...bytes);
+  }
+  return derNode(0x06, Buffer.from(body));
+}
+function derUtcTime(date) {
+  const p = (n) => String(n).padStart(2, '0');
+  const year = date.getUTCFullYear();
+  const text =
+    p(year % 100) + p(date.getUTCMonth() + 1) + p(date.getUTCDate()) +
+    p(date.getUTCHours()) + p(date.getUTCMinutes()) + p(date.getUTCSeconds()) + 'Z';
+  return derNode(0x17, Buffer.from(text, 'ascii'));
+}
+function derExtension(oid, critical, valueDer) {
+  const parts = [derOid(oid)];
+  if (critical) parts.push(derBool(true));
+  parts.push(derOctet(valueDer));
+  return derSeq(...parts);
+}
+function toPem(label, derBuffer) {
+  const base64 = Buffer.from(derBuffer).toString('base64');
+  const lines = [];
+  for (let i = 0; i < base64.length; i += 64) lines.push(base64.slice(i, i + 64));
+  return '-----BEGIN ' + label + '-----\n' + lines.join('\n') + '\n-----END ' + label + '-----\n';
+}
+function isIPv4(text) { return /^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(String(text)); }
+function generalNames(names) {
+  const items = [];
+  names.forEach((name) => {
+    if (isIPv4(name)) {
+      const n = String(name).split('.').map((x) => Number(x) & 0xff);
+      items.push(derNode(0x87, Buffer.from(n)));
+    } else {
+      items.push(derNode(0x82, Buffer.from(String(name), 'ascii')));
+    }
+  });
+  return derSeq(...items);
+}
+
+/* گواهی self-signed با RSA-2048 و sha256WithRSAEncryption، مشابه `openssl req -x509 -newkey rsa:2048`. */
+function createSelfSignedCert(options) {
+  const opts = options || {};
+  const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const spki = publicKey.export({ type: 'spki', format: 'der' });
+  const algId = derSeq(derOid('1.2.840.113549.1.1.11'), derNull());
+  const commonName = opts.commonName || 'Rezvan Server';
+  const org = opts.org || 'Rezvan';
+  const subject = derSeq(derSet(
+    derSeq(derOid('2.5.4.10'), derUtf8(org)),
+    derSeq(derOid('2.5.4.3'), derUtf8(commonName)),
+  ));
+  const now = new Date();
+  const notBefore = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+  const days = Number(opts.days) > 0 ? Number(opts.days) : 3650;
+  const notAfter = new Date(now.getTime() + days * 24 * 60 * 60 * 1000);
+  if (notAfter.getUTCFullYear() > 2049) notAfter.setUTCFullYear(2049);
+
+  const extensions = [
+    derExtension('2.5.29.19', true, derSeq(derBool(true), derInt(Buffer.from([0])))),
+    derExtension('2.5.29.15', true, derBitString(Buffer.from([0xa4]), 2)),
+    derExtension('2.5.29.37', false, derSeq(derOid('1.3.6.1.5.5.7.3.1'))),
+  ];
+  const altNames = (opts.names || []).filter(Boolean);
+  if (altNames.length) extensions.push(derExtension('2.5.29.17', false, generalNames(altNames)));
+
+  const tbs = derSeq(
+    derExplicit(0, derInt(Buffer.from([2]))),
+    derInt(crypto.randomBytes(8)),
+    algId,
+    subject,
+    derSeq(derUtcTime(notBefore), derUtcTime(notAfter)),
+    subject,
+    spki,
+    derExplicit(3, derSeq(...extensions)),
+  );
+  const signature = crypto.sign('sha256', tbs, privateKey);
+  const cert = derSeq(tbs, algId, derBitString(signature, 0));
+  return {
+    certPem: toPem('CERTIFICATE', cert),
+    keyPem: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(),
+  };
+}
+function certFingerprint(certPem) {
+  return new crypto.X509Certificate(certPem).fingerprint256;
+}
+function localIPv4Addresses() {
+  const list = [];
+  const ifaces = os.networkInterfaces();
+  Object.keys(ifaces).forEach((name) => {
+    (ifaces[name] || []).forEach((addr) => {
+      if (addr.family === 'IPv4' && !addr.internal) list.push(addr.address);
+    });
+  });
+  return list;
+}
+
+/* خواندن/ساخت گواهی سرور؛ اگر فایل‌ها نبودند و autoGenerate روشن باشد ساخته می‌شوند. */
+function ensureTlsMaterial(cfg, serverDir) {
+  const tls = cfg.tls || {};
+  if (!tls.enabled) return null;
+  const certFile = tls.certFile
+    ? path.resolve(serverDir, tls.certFile)
+    : path.join(serverDir, 'data', 'tls', 'server-cert.pem');
+  const keyFile = tls.keyFile
+    ? path.resolve(serverDir, tls.keyFile)
+    : path.join(serverDir, 'data', 'tls', 'server-key.pem');
+  if (fs.existsSync(certFile) && fs.existsSync(keyFile)) {
+    const cert = fs.readFileSync(certFile, 'utf8');
+    const key = fs.readFileSync(keyFile, 'utf8');
+    return { cert, key, fingerprint: certFingerprint(cert), certFile, keyFile, generated: false };
+  }
+  if (tls.certFile || tls.keyFile) {
+    throw new Error('فایل گواهی/کلید پیدا نشد: ' + certFile + ' / ' + keyFile);
+  }
+  if (!tls.autoGenerate) throw new Error('TLS فعال است ولی گواهی وجود ندارد و autoGenerate خاموش است.');
+  const names = ['localhost', '127.0.0.1']
+    .concat(localIPv4Addresses())
+    .concat(tls.names || [])
+    .concat(typeof cfg.host === 'string' && isIPv4(cfg.host) ? [cfg.host] : []);
+  const uniqueNames = Array.from(new Set(names.filter(Boolean)));
+  const made = createSelfSignedCert({
+    commonName: tls.commonName || 'Rezvan Server',
+    org: tls.org || 'Rezvan',
+    days: tls.days,
+    names: uniqueNames,
+  });
+  fs.mkdirSync(path.dirname(certFile), { recursive: true });
+  fs.writeFileSync(certFile, made.certPem, { encoding: 'utf8', mode: 0o644 });
+  fs.writeFileSync(keyFile, made.keyPem, { encoding: 'utf8', mode: 0o600 });
+  return { cert: made.certPem, key: made.keyPem, fingerprint: certFingerprint(made.certPem), certFile, keyFile, generated: true, names: uniqueNames };
+}
+
 /* ---------------- http helpers ---------------- */
 
 function sendJson(res, status, obj, onDone) {
@@ -251,12 +445,20 @@ function sendJson(res, status, obj, onDone) {
 
 function sendText(res, status, text, contentType) {
   const raw = Buffer.from(text, 'utf8');
-  res.writeHead(status, {
+  const headers = {
     'Content-Type': (contentType || 'text/plain') + '; charset=utf-8',
     'Content-Length': raw.length,
     'Cache-Control': 'no-store',
     'X-Content-Type-Options': 'nosniff',
-  });
+  };
+  if (/text\/html/i.test(contentType || '')) {
+    headers['X-Frame-Options'] = 'DENY';
+    headers['Referrer-Policy'] = 'no-referrer';
+    headers['Content-Security-Policy'] =
+      "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; " +
+      "script-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'";
+  }
+  res.writeHead(status, headers);
   res.end(raw);
 }
 
@@ -603,26 +805,36 @@ function scheduleServerRestart(db) {
 
 /* ---------------- route handlers ---------------- */
 
-function makeApp(cfg, db) {
+function makeApp(cfg, db, tlsInfo) {
   const loginAttempts = new Map();
+  const ipAttempts = new Map();
   const maxBody = cfg.maxBodyBytes;
   let updateInProgress = false;
 
-  function checkLoginRate(ip, username) {
-    const key = ip + '|' + String(username || '').toLowerCase();
+  function bumpAttempt(map, key, windowMs) {
     const now = Date.now();
-    const entry = loginAttempts.get(key);
+    if (map.size > 2000) {
+      for (const [k, v] of map) if (v.resetAt < now) map.delete(k);
+    }
+    const entry = map.get(key);
     if (!entry || entry.resetAt < now) {
-      loginAttempts.set(key, { count: 1, resetAt: now + 5 * 60 * 1000 });
-      return true;
+      map.set(key, { count: 1, resetAt: now + windowMs });
+      return 1;
     }
     entry.count += 1;
-    if (entry.count > 10) return false;
+    return entry.count;
+  }
+
+  function checkLoginRate(ip, username) {
+    const perUser = bumpAttempt(loginAttempts, ip + '|' + String(username || '').toLowerCase(), cfg.loginRateWindowMs);
+    const perIp = bumpAttempt(ipAttempts, ip, cfg.loginRateIpWindowMs);
+    if (perUser > cfg.loginRateMax || perIp > cfg.loginRateIpMax) return false;
     return true;
   }
 
   function clearLoginRate(ip, username) {
     loginAttempts.delete(ip + '|' + String(username || '').toLowerCase());
+    ipAttempts.delete(ip);
   }
 
   function requireAuth(req, res) {
@@ -651,10 +863,20 @@ function makeApp(cfg, db) {
     const ip = req.socket.remoteAddress || '';
 
     if (method === 'GET' && pathname === '/api/health') {
-      return sendJson(res, 200, { ok: true, name: 'meeting-desktop-server', version: SERVER_VERSION, time: nowIso() });
+      return sendJson(res, 200, {
+        ok: true,
+        name: 'meeting-desktop-server',
+        version: SERVER_VERSION,
+        time: nowIso(),
+        tls: Boolean(tlsInfo),
+        fingerprint: tlsInfo ? tlsInfo.fingerprint : null,
+      });
     }
 
     if (method === 'GET' && (pathname === '/' || pathname === '/admin' || pathname === '/admin/')) {
+      if (cfg.adminPanel === false) {
+        return sendText(res, 404, 'admin panel disabled');
+      }
       if (pathname === '/') {
         res.writeHead(302, { Location: '/admin' });
         return res.end();
@@ -678,6 +900,7 @@ function makeApp(cfg, db) {
       }
       const row = db.prepare('SELECT * FROM users WHERE username = ?').get(username);
       if (!row || row.disabled || !verifyPassword(password, row.password_salt, row.password_hash)) {
+        console.warn('[auth] ورود ناموفق — ip=' + ip + ' user=' + username + ' at=' + nowIso());
         return sendJson(res, 401, { error: 'نام کاربری یا رمز عبور درست نیست.' });
       }
       clearLoginRate(ip, 'login');
@@ -709,7 +932,9 @@ function makeApp(cfg, db) {
       const body = await readJson(req, maxBody);
       const current = String(body.currentPassword || '');
       const next = String(body.newPassword || '');
-      if (next.length < 6) return sendJson(res, 400, { error: 'رمز جدید باید حداقل ۶ کاراکتر باشد.' });
+      if (next.length < cfg.passwordMinLength) {
+        return sendJson(res, 400, { error: 'رمز جدید باید حداقل ' + cfg.passwordMinLength + ' کاراکتر باشد.' });
+      }
       const row = db.prepare('SELECT password_hash, password_salt FROM users WHERE id = ?').get(user.id);
       if (!row || !verifyPassword(current, row.password_salt, row.password_hash)) {
         return sendJson(res, 400, { error: 'رمز فعلی درست نیست.' });
@@ -797,7 +1022,9 @@ function makeApp(cfg, db) {
       if (!USERNAME_RE.test(username)) {
         return sendJson(res, 400, { error: 'نام کاربری باید ۳ تا ۳۲ کاراکتر لاتین/عدد/._- باشد.' });
       }
-      if (password.length < 6) return sendJson(res, 400, { error: 'رمز عبور باید حداقل ۶ کاراکتر باشد.' });
+      if (password.length < cfg.passwordMinLength) {
+        return sendJson(res, 400, { error: 'رمز عبور باید حداقل ' + cfg.passwordMinLength + ' کاراکتر باشد.' });
+      }
       const exists = db.prepare('SELECT id FROM users WHERE username = ?').get(username);
       if (exists) return sendJson(res, 409, { error: 'این نام کاربری قبلاً ثبت شده است.' });
       const salt = makeSalt();
@@ -844,7 +1071,9 @@ function makeApp(cfg, db) {
         }
         if (body.password !== undefined) {
           const pw = String(body.password || '');
-          if (pw.length < 6) return sendJson(res, 400, { error: 'رمز عبور باید حداقل ۶ کاراکتر باشد.' });
+          if (pw.length < cfg.passwordMinLength) {
+            return sendJson(res, 400, { error: 'رمز عبور باید حداقل ' + cfg.passwordMinLength + ' کاراکتر باشد.' });
+          }
           const salt = makeSalt();
           updates.push('password_hash = ?', 'password_salt = ?');
           params.push(hashPassword(pw, salt), salt);
@@ -1106,7 +1335,9 @@ function makeApp(cfg, db) {
       const role = ROLES.includes(body.role) ? body.role : 'user';
       const password = String(body.password || '');
       if (!USERNAME_RE.test(username)) return sendJson(res, 400, { error: 'نام کاربری باید ۳ تا ۳۲ کاراکتر لاتین/عدد/._- باشد.' });
-      if (password.length < 6) return sendJson(res, 400, { error: 'رمز عبور باید حداقل ۶ کاراکتر باشد.' });
+      if (password.length < cfg.passwordMinLength) {
+        return sendJson(res, 400, { error: 'رمز عبور باید حداقل ' + cfg.passwordMinLength + ' کاراکتر باشد.' });
+      }
       const exists = db.prepare('SELECT id FROM users WHERE username = ?').get(username);
       if (exists) return sendJson(res, 409, { error: 'این نام کاربری قبلاً ثبت شده است.' });
       const salt = makeSalt();
@@ -1359,8 +1590,8 @@ async function runCli(args, cfg, db) {
         return true;
       }
     }
-    if (password.length < 6) {
-      console.error('رمز عبور باید حداقل ۶ کاراکتر باشد.');
+    if (password.length < cfg.passwordMinLength) {
+      console.error('رمز عبور باید حداقل ' + cfg.passwordMinLength + ' کاراکتر باشد.');
       process.exitCode = 1;
       return true;
     }
@@ -1399,14 +1630,36 @@ async function main() {
     return;
   }
 
-  const server = http.createServer(makeApp(cfg, db));
+  let tlsInfo = null;
+  try {
+    tlsInfo = ensureTlsMaterial(cfg, SERVER_DIR);
+  } catch (err) {
+    console.error('TLS راه‌اندازی نشد: ' + err.message);
+    db.close();
+    process.exit(1);
+  }
+  const app = makeApp(cfg, db, tlsInfo);
+  const server = tlsInfo
+    ? https.createServer({ cert: tlsInfo.cert, key: tlsInfo.key, minVersion: 'TLSv1.2' }, app)
+    : http.createServer(app);
   server.on('error', (err) => {
     console.error('سرور اجرا نشد: ' + err.message);
     process.exit(1);
   });
   server.listen(cfg.port, cfg.host, () => {
     console.log('Meeting Maker sync server v' + SERVER_VERSION);
-    console.log('Listening on http://' + cfg.host + ':' + cfg.port + '  (dashboard: /admin)');
+    if (tlsInfo) {
+      console.log('Listening on https://' + cfg.host + ':' + cfg.port + '  (dashboard: /admin)');
+      console.log('TLS fingerprint (SHA-256): ' + tlsInfo.fingerprint);
+      if (tlsInfo.generated) console.log('Self-signed certificate created: ' + tlsInfo.certFile);
+      console.log('در برنامه همین اثر انگشت را هنگام اولین اتصال تأیید کنید.');
+    } else {
+      console.log('Listening on http://' + cfg.host + ':' + cfg.port + '  (dashboard: /admin)');
+      console.warn('هشدار امنیتی: TLS خاموش است؛ رمز عبور و توکن روی شبکه به‌صورت متن ساده منتقل می‌شوند.');
+    }
+    if ((cfg.host === '0.0.0.0' || cfg.host === '::') ) {
+      console.warn('هشدار: سرور روی همهٔ رابط‌های شبکه گوش می‌دهد (' + cfg.host + '). برای اینترنت، پورت را فقط به همان مسیر موردنیاز باز کنید.');
+    }
     console.log('Database: ' + path.resolve(SERVER_DIR, cfg.dbFile));
     console.log('Press Ctrl+C to stop.');
   });

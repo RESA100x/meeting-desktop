@@ -610,6 +610,12 @@
   }
   .sidebar-footer .sync-status.online{background:var(--ok-soft);border-color:#BFE9DA}
   .sidebar-footer .sync-status.error{background:var(--bad-soft);border-color:#F2C9CB}
+  .sidebar-footer .sync-status.insecure{background:var(--warn-soft);border-color:#F0D9AE;color:var(--warn-ink)}
+  .tls-fp{
+    font-family:Consolas,Menlo,monospace;font-size:11px;line-height:1.9;direction:ltr;text-align:left;
+    background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:8px 10px;
+    word-break:break-all;margin:8px 0;user-select:all;
+  }
 
   body.manager-mode .sidebar{width:248px}
 
@@ -957,7 +963,7 @@
     <div class="login-logo">ر</div>
     <h1>ورود به رضوان</h1>
     <p class="sub">با حساب کاربری خود وارد شوید. اگر سرور در دسترس نباشد، با همان نام کاربری و رمزی که قبلاً روی این سیستم وارد شده‌اید می‌توانید آفلاین وارد شوید؛ داده‌ها پس از اتصال به سرور ارسال می‌شوند.</p>
-    <label class="field"><span>آدرس سرور</span><input id="login-server" type="text" placeholder="http://server-ip:8787" dir="ltr" autocomplete="off"></label>
+    <label class="field"><span>آدرس سرور</span><input id="login-server" type="text" placeholder="https://server-ip:8787" dir="ltr" autocomplete="off"></label>
     <label class="field"><span>نام کاربری</span><input id="login-username" type="text" autocomplete="username" dir="ltr"></label>
     <label class="field"><span>رمز عبور</span><input id="login-password" type="password" autocomplete="current-password" dir="ltr"></label>
     <div id="login-error" class="login-error"></div>
@@ -985,7 +991,7 @@
 var PERSIAN_MONTHS = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور',
                      'مهر','آبان','آذر','دی','بهمن','اسفند'];
 var PERSIAN_WEEKDAYS = ['ش','ی','د','س','چ','پ','ج'];
-var APP_VERSION = '2.5.0';
+var APP_VERSION = '2.6.0';
 
 var MEETING_STATUS = [
   ['planned','برنامه‌ریزی‌شده'],
@@ -1844,6 +1850,7 @@ function openNewMeetingModal(){
 function closeModal(){
   modalLayer.innerHTML = '';
   modalLayer.classList.add('hidden');
+  modalLayer.style.zIndex = '';
 }
 
 /* ============================================================
@@ -4303,6 +4310,76 @@ function refreshSyncStatus(){
   }).catch(function(){ return syncState; });
 }
 
+/* ---------------- TLS: تأیید اثر انگشت گواهی سرور ---------------- */
+/* خطای «نیاز به تأیید گواهی» از فرایند اصلی با پیشوند TLS_CONFIRM: برمی‌گردد
+   (Electron آن را داخل پیام خطای IPC می‌پیچد، پس جست‌وجو می‌کنیم نه مطابقت ابتدای رشته). */
+function parseTlsConfirm(message){
+  var m = String(message || '');
+  var i = m.indexOf('TLS_CONFIRM:');
+  if(i === -1) return null;
+  try{ return JSON.parse(m.slice(i + 12)); }catch(e){ return null; }
+}
+
+/* پیام خطای IPC در Electron با «Error invoking remote method …» بسته‌بندی می‌شود؛
+   آن را حذف می‌کنیم تا کاربر فقط پیام واقعی را ببیند. */
+function errText(e){
+  var m = String(e && e.message !== undefined && e.message !== null ? e.message : e);
+  m = m.replace(/^Error invoking remote method[^:]*:\s*/, '');
+  m = m.replace(/^Error:\s*/, '');
+  return m;
+}
+
+function showTlsConfirmModal(info){
+  return new Promise(function(resolve){
+    var decided = false;
+    function finish(v){ if(decided) return; decided = true; closeModal(); resolve(v); }
+    var url = (info && info.url) || syncState.serverUrl || '';
+    var fp = (info && info.fingerprint) || '';
+    var msg = el('div', { style:'font-size:12px;margin-top:10px;color:var(--muted)' });
+    var accept = el('button', { class:'primary', type:'button', text:'تأیید و ادامه', onclick: async function(){
+      accept.disabled = true;
+      msg.style.color = 'var(--muted)';
+      msg.textContent = 'در حال ثبت اثر انگشت…';
+      try{
+        await window.electronAPI.tlsTrust(url, fp);
+        syncState = await window.electronAPI.syncStatus();
+        renderSyncStatusUI();
+        finish(true);
+      }catch(e){
+        msg.style.color = 'var(--bad-ink)';
+        msg.textContent = 'ثبت گواهی ناموفق بود: ' + errText(e);
+        accept.disabled = false;
+      }
+    } });
+    modalLayer.style.zIndex = '950';
+    modalLayer.replaceChildren(el('div', { class:'modal-backdrop' }, [el('div', { class:'modal', role:'dialog', 'aria-modal':'true' }, [
+      el('h2', { text:'تأیید گواهی امنیتی سرور' }),
+      el('p', { text:'سرور با گواهی داخلی (self-signed) پاسخ می‌دهد؛ این برای سرور سازمانی طبیعی است. برای اینکه فقط سرور واقعی پذیرفته شود، اثر انگشت زیر را با سرور مقایسه و تأیید کنید. از این پس اگر این اثر انگشت تغییر کند، اتصال متوقف می‌شود تا جلوی شنود و جعل گرفته شود.' }),
+      el('label', { class:'field' }, [el('span', { text:'آدرس سرور' }), el('input', { type:'text', value: url, readonly:'readonly', dir:'ltr' })]),
+      el('div', { class:'tls-fp', text: fp || '—' }),
+      msg,
+      el('div', { style:'margin-top:14px;display:flex;gap:8px;flex-wrap:wrap' }, [
+        accept,
+        el('button', { type:'button', text:'انصراف', onclick: function(){ finish(false); } })
+      ])
+    ])]));
+    modalLayer.classList.remove('hidden');
+    accept.focus();
+  });
+}
+
+/* هر عملیات شبکه‌ای که ممکن است به تأیید گواهی نیاز داشته باشد از این‌جا رد می‌شود. */
+async function withTlsConfirm(fn){
+  try{ return await fn(); }
+  catch(err){
+    var info = parseTlsConfirm(err && err.message);
+    if(!info) throw err;
+    var accepted = await showTlsConfirmModal(info);
+    if(!accepted) throw new Error('اتصال امن تأیید نشد؛ برای استفاده از شبکه گواهی سرور را تأیید کنید.');
+    return await fn();
+  }
+}
+
 function renderSyncStatusUI(){
   var box = $('#sync-status');
   if(!box) return;
@@ -4326,8 +4403,14 @@ function renderSyncStatusUI(){
     if(syncState.dirty){
       box.textContent += ' — در انتظار ارسال';
     }
+    if(syncState.insecure){
+      box.classList.remove('online');
+      box.classList.add('insecure');
+      box.textContent += ' — اتصال غیرامن (بدون HTTPS)';
+    }
     if(syncState.lastError){
       box.classList.remove('online');
+      box.classList.remove('insecure');
       box.classList.add('error');
       box.textContent += ' — ' + syncState.lastError;
     }
@@ -4393,7 +4476,9 @@ async function reconnectToServer(){
   if(!pendingPassword) return;
   reconnectInFlight = true;
   try{
-    var st = await window.electronAPI.syncLogin(syncState.serverUrl, syncState.user.username, pendingPassword, false);
+    var st = await withTlsConfirm(function(){
+      return window.electronAPI.syncLogin(syncState.serverUrl, syncState.user.username, pendingPassword, false);
+    });
     if(st && st.needsOfflineChoice){ reconnectInFlight = false; return; }
     syncState = st;
     var hadLocalChanges = !!syncState.dirty;
@@ -4539,7 +4624,9 @@ function showOfflineImportChoice(serverUrl, username, password, meetings){
 }
 
 async function doServerLogin(serverUrl, username, password, importOffline){
-  var st = await window.electronAPI.syncLogin(serverUrl, username, password, importOffline);
+  var st = await withTlsConfirm(function(){
+    return window.electronAPI.syncLogin(serverUrl, username, password, importOffline);
+  });
   if(st && st.needsOfflineChoice){
     showOfflineImportChoice(serverUrl, username, password, st.meetings || 0);
     return;
@@ -4666,12 +4753,109 @@ function openChangePasswordModal(){
   modalLayer.classList.remove('hidden');
 }
 
+function buildTlsSecurityCard(resolveUrl){
+  var body = el('div', { class:'card-body' });
+  body.appendChild(el('p', { class:'settings-desc',
+    text:'بررسی وضعیت امنیتی اتصال. سرور سازمانی با HTTPS و گواهی اختصاصی اجرا می‌شود؛ برای دسترسی از بیرون شبکه (VPN) اثر انگشت گواهی را پین کنید تا فقط سرور خودمان پذیرفته شود (اگر اثر انگشت عوض شود، اتصال قفل می‌شود).' }));
+
+  var msg = el('div', { style:'font-size:12px;margin-top:8px;color:var(--muted)' });
+  var fpBox = el('div', { class:'tls-fp', style:'display:none' });
+  var pinBtn = el('button', { type:'button', class:'primary', text:'تأیید و پین کردن این گواهی', style:'display:none' });
+  var clearBtn = el('button', { type:'button', text:'حذف پین گواهی' });
+  var last = null;
+
+  function renderState(){
+    var tlsInfo = (last && last.tls) || {};
+    fpBox.style.display = 'none';
+    pinBtn.style.display = 'none';
+    if(tlsInfo.enabled){
+      if(tlsInfo.fingerprint){ fpBox.textContent = tlsInfo.fingerprint; fpBox.style.display = ''; }
+      if(tlsInfo.authorized){
+        msg.style.color = 'var(--muted)';
+        msg.textContent = '✅ اتصال امن برقرار است (گواهی معتبر و شناخته‌شده).';
+      } else if(tlsInfo.pinned){
+        msg.style.color = 'var(--accent)';
+        msg.textContent = '✅ اتصال امن با گواهی پین‌شدهٔ این سازمان.';
+      } else {
+        msg.style.color = 'var(--warn-ink)';
+        msg.textContent = '⚠️ گواهی سرور self-signed است و هنوز پین نشده؛ اثر انگشت را بررسی و تأیید کنید.';
+        pinBtn.style.display = '';
+      }
+    } else {
+      msg.style.color = 'var(--warn-ink)';
+      msg.textContent = '⚠️ اتصال بدون HTTPS (غیرامن). برای دسترسی از بیرون شبکه، HTTPS را روی سرور فعال کنید.';
+    }
+    if(last && last.health && last.health.version) msg.textContent += ' — سرور نسخهٔ ' + last.health.version;
+  }
+
+  var probeBtn = el('button', { type:'button', text:'بررسی اتصال و گواهی', onclick: async function(){
+    var url = String(resolveUrl() || '').trim();
+    if(!url){ msg.style.color = 'var(--bad-ink)'; msg.textContent = 'اول آدرس سرور را وارد کنید.'; return; }
+    probeBtn.disabled = true;
+    msg.style.color = 'var(--muted)';
+    msg.textContent = 'در حال بررسی…';
+    try{
+      last = await window.electronAPI.tlsProbe(url);
+      if(!last || !last.status){ msg.style.color = 'var(--bad-ink)'; msg.textContent = 'پاسخی از سرور دریافت نشد.'; }
+      else if(last.status >= 400){ msg.style.color = 'var(--bad-ink)'; msg.textContent = 'سرور پاسخ داد اما وضعیت نامعتبر است (HTTP ' + last.status + ').'; }
+      else renderState();
+    }catch(e){
+      msg.style.color = 'var(--bad-ink)';
+      msg.textContent = 'بررسی ناموفق بود: ' + errText(e);
+    }
+    probeBtn.disabled = false;
+  } });
+
+  pinBtn.addEventListener('click', async function(){
+    if(!last || !last.tls || !last.tls.fingerprint) return;
+    pinBtn.disabled = true;
+    try{
+      await window.electronAPI.tlsTrust(last.url || resolveUrl(), last.tls.fingerprint);
+      await refreshSyncStatus();
+      pinBtn.disabled = false;
+      toast('گواهی سرور پین شد.', 'ok');
+      renderSettings();
+    }catch(e){
+      pinBtn.disabled = false;
+      msg.style.color = 'var(--bad-ink)';
+      msg.textContent = 'پین ناموفق بود: ' + errText(e);
+    }
+  });
+
+  clearBtn.addEventListener('click', async function(){
+    try{
+      await window.electronAPI.tlsClearPin();
+      await refreshSyncStatus();
+      toast('پین گواهی حذف شد.', 'warn');
+      renderSettings();
+    }catch(e){ alert('حذف پین ناموفق بود: ' + errText(e)); }
+  });
+
+  body.appendChild(el('div', { style:'margin-bottom:4px' }, [probeBtn]));
+  body.appendChild(msg);
+  body.appendChild(fpBox);
+  body.appendChild(el('div', { style:'display:flex;gap:8px;flex-wrap:wrap;margin-top:10px' }, [pinBtn, clearBtn]));
+
+  return el('section', { class:'settings-card' }, [
+    el('div', { class:'settings-card-head' }, [
+      el('span', { class:'card-icon', text:'🔒' }),
+      el('span', { class:'card-title', text:'امنیت اتصال (HTTPS و گواهی)' })
+    ]),
+    body
+  ]);
+}
+
 function buildServerCard(){
   var body = el('div', { class:'card-body' });
   body.appendChild(el('p', { class:'settings-desc',
     text:'اتصال به سرور داخلی برای همگام‌سازی و داشبورد مدیریتی. ورود با حساب کاربری انجام می‌شود؛ اگر سرور در دسترس نباشد، با همان حساب می‌توانید آفلاین وارد شوید و داده‌ها پس از اتصال ارسال می‌شوند.' }));
 
   var msg = el('div', { style:'font-size:12px;margin-top:8px;color:var(--muted)' });
+
+  var resolveUrl = function(){
+    var typed = (urlInput && urlInput.value ? urlInput.value : '').trim();
+    return typed || syncState.serverUrl || localStorage.getItem(SERVER_URL_KEY) || '';
+  };
 
   if(syncState.loggedIn && syncState.user){
     body.appendChild(el('p', { style:'margin:0 0 10px;font-size:13px' }, [
@@ -4723,7 +4907,7 @@ function buildServerCard(){
     ]));
     body.appendChild(msg);
   } else {
-    var urlInput = el('input', { type:'text', placeholder:'http://server-ip:8787',
+    var urlInput = el('input', { type:'text', placeholder:'https://server-ip:8787',
       value: localStorage.getItem(SERVER_URL_KEY) || syncState.serverUrl || '' });
     var userInput = el('input', { type:'text', placeholder:'نام کاربری', autocomplete:'username' });
     var passInput = el('input', { type:'password', placeholder:'رمز عبور', autocomplete:'current-password' });
@@ -4749,13 +4933,16 @@ function buildServerCard(){
     body.appendChild(msg);
   }
 
-  return el('section', { class:'settings-card' }, [
+  var frag = document.createDocumentFragment();
+  frag.appendChild(el('section', { class:'settings-card' }, [
     el('div', { class:'settings-card-head' }, [
       el('span', { class:'card-icon', text:'🔗' }),
       el('span', { class:'card-title', text:'سرور و حساب کاربری' })
     ]),
     body
-  ]);
+  ]));
+  frag.appendChild(buildTlsSecurityCard(resolveUrl));
+  return frag;
 }
 
 /* ---------------- management view (admin / manager) ---------------- */
