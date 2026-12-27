@@ -5,6 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>رضوان</title>
 <style>
+  /* فونت وزیرمتن همراه برنامه بسته‌بندی می‌شود تا روی همهٔ سیستم‌ها یکسان دیده شود. */
+  @font-face{
+    font-family:'Vazirmatn';
+    src:url('fonts/Vazirmatn-Regular.woff2') format('woff2');
+    font-weight:400; font-style:normal; font-display:swap;
+  }
+  @font-face{
+    font-family:'Vazirmatn';
+    src:url('fonts/Vazirmatn-Bold.woff2') format('woff2');
+    font-weight:600 800; font-style:normal; font-display:swap;
+  }
   :root{
     color-scheme:light;
     --ink:#263B35; --muted:#82918B; --line:#E5ECE9; --line2:#EEF3F1;
@@ -883,7 +894,6 @@
       <div id="module-menu-settings" class="module-menu hidden">
         <div class="nav-label">تنظیمات</div>
         <button id="btn-settings" class="nav-btn" data-stab="general"><span class="nav-ico">🏢</span><span>عمومی</span></button>
-        <button class="nav-btn" data-stab="types"><span class="nav-ico">🗂️</span><span>انواع جلسه</span></button>
         <button class="nav-btn" data-stab="contacts"><span class="nav-ico">👤</span><span>مخاطبین و افراد</span></button>
         <button class="nav-btn" data-stab="server"><span class="nav-ico">🔗</span><span>سرور و حساب کاربری</span></button>
         <button class="nav-btn" data-stab="data"><span class="nav-ico">💾</span><span>داده‌ها و پشتیبان‌گیری</span></button>
@@ -979,7 +989,7 @@
     <div class="login-logo">ر</div>
     <h1>ورود به رضوان</h1>
     <p class="sub">با حساب کاربری خود وارد شوید. اگر سرور در دسترس نباشد، با همان نام کاربری و رمزی که قبلاً روی این سیستم وارد شده‌اید می‌توانید آفلاین وارد شوید؛ داده‌ها پس از اتصال به سرور ارسال می‌شوند.</p>
-    <label class="field"><span>آدرس سرور</span><input id="login-server" type="text" placeholder="https://server-ip:8787" dir="ltr" autocomplete="off"></label>
+    <label class="field"><span>آدرس سرور</span><input id="login-server" type="text" placeholder="server-ip:8787" dir="ltr" autocomplete="off"></label>
     <label class="field"><span>نام کاربری</span><input id="login-username" type="text" autocomplete="username" dir="ltr"></label>
     <label class="field"><span>رمز عبور</span><input id="login-password" type="password" autocomplete="current-password" dir="ltr"></label>
     <div id="login-error" class="login-error"></div>
@@ -1008,7 +1018,7 @@
 var PERSIAN_MONTHS = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور',
                      'مهر','آبان','آذر','دی','بهمن','اسفند'];
 var PERSIAN_WEEKDAYS = ['ش','ی','د','س','چ','پ','ج'];
-var APP_VERSION = '2.7.0';
+var APP_VERSION = '2.8.0';
 
 var MEETING_STATUS = [
   ['planned','برنامه‌ریزی‌شده'],
@@ -1842,15 +1852,69 @@ function openPersonRequestModal(name){
 /* ============================================================
    MODAL — NEW MEETING TYPE CHOICE
    ============================================================ */
-function openNewMeetingModal(){
+function openNewMeetingModal(){ renderNewMeetingModal(''); }
+
+function renderNewMeetingModal(mode, typeId){
   modalLayer.innerHTML = '';
   var bd = el('div', { class:'modal-backdrop',
     onclick: function(e){ if(e.target===bd) closeModal(); } });
-
   var modal = el('div', { class:'modal' });
-  modal.appendChild(el('h2', { text:'نوع جلسه را انتخاب کنید' }));
+  bd.appendChild(modal);
+  modalLayer.appendChild(bd);
+  modalLayer.classList.remove('hidden');
+
+  if(mode === 'new-type'){
+    modal.appendChild(el('h2', { text:'تعریف نوع جلسه' }));
+    modal.appendChild(el('div', { class:'sub',
+      text:'اطلاعات پیش‌فرض این نوع جلسه را وارد کنید؛ سپس جلسه ساخته می‌شود.' }));
+
+    var draft = { id: newId('mt'), name:'', title:'', startTime:'', endTime:'',
+      location:'', members:[], agendaTemplate:[] };
+    modal.appendChild(buildMeetingTypeEditor(draft, -1, function(){}));
+
+    var err = el('div', { style:'color:var(--bad-ink);font-size:12px;margin-top:8px' });
+    modal.appendChild(err);
+    modal.appendChild(el('div', { style:'display:flex;gap:8px;margin-top:14px' }, [
+      el('button', { type:'button', class:'primary', text:'ایجاد نوع و ثبت جلسه',
+        onclick: function(){
+          if(!draft.name.trim()){ err.textContent = 'نام نوع جلسه را وارد کنید.'; return; }
+          draft.name = draft.name.trim();
+          state.meetingTypes.push(draft);
+          saveToStorage();
+          closeModal();
+          createNewMeeting(draft.id);
+        } }),
+      el('button', { type:'button', text:'بازگشت',
+        onclick: function(){ renderNewMeetingModal(''); } })
+    ]));
+    return;
+  }
+
+  if(mode === 'edit-type'){
+    var target = state.meetingTypes.filter(function(t){ return t.id === typeId; })[0];
+    if(!target){ renderNewMeetingModal(''); return; }
+    modal.appendChild(el('h2', { text:'ویرایش نوع جلسه' }));
+    modal.appendChild(el('div', { class:'sub',
+      text:'تغییرات روی جلسه‌های ساخته‌شده اثر ندارد و فقط برای جلسه‌های بعدی استفاده می‌شود.' }));
+    modal.appendChild(buildMeetingTypeEditor(target, state.meetingTypes.indexOf(target),
+      function(){ renderNewMeetingModal('edit-type', typeId); }));
+    modal.appendChild(el('div', { style:'display:flex;gap:8px;margin-top:14px' }, [
+      el('button', { type:'button', class:'primary', text:'ثبت جلسه با این نوع',
+        onclick: function(){ closeModal(); createNewMeeting(target.id); } }),
+      el('button', { type:'button', text:'بازگشت',
+        onclick: function(){ renderNewMeetingModal(''); } })
+    ]));
+    return;
+  }
+
+  modal.appendChild(el('h2', { text:'ثبت جلسه جدید' }));
   modal.appendChild(el('div', { class:'sub',
-    text:'با انتخاب نوع، اطلاعات پیش‌فرض به‌صورت خودکار پر می‌شوند.' }));
+    text:'نوع جلسه را انتخاب کنید؛ اطلاعات پیش‌فرض آن به‌صورت خودکار پر می‌شود.' }));
+
+  if(!state.meetingTypes.length){
+    modal.appendChild(el('div', { class:'empty', style:'padding:16px 0',
+      text:'هنوز نوع جلسه‌ای تعریف نشده است. ابتدا نوع جلسه را تعریف کنید.' }));
+  }
 
   state.meetingTypes.forEach(function(type){
     var optionBodyChildren = [
@@ -1880,6 +1944,15 @@ function openNewMeetingModal(){
         : null
     ].filter(Boolean)));
 
+    var editBtn = el('button', {
+      type:'button', class:'ghost', text:'✎', title:'ویرایش نوع جلسه',
+      style:'padding:5px 10px;flex-shrink:0',
+      onclick: function(e){
+        if(e && e.stopPropagation) e.stopPropagation();
+        renderNewMeetingModal('edit-type', type.id);
+      }
+    });
+
     var option = el('div', {
       class:'type-option',
       onclick: function(){
@@ -1888,35 +1961,21 @@ function openNewMeetingModal(){
       }
     }, [
       el('div', { class:'type-option-icon', text:'📋' }),
-      el('div', { class:'type-option-body' }, optionBodyChildren)
+      el('div', { class:'type-option-body' }, optionBodyChildren),
+      editBtn
     ]);
     modal.appendChild(option);
   });
 
-  modal.appendChild(el('div', {
-    class:'type-option blank',
-    onclick: function(){
-      closeModal();
-      createNewMeeting(null);
-    }
-  }, [
-    el('div', { class:'type-option-icon', text:'📄' }),
-    el('div', { class:'type-option-body' }, [
-      el('div', { class:'type-option-name', text:'جلسه خام' }),
-      el('div', { class:'type-option-info' }, [
-        el('span', { text:'بدون پیش‌فرض — همه‌چیز دستی' })
-      ])
-    ])
-  ]));
+  modal.appendChild(el('button', {
+    type:'button', class:'add-row', text:'+ تعریف نوع جلسه جدید',
+    onclick: function(){ renderNewMeetingModal('new-type'); }
+  }));
 
   modal.appendChild(el('button', {
     type:'button', class:'ghost modal-close', text:'انصراف',
     onclick: closeModal
   }));
-
-  bd.appendChild(modal);
-  modalLayer.appendChild(bd);
-  modalLayer.classList.remove('hidden');
 }
 function closeModal(){
   modalLayer.innerHTML = '';
@@ -1995,6 +2054,10 @@ function buildArchiveGroup(title, meetings){
       ' · ',
       el('span', { text: labelOf(MEETING_STATUS, m.status||'held') })
     ];
+    if(isLockedMeeting(m)){
+      metaChildren.push(' · ');
+      metaChildren.push(el('span', { text:'🔒' }));
+    }
 
     var item = el('div', {
       class:'archive-item' + (m.id===state.activeId ? ' active' : ''),
@@ -2672,18 +2735,11 @@ function buildEditor(m){
     toolbar.appendChild(el('button', { type:'button', text:'📤 خروجی برای ارسال (آفلاین)',
       onclick: exportCurrent }));
   }
-  if(canDeleteMeeting()){
+  if(canDeleteMeeting(m)){
     toolbar.appendChild(el('button', { type:'button', class:'danger', text:'حذف',
       onclick: function(){
         if(!confirm('این جلسه حذف شود؟')) return;
-        pushAudit('delete', 'حذف صورت‌جلسه: ' + (m.title || 'بدون عنوان'), { meetingId: m.id });
-        state.deletedMeetings = state.deletedMeetings || [];
-        state.deletedMeetings.push({ id: m.id, at: new Date().toISOString() });
-        state.meetings = state.meetings.filter(function(x){
-          return x.id !== m.id;
-        });
-        state.activeId = state.meetings.length ? state.meetings[0].id : null;
-        saveToStorage(); render();
+        deleteMeetingById(m);
       } }));
   }
   frag.appendChild(toolbar);
@@ -3398,15 +3454,13 @@ function renderSettings(){
   ]));
 
   viewSettings.appendChild(el('div', { class:'settings-tabs' }, [
-    ['general','عمومی'], ['types','انواع جلسه'], ['server','سرور و حساب کاربری'], ['data','داده و بروزرسانی']
+    ['general','عمومی'], ['server','سرور و حساب کاربری'], ['data','داده و بروزرسانی']
   ].map(function(tb){
     return el('button', { type:'button', class: settingsTab === tb[0] ? 'active' : '', text: tb[1],
       onclick: function(){ settingsTab = tb[0]; settingsSideStab = ''; renderSettings(); updateNavUI(); } });
   })));
 
-  if(settingsTab === 'types'){
-    viewSettings.appendChild(buildMeetingTypesCard());
-  } else if(settingsTab === 'server'){
+  if(settingsTab === 'server'){
     viewSettings.appendChild(buildServerCard());
   } else if(settingsTab === 'data'){
     viewSettings.appendChild(buildDataCard());
@@ -3523,45 +3577,6 @@ function buildContactsCard(){
     body
   ]);
 }
-function buildMeetingTypesCard(){
-  var body = el('div', { class:'card-body' });
-  body.appendChild(el('p', { class:'settings-desc',
-    text:'برای هر نوع جلسه، اطلاعات پیش‌فرض (عنوان، ساعت، مکان، اعضا و بندها) تعریف کنید. هنگام ساخت جلسه، این‌ها به‌صورت خودکار پر می‌شوند.' }));
-
-  var list = el('div');
-  body.appendChild(list);
-
-  function refresh(){
-    list.innerHTML = '';
-    state.meetingTypes.forEach(function(type, idx){
-      list.appendChild(buildMeetingTypeEditor(type, idx, refresh));
-    });
-    list.appendChild(el('button', {
-      type:'button', class:'add-row', text:'+ افزودن نوع جلسه',
-      onclick: function(){
-        state.meetingTypes.push({
-          id: newId('mt'),
-          name:'نوع جدید',
-          title:'',
-          startTime:'', endTime:'', location:'',
-          members: [], agendaTemplate: []
-        });
-        saveToStorage(); refresh();
-      }
-    }));
-  }
-  refresh();
-
-  return el('section', { class:'settings-card' }, [
-    el('div', { class:'settings-card-head' }, [
-      el('span', { class:'card-icon', text:'📂' }),
-      el('span', { class:'card-title', text:'انواع جلسه' }),
-      el('span', { class:'card-count', text: String(state.meetingTypes.length) })
-    ]),
-    body
-  ]);
-}
-
 function buildMeetingTypeEditor(type, idx, refresh){
   var wrap = el('div', { class:'meeting-type-editor' });
 
@@ -3572,17 +3587,19 @@ function buildMeetingTypeEditor(type, idx, refresh){
     type.name = nameInp.value; saveToStorage();
   });
 
-  var rmBtn = el('button', {
-    type:'button', class:'ghost danger', text:'حذف نوع',
-    onclick: function(){
-      if(!confirm('این نوع جلسه حذف شود؟')) return;
-      state.meetingTypes.splice(idx, 1);
-      saveToStorage(); refresh();
-    }
-  });
+  var titleRowChildren = [nameInp];
+  if(idx >= 0){
+    titleRowChildren.push(el('button', {
+      type:'button', class:'ghost danger', text:'حذف نوع',
+      onclick: function(){
+        if(!confirm('این نوع جلسه حذف شود؟')) return;
+        state.meetingTypes.splice(idx, 1);
+        saveToStorage(); refresh();
+      }
+    }));
+  }
 
-  wrap.appendChild(el('div', { class:'meeting-type-title-row' },
-    [nameInp, rmBtn]));
+  wrap.appendChild(el('div', { class:'meeting-type-title-row' }, titleRowChildren));
 
   /* Default meeting title */
   var titleInp = el('input', {
@@ -3703,7 +3720,7 @@ function buildDataCard(){
   body.appendChild(el('p', { class:'settings-desc',
     text:'از کل داده‌های این سیستم (جلسات، مخاطبین، انواع جلسه، عنوان شرکت) فایل پشتیبان بگیرید و در صورت نیاز بازگردانی کنید.' +
       (online
-        ? ' در حالت متصل به سرور، «پاک کردن همه‌چیز» و «ورود فایل» غیرفعال است تا داده‌های سرور حذف نشود؛ حذف صورت‌جلسه فقط توسط مدیر سیستم انجام می‌شود.'
+        ? ' در حالت متصل به سرور، «پاک کردن همه‌چیز» غیرفعال است تا داده‌های سرور حذف نشود؛ پیش‌نویس صورت‌جلسه قابل حذف است و صورت‌جلسهٔ نهایی و ابلاغ‌شده قابل حذف نیست.'
         : '') }));
 
   var fileInput = el('input', { type:'file', accept:'.json,application/json', style:'display:none' });
@@ -3740,7 +3757,7 @@ function buildDataCard(){
     ]));
   } else {
     body.appendChild(el('p', { class:'muted', style:'font-size:11.5px;margin:12px 0 0',
-      text:'🔒 حذف کل اطلاعات در حالت متصل به سرور غیرفعال است. برای حذف یک صورت‌جلسه با حساب مدیر سیستم وارد شوید.' }));
+      text:'🔒 حذف کل اطلاعات در حالت متصل به سرور غیرفعال است. صورت‌جلسهٔ نهایی و ابلاغ‌شده قابل حذف نیست؛ فقط پیش‌نویس‌ها قابل حذف‌اند.' }));
   }
 
   return el('section', { class:'settings-card' }, [
@@ -4379,16 +4396,20 @@ function pushAudit(action, detail, extra){
 
 function isLockedMeeting(m){ return !!(m && m.locked); }
 function canEditMeeting(m){ return !isLockedMeeting(m); }
-function canDeleteMeeting(){ return !syncState.loggedIn || isAdminUser(); }
+/* پیش‌نویس (نهایی‌نشده) قابل حذف است؛ صورت‌جلسهٔ نهایی و ابلاغ‌شده قابل حذف نیست. */
+function canDeleteMeeting(m){ return !!m && !isLockedMeeting(m); }
 
 function finalizeMeeting(m){
-  if(!confirm('با «نهایی و ابلاغ»، این صورت‌جلسه قفل می‌شود و دیگر قابل ویرایش نیست؛ فقط ثبت اقدام (تاریخچه) امکان‌پذیر خواهد بود. ادامه می‌دهید؟')) return;
+  if(!confirm('با «نهایی و ابلاغ»، این صورت‌جلسه بسته می‌شود و دیگر قابل ویرایش یا حذف نیست؛ فقط ثبت اقدام (تاریخچه) امکان‌پذیر خواهد بود. ادامه می‌دهید؟')) return;
   m.locked = true;
   m.lockedAt = new Date().toISOString();
   m.lockedBy = currentActorName();
   pushAudit('finalize', 'نهایی و ابلاغ صورت‌جلسه: ' + (m.title || 'بدون عنوان'), { meetingId: m.id });
-  saveToStorage(); render();
-  toast('صورت‌جلسه نهایی و ابلاغ شد.', 'ok');
+  state.activeId = null;
+  saveToStorage();
+  state.view = 'dashboard';
+  render();
+  toast('صورت‌جلسه نهایی و ابلاغ شد و بسته شد. از «جلسات» می‌توانید آن را ببینید و اقدام ثبت کنید.', 'ok');
 }
 
 function reopenMeeting(m){
@@ -4811,7 +4832,7 @@ function bindLoginOverlay(){
       await doServerLogin($('#login-server').value.trim(), $('#login-username').value.trim(), $('#login-password').value);
       $('#login-password').value = '';
     }catch(e){
-      err.textContent = e && e.message ? e.message : String(e);
+      err.textContent = errText(e);
     }
     btn.disabled = false;
   });
@@ -4856,7 +4877,7 @@ function openChangePasswordModal(){
 function buildTlsSecurityCard(resolveUrl){
   var body = el('div', { class:'card-body' });
   body.appendChild(el('p', { class:'settings-desc',
-    text:'بررسی وضعیت امنیتی اتصال. سرور سازمانی با HTTPS و گواهی اختصاصی اجرا می‌شود؛ برای دسترسی از بیرون شبکه (VPN) اثر انگشت گواهی را پین کنید تا فقط سرور خودمان پذیرفته شود (اگر اثر انگشت عوض شود، اتصال قفل می‌شود).' }));
+    text:'وضعیت امنیتی اتصال به سرور. آدرس را می‌توانید بدون https هم وارد کنید؛ اگر سرور HTTPS داشته باشد برنامه خودکار به https وصل می‌شود و در اولین اتصال اثر انگشت گواهی را برای تأیید نشان می‌دهد. با پین کردن گواهی، فقط سرور خودمان پذیرفته می‌شود.' }));
 
   var msg = el('div', { style:'font-size:12px;margin-top:8px;color:var(--muted)' });
   var fpBox = el('div', { class:'tls-fp', style:'display:none' });
@@ -4888,7 +4909,7 @@ function buildTlsSecurityCard(resolveUrl){
     if(last && last.health && last.health.version) msg.textContent += ' — سرور نسخهٔ ' + last.health.version;
   }
 
-  var probeBtn = el('button', { type:'button', text:'بررسی اتصال و گواهی', onclick: async function(){
+  async function runProbe(){
     var url = String(resolveUrl() || '').trim();
     if(!url){ msg.style.color = 'var(--bad-ink)'; msg.textContent = 'اول آدرس سرور را وارد کنید.'; return; }
     probeBtn.disabled = true;
@@ -4904,7 +4925,8 @@ function buildTlsSecurityCard(resolveUrl){
       msg.textContent = 'بررسی ناموفق بود: ' + errText(e);
     }
     probeBtn.disabled = false;
-  } });
+  }
+  var probeBtn = el('button', { type:'button', text:'بررسی اتصال و گواهی', onclick: runProbe });
 
   pinBtn.addEventListener('click', async function(){
     if(!last || !last.tls || !last.tls.fingerprint) return;
@@ -4935,6 +4957,8 @@ function buildTlsSecurityCard(resolveUrl){
   body.appendChild(msg);
   body.appendChild(fpBox);
   body.appendChild(el('div', { style:'display:flex;gap:8px;flex-wrap:wrap;margin-top:10px' }, [pinBtn, clearBtn]));
+  /* وقتی آدرس سرور موجود است، وضعیت اتصال را خودکار بررسی کن تا کاربر لازم نباشد دنبال دکمه بگردد. */
+  if(String(resolveUrl() || '').trim()) setTimeout(runProbe, 0);
 
   return el('section', { class:'settings-card' }, [
     el('div', { class:'settings-card-head' }, [
@@ -5007,7 +5031,7 @@ function buildServerCard(){
     ]));
     body.appendChild(msg);
   } else {
-    var urlInput = el('input', { type:'text', placeholder:'https://server-ip:8787',
+    var urlInput = el('input', { type:'text', placeholder:'server-ip:8787',
       value: localStorage.getItem(SERVER_URL_KEY) || syncState.serverUrl || '' });
     var userInput = el('input', { type:'text', placeholder:'نام کاربری', autocomplete:'username' });
     var passInput = el('input', { type:'password', placeholder:'رمز عبور', autocomplete:'current-password' });
@@ -5019,7 +5043,7 @@ function buildServerCard(){
         await doServerLogin(urlInput.value, userInput.value.trim(), passInput.value);
         renderSettings();
       }catch(e){
-        msg.textContent = e && e.message ? e.message : String(e);
+        msg.textContent = errText(e);
         msg.style.color = 'var(--bad-ink)';
         loginBtn.disabled = false;
       }
@@ -6483,6 +6507,10 @@ function openMeetingById(id){
 }
 function deleteMeetingById(m){
   if(!m) return;
+  if(isLockedMeeting(m)){
+    alert('این صورت‌جلسه نهایی و ابلاغ شده است و قابل حذف نیست.');
+    return;
+  }
   pushAudit('delete', 'حذف صورت‌جلسه: ' + (m.title || 'بدون عنوان'), { meetingId: m.id });
   state.deletedMeetings = state.deletedMeetings || [];
   state.deletedMeetings.push({ id: m.id, at: new Date().toISOString() });
@@ -6611,7 +6639,7 @@ function renderMeetingsList(root){
       var acts = (m.resolutions || []).reduce(function(n,r){ return n + ((r.history || []).length); }, 0);
       var actions = el('td', { style:'white-space:nowrap' });
       actions.appendChild(el('button', { class:'ghost', text:'مشاهده', onclick: function(e){ if(e.stopPropagation) e.stopPropagation(); openMeetingById(m.id); } }));
-      if(canDeleteMeeting()){
+      if(canDeleteMeeting(m)){
         actions.appendChild(el('button', { class:'ghost danger', text:'حذف', onclick: function(e){
           if(e.stopPropagation) e.stopPropagation();
           if(!confirm('این صورت‌جلسه حذف شود؟')) return;

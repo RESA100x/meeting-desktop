@@ -545,6 +545,16 @@ function sendText(res, status, text, contentType) {
   res.end(raw);
 }
 
+function sendBinary(res, status, buf, contentType) {
+  res.writeHead(status, {
+    'Content-Type': contentType || 'application/octet-stream',
+    'Content-Length': buf.length,
+    'Cache-Control': 'public, max-age=86400',
+    'X-Content-Type-Options': 'nosniff',
+  });
+  res.end(buf);
+}
+
 function readJson(req, maxBytes) {
   return new Promise((resolve, reject) => {
     let size = 0;
@@ -963,6 +973,19 @@ function makeApp(cfg, db, tlsInfo) {
         tls: Boolean(tlsInfo),
         fingerprint: tlsInfo ? tlsInfo.fingerprint : null,
       });
+    }
+
+    /* فونت‌های پنل مدیریت (همراه سرور بسته‌بندی می‌شوند تا روی هر سیستمی درست دیده شود). */
+    if (method === 'GET' && pathname.indexOf('/admin-assets/') === 0) {
+      const assetName = pathname.slice('/admin-assets/'.length);
+      if (!/^[A-Za-z0-9._-]+$/.test(assetName)) return sendText(res, 400, 'bad request');
+      try {
+        const buf = fs.readFileSync(path.join(SERVER_DIR, 'fonts', assetName));
+        const type = /\.woff2$/i.test(assetName) ? 'font/woff2' : 'application/octet-stream';
+        return sendBinary(res, 200, buf, type);
+      } catch {
+        return sendText(res, 404, 'not found');
+      }
     }
 
     if (method === 'GET' && (pathname === '/' || pathname === '/admin' || pathname === '/admin/')) {

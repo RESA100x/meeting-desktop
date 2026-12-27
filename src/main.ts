@@ -648,7 +648,9 @@ function rawServerRequest(
           } else {
             reject(new Error(TLS_CONFIRM_PREFIX + JSON.stringify({
               fingerprint: tlsInfo.fingerprint,
-              url: urlStr,
+              /* فقط ریشهٔ آدرس (پروتکل + میزبان + پورت) را می‌فرستیم؛ مسیر API نباید در
+                 آدرس ذخیره‌شدهٔ سرور بنشیند. */
+              url: parsed.protocol + '//' + parsed.host,
               reason: tlsInfo.authorizationError,
             })));
           }
@@ -696,42 +698,46 @@ async function serverRequest(
   tokenOverride?: string,
   timeoutMs?: number,
 ): Promise<ServerResponse> {
-  const cfg = readSyncConfig();
+  let cfg = readSyncConfig();
   if (!cfg.serverUrl) throw new Error('آدرس سرور تنظیم نشده است.');
-  const url = cfg.serverUrl + apiPath;
   const headers: Record<string, string> = { Accept: 'application/json' };
   const token = tokenOverride !== undefined ? tokenOverride : cfg.token;
   if (token) headers.Authorization = 'Bearer ' + token;
   if (body !== undefined) headers['Content-Type'] = 'application/json';
-  let raw: RawResult;
-  try {
-    raw = await rawServerRequest(url, {
-      method,
-      headers,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
-      timeoutMs: timeoutMs || 20000,
-      pinnedFingerprint: cfg.tlsFingerprint,
-    });
-  } catch (err) {
-    const msg = errorMessage(err);
-    if (msg.indexOf(TLS_CONFIRM_PREFIX) !== -1 || msg.indexOf('اثر انگشت') !== -1) throw err;
-    if (await serverNowSpeaksTls(cfg.serverUrl)) {
-      throw new Error(
-        'این سرور حالا با HTTPS سرو می‌کند، اما برنامه با آدرس بدون HTTPS وصل می‌شود. ' +
-          'در «تنظیمات ← سرور و حساب کاربری» آدرس را به «' +
-          cfg.serverUrl.replace(/^http:\/\//i, 'https://') +
-          '» تغییر دهید؛ در اولین اتصال اثر انگشت گواهی نمایش داده می‌شود و پس از تأیید، اتصال برقرار می‌شود.',
-      );
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const url = cfg.serverUrl + apiPath;
+    let raw: RawResult;
+    try {
+      raw = await rawServerRequest(url, {
+        method,
+        headers,
+        body: body !== undefined ? JSON.stringify(body) : undefined,
+        timeoutMs: timeoutMs || 20000,
+        pinnedFingerprint: cfg.tlsFingerprint,
+      });
+    } catch (err) {
+      const msg = errorMessage(err);
+      if (msg.indexOf(TLS_CONFIRM_PREFIX) !== -1 || msg.indexOf('اثر انگشت') !== -1) throw err;
+      /* آدرس http ذخیره شده ولی سرور حالا TLS دارد → خودکار به https ارتقا بده و دوباره تلاش کن
+         (در اولین اتصال، مرحلهٔ تأیید اثر انگشت گواهی اجرا می‌شود). */
+      if (attempt === 0 && /^http:\/\//i.test(cfg.serverUrl) && (await serverNowSpeaksTls(cfg.serverUrl))) {
+        cfg = readSyncConfig();
+        cfg.serverUrl = cfg.serverUrl.replace(/^http:\/\//i, 'https://');
+        writeSyncConfig(cfg);
+        continue;
+      }
+      throw new Error('اتصال به سرور برقرار نشد (' + cfg.serverUrl + '): ' + msg);
     }
-    throw new Error('اتصال به سرور برقرار نشد (' + cfg.serverUrl + '): ' + msg);
+    let data: any = null;
+    try {
+      data = raw.body ? JSON.parse(raw.body) : null;
+    } catch {
+      data = null;
+    }
+    return { status: raw.status, ok: raw.status >= 200 && raw.status < 300, data };
   }
-  let data: any = null;
-  try {
-    data = raw.body ? JSON.parse(raw.body) : null;
-  } catch {
-    data = null;
-  }
-  return { status: raw.status, ok: raw.status >= 200 && raw.status < 300, data };
+  throw new Error('اتصال به سرور برقرار نشد (' + cfg.serverUrl + ')');
 }
 
 function serverErrorText(resp: ServerResponse): string {
@@ -745,16 +751,27 @@ ipcMain.handle('sync-status', () => syncStatus());
 
 ipcMain.handle('tls-probe', async (_event, { serverUrl }: { serverUrl: string }) => {
   const url = normalizeServerUrl(serverUrl);
-  const raw = await rawServerRequest(url + '/api/health', {
-    method: 'GET',
-    headers: { Accept: 'application/json' },
-    timeoutMs: 8000,
-    pinnedFingerprint: readSyncConfig().tlsFingerprint,
-    allowUnpinned: true,
-  });
-  let health: any = null;
-  try { health = raw.body ? JSON.parse(raw.body) : null; } catch { health = null; }
-  return { url, status: raw.status, health, tls: raw.tls };
+  const probe = async (target: string) => {
+    const raw = await rawServerRequest(target + '/api/health', {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      timeoutMs: 8000,
+      pinnedFingerprint: readSyncConfig().tlsFingerprint,
+      allowUnpinned: true,
+    });
+    let health: any = null;
+    try { health = raw.body ? JSON.parse(raw.body) : null; } catch { health = null; }
+    return { url: target, status: raw.status, health, tls: raw.tls };
+  };
+  try {
+    return await probe(url);
+  } catch (err) {
+    /* آدرس http داده شده ولی سرور TLS دارد → با https دوباره بررسی کن. */
+    if (/^http:\/\//i.test(url)) {
+      try { return await probe(url.replace(/^http:\/\//i, 'https://')); } catch { /* fall through */ }
+    }
+    throw err;
+  }
 });
 
 ipcMain.handle('tls-trust', async (_event, { serverUrl, fingerprint }: { serverUrl: string; fingerprint: string }) => {
@@ -794,7 +811,14 @@ async function readDefaultDbInfo(): Promise<{ exists: boolean; meetings: number 
 }
 
 ipcMain.handle('sync-login', async (_event, { serverUrl, username, password, importOffline }: { serverUrl: string; username: string; password: string; importOffline?: boolean }) => {
-  const url = normalizeServerUrl(serverUrl);
+  let url = normalizeServerUrl(serverUrl);
+  const cfg = readSyncConfig();
+  /* اگر همین سرور قبلاً با HTTPS ذخیره شده ولی کاربر آدرس را بدون https وارد کرده،
+     نسخهٔ HTTPS را نگه دار تا اتصال دوباره به http برنگردد. */
+  if (/^http:\/\//i.test(url) && /^https:\/\//i.test(cfg.serverUrl || '') &&
+      cfg.serverUrl.replace(/^https:\/\//i, 'http://') === url) {
+    url = cfg.serverUrl;
+  }
   /* First login of this account on this machine: if the shared offline DB has data, ask the user
      whether it belongs to them before copying it into their profile. */
   const userDbPath = path.join(getDataDir(), 'meeting-data-' + safeProfileName(username) + '.sqlite3');
@@ -804,7 +828,6 @@ ipcMain.handle('sync-login', async (_event, { serverUrl, username, password, imp
       return { needsOfflineChoice: true, meetings: info.meetings };
     }
   }
-  const cfg = readSyncConfig();
   cfg.serverUrl = url;
   writeSyncConfig(cfg);
   let resp: ServerResponse | null = null;
@@ -830,7 +853,7 @@ ipcMain.handle('sync-login', async (_event, { serverUrl, username, password, imp
     const prev = readSyncConfig();
     const sameUser = prev.user && prev.user.username === username;
     const offlineCfg: SyncConfig = {
-      serverUrl: url,
+      serverUrl: prev.serverUrl || url,
       token: '',
       user: { username, displayName: cached.displayName || username, role: cached.role || 'user' },
       serverRevision: sameUser ? prev.serverRevision : 0,
@@ -851,7 +874,7 @@ ipcMain.handle('sync-login', async (_event, { serverUrl, username, password, imp
   const previous = readSyncConfig();
   const sameUser = previous.user && previous.user.username === resp.data.user.username;
   const next: SyncConfig = {
-    serverUrl: url,
+    serverUrl: previous.serverUrl || url,
     token: resp.data.token,
     user: {
       username: resp.data.user.username,
