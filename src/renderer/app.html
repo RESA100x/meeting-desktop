@@ -797,10 +797,6 @@
     </button>
   </nav>
   <aside class="sidebar">
-    <div class="brand">
-      <div class="brand-logo">ر</div>
-      <div class="brand-name">رضوان</div>
-    </div>
     <div id="user-card" class="user-card hidden">
       <div class="user-avatar" id="user-avatar">؟</div>
       <div class="user-info">
@@ -4086,6 +4082,18 @@ function adminPersonName(name, id){
   return String(name || '').trim();
 }
 
+function adminUserOptions(){
+  var byId = {};
+  (adminState.users || []).forEach(function(u){
+    byId[String(u.id)] = { userId: u.id, username: u.username, displayName: u.displayName || u.username };
+  });
+  (adminState.workspaces || []).forEach(function(w){
+    var k = String(w.userId);
+    if(!byId[k]) byId[k] = { userId: w.userId, username: w.username, displayName: w.displayName || w.username };
+  });
+  return Object.keys(byId).map(function(k){ return byId[k]; });
+}
+
 function adminCollectRows(){
   var today = formatJalali(todayJalali());
   var rows = [];
@@ -4227,8 +4235,8 @@ function renderAdminDashboard(){
   var personList = Object.keys(persons).sort(function(a,b){ return a.localeCompare(b,'fa'); });
 
   var userSel = el('select'), personSel = el('select'), statusSel = el('select');
-  fillSelect(userSel, [['','همه کاربران']].concat(adminState.workspaces.map(function(w){
-    return [String(w.userId), (w.displayName || w.username) + ' (' + w.username + ')'];
+  fillSelect(userSel, [['','همه کاربران']].concat(adminUserOptions().map(function(u){
+    return [String(u.userId), (u.displayName || u.username) + ' (' + u.username + ')'];
   })), adminState.filterUser);
   fillSelect(personSel, [['','همه افراد']].concat(personList.map(function(p){ return [p,p]; })), adminState.filterPerson);
   fillSelect(statusSel, [['','همه وضعیت‌ها']].concat(RESOLUTION_STATUS), adminState.filterStatus);
@@ -4416,7 +4424,11 @@ function renderManagerView(){
 
 function renderManagerDashboard(root){
   var rows = adminCollectRows();
-  var allUsers = adminState.workspaces || [];
+  var allUsers = adminUserOptions().map(function(u){
+    var ws = null;
+    for(var i=0;i<(adminState.workspaces || []).length;i++) if(String(adminState.workspaces[i].userId) === String(u.userId)) ws = adminState.workspaces[i];
+    return { userId: u.userId, username: u.username, displayName: u.displayName || u.username, data: ws ? ws.data : null, updatedAt: ws ? ws.updatedAt : null };
+  });
 
   var persons = {};
   rows.forEach(function(x){
