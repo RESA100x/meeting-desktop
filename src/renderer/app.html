@@ -859,14 +859,13 @@
   <div class="login-card">
     <div class="login-logo">ر</div>
     <h1>ورود به رضوان</h1>
-    <p class="sub">برای همگام‌سازی با سرور داخلی و دریافت چارت افراد، با حساب کاربری خود وارد شوید. اگر سرور در دسترس نیست می‌توانید آفلاین کار کنید.</p>
+    <p class="sub">با حساب کاربری خود وارد شوید. اگر سرور در دسترس نباشد، با همان نام کاربری و رمزی که قبلاً روی این سیستم وارد شده‌اید می‌توانید آفلاین وارد شوید؛ داده‌ها پس از اتصال به سرور ارسال می‌شوند.</p>
     <label class="field"><span>آدرس سرور</span><input id="login-server" type="text" placeholder="http://server-ip:8787" dir="ltr" autocomplete="off"></label>
     <label class="field"><span>نام کاربری</span><input id="login-username" type="text" autocomplete="username" dir="ltr"></label>
     <label class="field"><span>رمز عبور</span><input id="login-password" type="password" autocomplete="current-password" dir="ltr"></label>
     <div id="login-error" class="login-error"></div>
     <div class="login-actions">
-      <button id="login-submit" type="button" class="primary">ورود به سرور</button>
-      <button id="login-offline" type="button">ورود آفلاین (بدون سرور)</button>
+      <button id="login-submit" type="button" class="primary">ورود</button>
     </div>
     <div class="login-foot">اطلاعات شما روی همین سیستم ذخیره می‌شود و پس از ورود، در صورت اتصال به سرور به‌صورت خودکار همگام می‌شود. نام کاربری و رمز را از مدیر سیستم دریافت کنید.</div>
   </div>
@@ -889,7 +888,7 @@
 var PERSIAN_MONTHS = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور',
                      'مهر','آبان','آذر','دی','بهمن','اسفند'];
 var PERSIAN_WEEKDAYS = ['ش','ی','د','س','چ','پ','ج'];
-var APP_VERSION = '2.1.1';
+var APP_VERSION = '2.2.0';
 
 var MEETING_STATUS = [
   ['planned','برنامه‌ریزی‌شده'],
@@ -3792,7 +3791,9 @@ document.head.appendChild(printStyle);
    SYNC SERVER + MANAGEMENT
    ============================================================ */
 var SERVER_URL_KEY = 'mm_server_url';
-var syncState = { serverUrl:'', loggedIn:false, user:null, serverRevision:0, lastSyncAt:null, lastError:null, dirty:false, lastLocalEditAt:null };
+var syncState = { serverUrl:'', loggedIn:false, online:false, user:null, serverRevision:0, lastSyncAt:null, lastError:null, dirty:false, lastLocalEditAt:null };
+var pendingPassword = '';
+var reconnectInFlight = false;
 var syncTimer = null;
 var syncInFlight = false;
 
@@ -3871,10 +3872,18 @@ function renderSyncStatusUI(){
   var box = $('#sync-status');
   if(!box) return;
   box.className = 'sync-status';
-  if(!syncState.serverUrl){
-    box.textContent = 'آفلاین — سرور تنظیم نشده';
-  } else if(!syncState.loggedIn){
-    box.textContent = 'آفلاین — وارد حساب سرور نشده‌اید';
+  box.style.cursor = '';
+  box.onclick = null;
+  if(!syncState.loggedIn){
+    box.textContent = 'وارد نشده‌اید';
+  } else if(!syncState.online){
+    box.textContent = 'آفلاین: ' + (syncState.user.displayName || syncState.user.username) + ' — متصل به سرور نیست';
+    if(syncState.dirty) box.textContent += ' — در انتظار ارسال';
+    if(!pendingPassword && !reconnectInFlight){
+      box.textContent += ' — برای اتصال کلیک کنید';
+      box.style.cursor = 'pointer';
+      box.onclick = function(){ openReconnectModal(); };
+    }
   } else {
     box.classList.add('online');
     box.textContent = 'متصل: ' + (syncState.user.displayName || syncState.user.username) +
@@ -3901,6 +3910,11 @@ function scheduleSync(){
 
 async function pushToServer(){
   if(!syncState.loggedIn || syncInFlight) return;
+  if(!syncState.online){
+    syncState.dirty = true;
+    renderSyncStatusUI();
+    return;
+  }
   syncInFlight = true;
   var result = null;
   try{
@@ -3922,11 +3936,77 @@ async function pushToServer(){
 
 function startSyncRetry(){
   setInterval(function(){
-    if(syncState.loggedIn && syncState.dirty && !syncInFlight) pushToServer();
+    if(!syncState.loggedIn) return;
+    if(syncState.online){
+      if(syncState.dirty && !syncInFlight) pushToServer();
+    } else {
+      reconnectToServer();
+    }
   }, 30000);
   window.addEventListener('online', function(){
-    if(syncState.loggedIn && syncState.dirty && !syncInFlight) pushToServer();
+    if(!syncState.loggedIn) return;
+    if(syncState.online){
+      if(syncState.dirty && !syncInFlight) pushToServer();
+    } else {
+      reconnectToServer();
+    }
   });
+}
+
+async function reconnectToServer(){
+  if(!syncState.loggedIn || syncState.online || reconnectInFlight) return;
+  if(!pendingPassword) return;
+  reconnectInFlight = true;
+  try{
+    var st = await window.electronAPI.syncLogin(syncState.serverUrl, syncState.user.username, pendingPassword, false);
+    if(st && st.needsOfflineChoice){ reconnectInFlight = false; return; }
+    syncState = st;
+    renderSyncStatusUI();
+    try{ await refreshPeople(); }catch(e){}
+    if(syncState.online){
+      var remote = await window.electronAPI.syncPull();
+      var localHasData = state.meetings.length > 0;
+      if(remote && remote.data && localHasData){
+        showSyncChoiceModal(remote.data);
+      } else if(remote && remote.data && !localHasData){
+        applyServerData(remote.data);
+        await saveToStorage();
+      } else if(localHasData){
+        await pushToServer();
+      }
+    }
+    await refreshSyncStatus();
+  }catch(e){
+    /* still offline */
+  }
+  reconnectInFlight = false;
+}
+
+function openReconnectModal(){
+  if(!syncState.loggedIn || syncState.online) return;
+  var pw = el('input', { type:'password', placeholder:'رمز عبور', autocomplete:'current-password', dir:'ltr' });
+  var msg = el('div', { style:'font-size:12px;margin-top:10px;color:var(--muted)' });
+  var btn = el('button', { class:'primary', type:'button', text:'اتصال به سرور', onclick: async function(){
+    if(!pw.value){ msg.textContent = 'رمز عبور را وارد کنید.'; return; }
+    msg.style.color = 'var(--muted)';
+    msg.textContent = 'در حال اتصال…';
+    btn.disabled = true;
+    pendingPassword = pw.value;
+    await reconnectToServer();
+    btn.disabled = false;
+    if(syncState.online){ closeModal(); }
+    else { msg.style.color = 'var(--bad-ink)'; msg.textContent = syncState.lastError || 'اتصال برقرار نشد؛ دوباره تلاش کنید.'; }
+  } });
+  pw.addEventListener('keydown', function(e){ if(e.key === 'Enter') btn.click(); });
+  modalLayer.replaceChildren(el('div', { class:'modal-backdrop' }, [el('div', { class:'modal', role:'dialog', 'aria-modal':'true' }, [
+    el('h2', { text:'اتصال به سرور' }),
+    el('p', { text:'شما آفلاین وارد شده‌اید (' + (syncState.user.displayName || syncState.user.username) + '). برای اتصال به سرور و ارسال داده‌ها رمز عبور خود را وارد کنید.' }),
+    el('label', { class:'field' }, [el('span', { text:'رمز عبور' }), pw]),
+    el('div', { style:'margin-top:14px;display:flex;gap:8px' }, [btn, el('button', { type:'button', text:'بستن', onclick: closeModal })]),
+    msg
+  ])]));
+  modalLayer.classList.remove('hidden');
+  pw.focus();
 }
 
 function applyServerData(data){
@@ -4022,6 +4102,7 @@ async function doServerLogin(serverUrl, username, password, importOffline){
     return;
   }
   syncState = st;
+  pendingPassword = password || '';
   localStorage.setItem(SERVER_URL_KEY, st.serverUrl || serverUrl);
   renderSyncStatusUI();
   /* Main process switched to this user's local database; drop the previous user's in-memory state first. */
@@ -4034,15 +4115,17 @@ async function doServerLogin(serverUrl, username, password, importOffline){
   renderContacts();
   render();
   await refreshPeople();
-  var remote = await window.electronAPI.syncPull();
-  var localHasData = state.meetings.length > 0;
-  if(remote && remote.data && localHasData){
-    showSyncChoiceModal(remote.data);
-  } else if(remote && remote.data && !localHasData){
-    applyServerData(remote.data);
-    await saveToStorage();
-  } else if(localHasData){
-    await pushToServer();
+  if(syncState.online){
+    var remote = await window.electronAPI.syncPull();
+    var localHasData = state.meetings.length > 0;
+    if(remote && remote.data && localHasData){
+      showSyncChoiceModal(remote.data);
+    } else if(remote && remote.data && !localHasData){
+      applyServerData(remote.data);
+      await saveToStorage();
+    } else if(localHasData){
+      await pushToServer();
+    }
   }
   await refreshSyncStatus();
   hideLoginOverlay();
@@ -4050,14 +4133,17 @@ async function doServerLogin(serverUrl, username, password, importOffline){
 
 async function doServerLogout(){
   await window.electronAPI.syncLogout();
+  pendingPassword = '';
   await refreshSyncStatus();
   state.meetings = [];
   state.activeId = null;
   state.contacts = [];
   state.meetingTypes = [];
+  state.audit = [];
+  state.deletedMeetings = [];
+  resetMeetingSnapshots();
   state.view = 'editor';
   resetManagerState();
-  try{ await loadFromStorage(); }catch(e){ /* ignore */ }
   renderContacts();
   render();
   showLoginOverlay();
@@ -4095,7 +4181,6 @@ function bindLoginOverlay(){
     }
     btn.disabled = false;
   });
-  $('#login-offline').addEventListener('click', function(){ hideLoginOverlay(); });
   $('#login-password').addEventListener('keydown', function(e){ if(e.key === 'Enter') btn.click(); });
 }
 
@@ -4137,7 +4222,7 @@ function openChangePasswordModal(){
 function buildServerCard(){
   var body = el('div', { class:'card-body' });
   body.appendChild(el('p', { class:'settings-desc',
-    text:'اتصال اختیاری به سرور داخلی برای همگام‌سازی و داشبورد مدیریتی. پیش‌فرض برنامه کاملاً آفلاین است؛ تا وقتی آدرس سرور را وارد نکنید هیچ داده‌ای ارسال نمی‌شود.' }));
+    text:'اتصال به سرور داخلی برای همگام‌سازی و داشبورد مدیریتی. ورود با حساب کاربری انجام می‌شود؛ اگر سرور در دسترس نباشد، با همان حساب می‌توانید آفلاین وارد شوید و داده‌ها پس از اتصال ارسال می‌شوند.' }));
 
   var msg = el('div', { style:'font-size:12px;margin-top:8px;color:var(--muted)' });
 
@@ -4147,11 +4232,18 @@ function buildServerCard(){
       el('span', { text:' (' + syncRoleLabel(syncState.user.role) + ') — ' + syncState.serverUrl })
     ]));
     body.appendChild(el('p', { style:'margin:0 0 12px;font-size:12px;color:var(--muted)',
-      text:'آخرین همگام‌سازی: ' + fmtSyncDateTime(syncState.lastSyncAt) +
+      text: (syncState.online
+        ? ('آخرین همگام‌سازی: ' + fmtSyncDateTime(syncState.lastSyncAt))
+        : 'آفلاین — متصل به سرور نیست') +
         (syncState.dirty ? ' — تغییرات در انتظار ارسال' : '') +
         (syncState.lastError ? ' — ' + syncState.lastError : '') }));
     body.appendChild(el('div', { style:'display:flex;gap:8px;flex-wrap:wrap' }, [
-      el('button', { type:'button', class:'primary', text:'همگام‌سازی الان', onclick: async function(){
+      el('button', { type:'button', class:'primary', text: syncState.online ? 'همگام‌سازی الان' : 'اتصال به سرور', onclick: async function(){
+        if(!syncState.online){
+          if(pendingPassword){ msg.textContent = 'در حال اتصال…'; await reconnectToServer(); renderSettings(); }
+          else openReconnectModal();
+          return;
+        }
         msg.textContent = 'در حال همگام‌سازی…';
         await pushToServer();
         await refreshSyncStatus();

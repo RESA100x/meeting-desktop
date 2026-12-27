@@ -4,6 +4,7 @@ import initSqlJs from 'sql.js';
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
+import crypto from 'crypto';
 
 const APP_NAME = 'رضوان';
 const APP_ID = 'com.resa.meeting-desktop';
@@ -31,7 +32,7 @@ function getDbPath(): string {
 function profileUsername(): string {
   try {
     const cfg = readSyncConfig();
-    if (cfg.token && cfg.user && cfg.user.username) return cfg.user.username;
+    if (cfg.user && cfg.user.username) return cfg.user.username;
   } catch {
     /* ignore */
   }
@@ -434,7 +435,8 @@ function syncStatus() {
   const cfg = readSyncConfig();
   return {
     serverUrl: cfg.serverUrl,
-    loggedIn: Boolean(cfg.token && cfg.user),
+    loggedIn: Boolean(cfg.user),
+    online: Boolean(cfg.token && cfg.user),
     user: cfg.user,
     serverRevision: cfg.serverRevision,
     lastSyncAt: cfg.lastSyncAt,
@@ -442,6 +444,63 @@ function syncStatus() {
     dirty: cfg.dirty,
     lastLocalEditAt: cfg.lastLocalEditAt,
   };
+}
+
+/* ---------------- cached credentials (offline login) ---------------- */
+
+interface CachedCredential {
+  salt: string;
+  hash: string;
+  displayName: string;
+  role: string;
+  updatedAt: string;
+}
+
+function credentialsPath(): string {
+  return path.join(getDataDir(), 'credentials.json');
+}
+
+function readCredentials(): Record<string, CachedCredential> {
+  try {
+    const raw = JSON.parse(fs.readFileSync(credentialsPath(), 'utf-8'));
+    return raw && typeof raw === 'object' ? raw : {};
+  } catch {
+    return {};
+  }
+}
+
+function hashLocalPassword(password: string, salt: string): string {
+  return crypto.scryptSync(String(password), salt, 64).toString('hex');
+}
+
+function saveCachedCredential(username: string, password: string, displayName: string, role: string): void {
+  try {
+    const map = readCredentials();
+    const salt = crypto.randomBytes(16).toString('hex');
+    map[username] = {
+      salt,
+      hash: hashLocalPassword(password, salt),
+      displayName: displayName || username,
+      role: role || 'user',
+      updatedAt: new Date().toISOString(),
+    };
+    fs.writeFileSync(credentialsPath(), JSON.stringify(map, null, 2), 'utf-8');
+  } catch {
+    /* ignore */
+  }
+}
+
+function verifyCachedCredential(username: string, password: string): CachedCredential | null {
+  const entry = readCredentials()[username];
+  if (!entry || !entry.salt || !entry.hash) return null;
+  try {
+    const actual = Buffer.from(hashLocalPassword(password, entry.salt), 'hex');
+    const expected = Buffer.from(entry.hash, 'hex');
+    if (actual.length !== expected.length || !crypto.timingSafeEqual(actual, expected)) return null;
+    return entry;
+  } catch {
+    return null;
+  }
 }
 
 function normalizeServerUrl(raw: string): string {
@@ -545,7 +604,39 @@ ipcMain.handle('sync-login', async (_event, { serverUrl, username, password, imp
   const cfg = readSyncConfig();
   cfg.serverUrl = url;
   writeSyncConfig(cfg);
-  const resp = await serverRequest('POST', '/api/auth/login', { username, password }, '');
+  let resp: ServerResponse | null = null;
+  try {
+    resp = await serverRequest('POST', '/api/auth/login', { username, password }, '');
+  } catch (err) {
+    /* Server unreachable: allow offline login with credentials cached from a previous online login. */
+    const cached = verifyCachedCredential(username, password);
+    if (!cached) {
+      if (readCredentials()[username]) {
+        throw new Error('نام کاربری یا رمز عبور درست نیست.');
+      }
+      throw new Error(
+        'سرور در دسترس نیست و ورود آفلاین برای این حساب ممکن نیست؛ برای ورود آفلاین باید قبلاً یک‌بار روی این سیستم با اتصال به سرور وارد شده باشید. (' +
+          errorMessage(err) +
+          ')',
+      );
+    }
+    const prev = readSyncConfig();
+    const sameUser = prev.user && prev.user.username === username;
+    const offlineCfg: SyncConfig = {
+      serverUrl: url,
+      token: '',
+      user: { username, displayName: cached.displayName || username, role: cached.role || 'user' },
+      serverRevision: sameUser ? prev.serverRevision : 0,
+      lastSyncAt: sameUser ? prev.lastSyncAt : null,
+      lastError: 'آفلاین — سرور در دسترس نیست؛ پس از اتصال، داده‌ها ارسال می‌شوند.',
+      dirty: sameUser ? prev.dirty : false,
+      lastLocalEditAt: sameUser ? prev.lastLocalEditAt : null,
+    };
+    writeSyncConfig(offlineCfg);
+    await ensureUserDb(username, importOffline);
+    await reloadDatabase();
+    return syncStatus();
+  }
   if (!resp.ok) {
     throw new Error(serverErrorText(resp));
   }
@@ -566,25 +657,30 @@ ipcMain.handle('sync-login', async (_event, { serverUrl, username, password, imp
     lastLocalEditAt: sameUser ? previous.lastLocalEditAt : null,
   };
   writeSyncConfig(next);
-  /* Switch local database to this user's profile. On first login, copy the shared offline DB only
-     when the user confirmed it belongs to them. */
-  const userDb = path.join(getDataDir(), 'meeting-data-' + safeProfileName(next.user!.username) + '.sqlite3');
+  saveCachedCredential(next.user!.username, password, next.user!.displayName, next.user!.role);
+  await ensureUserDb(next.user!.username, importOffline);
+  await reloadDatabase();
+  return syncStatus();
+});
+
+/* Switch local database to this user's profile. On first login, copy the shared offline DB only
+   when the user confirmed it belongs to them. */
+async function ensureUserDb(username: string, importOffline?: boolean): Promise<void> {
+  const userDb = path.join(getDataDir(), 'meeting-data-' + safeProfileName(username) + '.sqlite3');
   const defaultDb = path.join(getDataDir(), 'meeting-data.sqlite3');
   if (!fs.existsSync(userDb) && importOffline === true && fs.existsSync(defaultDb)) {
     try {
       fs.copyFileSync(defaultDb, userDb);
       fs.writeFileSync(
         path.join(getDataDir(), 'offline-imported.json'),
-        JSON.stringify({ username: next.user!.username, at: new Date().toISOString() }),
+        JSON.stringify({ username, at: new Date().toISOString() }),
         'utf-8',
       );
     } catch {
       /* ignore */
     }
   }
-  await reloadDatabase();
-  return syncStatus();
-});
+}
 
 ipcMain.handle('sync-logout', async () => {
   const cfg = readSyncConfig();
@@ -630,6 +726,7 @@ async function handleSessionInvalidated(): Promise<void> {
 }
 
 ipcMain.handle('sync-pull', async () => {
+  if (!readSyncConfig().token) throw new Error('آفلاین هستید؛ پس از اتصال به سرور دریافت انجام می‌شود.');
   const resp = await serverRequest('GET', '/api/workspace');
   if (resp.status === 401) {
     await handleSessionInvalidated();
@@ -650,7 +747,7 @@ ipcMain.handle('sync-pull', async () => {
 
 ipcMain.handle('sync-push', async (_event, { data }: { data: any }) => {
   const cfg = readSyncConfig();
-  if (!cfg.token) throw new Error('ابتدا وارد حساب کاربری شوید.');
+  if (!cfg.token) throw new Error('آفلاین هستید؛ پس از اتصال به سرور ارسال می‌شود.');
   if (!data || data.format !== 'resa-meeting-minutes' || !Array.isArray(data.meetings)) {
     throw new Error('ساختار داده نامعتبر است.');
   }
@@ -752,6 +849,8 @@ ipcMain.handle('server-health', async () => {
 ipcMain.handle('change-password', async (_event, payload: { currentPassword: string; newPassword: string }) => {
   const resp = await serverRequest('POST', '/api/me/password', payload);
   if (!resp.ok) throw new Error(serverErrorText(resp));
+  const cfg = readSyncConfig();
+  if (cfg.user) saveCachedCredential(cfg.user.username, payload.newPassword, cfg.user.displayName, cfg.user.role);
   return { ok: true };
 });
 
