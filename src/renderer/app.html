@@ -307,18 +307,29 @@
     display:flex;align-items:center;justify-content:center;padding:24px;
     overflow:hidden;
   }
-  /* پس‌زمینهٔ متحرک صفحهٔ ورود: لکه‌های رنگی شناور + پترن نشان رضوان */
-  .login-bg{position:absolute;inset:0;overflow:hidden;pointer-events:none}
-  .login-blob{position:absolute;border-radius:50%;filter:blur(70px);opacity:.55;animation:blobDrift 20s ease-in-out infinite alternate}
-  .login-blob.b1{width:420px;height:420px;background:#BFE9DC;top:-140px;right:-90px}
-  .login-blob.b2{width:380px;height:380px;background:#F3E3BC;bottom:-150px;left:-110px;animation-duration:24s;animation-delay:-7s}
-  .login-blob.b3{width:300px;height:300px;background:#CFE3F2;top:38%;left:52%;animation-duration:28s;animation-delay:-12s}
-  .login-pattern{position:absolute;inset:-70px;display:grid;grid-template-columns:repeat(auto-fill,minmax(108px,1fr));gap:30px;align-content:center;justify-items:center}
-  .login-pattern svg{width:46px;height:46px;display:block;opacity:.09;animation:markFloat 9s ease-in-out infinite}
-  @keyframes blobDrift{from{transform:translate(0,0) scale(1)}to{transform:translate(-46px,34px) scale(1.14)}}
-  @keyframes markFloat{
-    0%,100%{transform:translateY(0) rotate(0deg);opacity:.07}
-    50%{transform:translateY(-12px) rotate(9deg);opacity:.17}
+  /* پس‌زمینهٔ متحرک صفحهٔ ورود: لکه‌های نرم + پترن نشان رضوان.
+     انیمیشن‌ها فقط روی transform هستند (کامپوزیتی و سبک) تا تایپ/ورودی روی سیستم‌های ضعیف کند نشود. */
+  .login-bg{position:absolute;inset:0;overflow:hidden;pointer-events:none;contain:paint}
+  .login-blob{position:absolute;border-radius:50%;will-change:transform;animation:blobDrift 26s ease-in-out infinite alternate}
+  .login-blob.b1{width:560px;height:560px;top:-210px;right:-170px;
+    background:radial-gradient(circle at 50% 50%,rgba(191,233,220,.85) 0%,rgba(191,233,220,.40) 46%,rgba(191,233,220,0) 72%)}
+  .login-blob.b2{width:520px;height:520px;bottom:-240px;left:-190px;animation-duration:34s;animation-delay:-9s;
+    background:radial-gradient(circle at 50% 50%,rgba(243,227,188,.90) 0%,rgba(243,227,188,.38) 46%,rgba(243,227,188,0) 72%)}
+  .login-blob.b3{width:440px;height:440px;top:34%;left:48%;animation-duration:42s;animation-delay:-16s;
+    background:radial-gradient(circle at 50% 50%,rgba(207,227,242,.80) 0%,rgba(207,227,242,.32) 46%,rgba(207,227,242,0) 72%)}
+  /* پترن: یک لایهٔ ثابت که آرام جابه‌جا می‌شود (نه ۴۸ انیمیشن جدا) */
+  .login-pattern{position:absolute;left:-14%;right:-14%;top:-14%;bottom:-14%;
+    display:grid;grid-template-columns:repeat(6,1fr);grid-auto-rows:1fr;align-items:center;justify-items:center;gap:26px;
+    will-change:transform;animation:patternDrift 90s linear infinite}
+  .login-pattern svg{width:42px;height:42px;display:block;opacity:.085}
+  @keyframes blobDrift{
+    0%{transform:translate3d(0,0,0) scale(1)}
+    100%{transform:translate3d(-40px,30px,0) scale(1.12)}
+  }
+  @keyframes patternDrift{
+    0%{transform:translate3d(0,0,0) rotate(0deg)}
+    50%{transform:translate3d(-28px,20px,0) rotate(3.5deg)}
+    100%{transform:translate3d(0,0,0) rotate(0deg)}
   }
   .login-card{
     width:100%;max-width:420px;background:var(--card);border:1px solid var(--line);
@@ -328,17 +339,17 @@
   .login-card .login-logo{
     width:66px;height:66px;border-radius:19px;margin-bottom:14px;
     background:linear-gradient(145deg,#FFFDF7,#F7EED9);border:1px solid #EAD9B0;
-    box-shadow:0 10px 24px rgba(184,134,43,.20), inset 0 1px 0 #fff;
+    box-shadow:0 12px 26px rgba(184,134,43,.22), inset 0 1px 0 #fff;
     display:flex;align-items:center;justify-content:center;
     animation:logoBreath 3.8s ease-in-out infinite;
   }
   .login-card .login-logo svg{width:44px;height:44px;display:block}
   @keyframes logoBreath{
-    0%,100%{transform:translateY(0);box-shadow:0 10px 24px rgba(184,134,43,.18), inset 0 1px 0 #fff}
-    50%{transform:translateY(-4px);box-shadow:0 16px 32px rgba(184,134,43,.28), inset 0 1px 0 #fff}
+    0%,100%{transform:translate3d(0,0,0)}
+    50%{transform:translate3d(0,-4px,0)}
   }
   @media (prefers-reduced-motion: reduce){
-    .login-pattern svg,.login-blob,.login-card .login-logo{animation:none}
+    .login-pattern,.login-blob,.login-card .login-logo{animation:none}
   }
   .login-card h1{margin:0 0 4px;font-size:19px}
   .login-card .sub{color:var(--muted);font-size:12.5px;margin:0 0 18px;line-height:1.7}
@@ -1116,7 +1127,7 @@
 var PERSIAN_MONTHS = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور',
                      'مهر','آبان','آذر','دی','بهمن','اسفند'];
 var PERSIAN_WEEKDAYS = ['ش','ی','د','س','چ','پ','ج'];
-var APP_VERSION = '2.10.2';
+var APP_VERSION = '2.10.3';
 
 var MEETING_STATUS = [
   ['planned','برنامه‌ریزی‌شده'],
@@ -1773,8 +1784,17 @@ function attachDateInput(input){
       input.dispatchEvent(new Event('change', { bubbles:true }));
     });
   }
-  input.addEventListener('focus', open);
   input.addEventListener('click', open);
+  /* بازکردن با «کلیک» یا کلید، نه با رویداد focus.
+     بازکردن روی focus باعث می‌شد هر بار که پنجره دوباره فوکوس می‌گرفت
+     (یا برنامه فیلد را برنامه‌ای فوکوس می‌کرد) پاپاور دوباره باز شود و
+     پس‌زمینهٔ آن، اولین کلیک کاربر در کل برنامه را ببلعد و تایپ بی‌اثر شود. */
+  input.addEventListener('keydown', function(e){
+    if(e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown'){
+      e.preventDefault();
+      open();
+    }
+  });
 }
 function attachTimeInput(input){
   input.classList.add('pickable','time');
@@ -1784,8 +1804,13 @@ function attachTimeInput(input){
       input.dispatchEvent(new Event('change', { bubbles:true }));
     });
   }
-  input.addEventListener('focus', open);
   input.addEventListener('click', open);
+  input.addEventListener('keydown', function(e){
+    if(e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown'){
+      e.preventDefault();
+      open();
+    }
+  });
 }
 
 /* ============================================================
@@ -5459,20 +5484,45 @@ function showLoginOverlay(){
   var u = $('#login-username');
   var p = $('#login-password');
   var rem = $('#login-remember');
+  var focusLogin = function(){
+    focusFirstLoginField();
+    /* اگر عنصر در همان لحظه آمادهٔ گرفتن فوکوس نبود (پس از باز شدن لایه یا
+       برگشتن فوکوس ویندوز)، یک بار دیگر با تأخیر کوتاه تلاش می‌کنیم. */
+    setTimeout(focusFirstLoginField, 150);
+  };
   /* پر کردن خودکار نام کاربری و رمز از ورود ذخیره‌شده روی این سیستم */
   if(window.electronAPI.loginGetSaved){
     window.electronAPI.loginGetSaved().then(function(saved){
-      if(!saved) return;
-      if(saved.serverUrl && urlInput && !urlInput.value) urlInput.value = saved.serverUrl;
-      if(saved.username && u && !u.value) u.value = saved.username;
-      if(saved.password && p && !p.value) p.value = saved.password;
-      if(rem) rem.checked = saved.remember !== false;
-      var btn = $('#login-submit');
-      if(u && u.value && p && p.value){ if(btn) btn.focus(); }
-      else if(u && u.value && p){ p.focus(); }
-      else if(u){ u.focus(); }
-    }).catch(function(){ if(u) u.focus(); });
-  } else if(u) u.focus();
+      if(saved){
+        if(saved.serverUrl && urlInput && !urlInput.value) urlInput.value = saved.serverUrl;
+        if(saved.username && u && !u.value) u.value = saved.username;
+        if(saved.password && p && !p.value) p.value = saved.password;
+        if(rem) rem.checked = saved.remember !== false;
+      }
+      /* حتی وقتی چیزی ذخیره نشده باشد هم باید فیلد نام کاربری فوکوس بگیرد،
+         وگرنه کاربر تایپ می‌کند و هیچ اتفاقی نمی‌افتد. */
+      focusLogin();
+    }).catch(focusLogin);
+  } else focusLogin();
+}
+
+function loginOverlayVisible(){
+  var ov = $('#login-overlay');
+  return !!ov && !ov.classList.contains('hidden');
+}
+
+/* فوکوس را همیشه روی یک «فیلد ورودی» می‌برد و هرگز روی دکمه.
+   اگر روی دکمه فوکوس بماند، هر تایپی بی‌اثر می‌شود. وقتی رمز از قبل پر
+   است متن آن انتخاب می‌شود تا اولین تایپ، مقدار قبلی را جایگزین کند. */
+function focusFirstLoginField(){
+  if(!loginOverlayVisible()) return;
+  var u = $('#login-username');
+  var p = $('#login-password');
+  if(p && u && u.value && p.value){
+    p.focus();
+    try{ p.setSelectionRange(0, p.value.length); }catch(e){}
+  } else if(u && u.value && p){ p.focus(); }
+  else if(u){ u.focus(); }
 }
 
 function hideLoginOverlay(){
@@ -7786,19 +7836,82 @@ async function init(){
 
   bindLoginOverlay();
 
-  /* پترن متحرک نشان رضوان در پس‌زمینهٔ صفحهٔ ورود */
+  /* بستن پاپاور/مودال با Escape — پیش‌تر هیچ راه صفحه‌کلیدی برای بستن نبود و
+     اگر کاربر متوجه نمی‌شد باید با ماوس بیرون را می‌زد. */
+  document.addEventListener('keydown', function(e){
+    if(e.key !== 'Escape') return;
+    var pl = $('#popover-layer');
+    if(pl && !pl.classList.contains('hidden')){ closePopover(); return; }
+    var ml = $('#modal-layer');
+    if(ml && !ml.classList.contains('hidden')) closeModal();
+  }, true);
+
+  /* اگر پنجره فوکوس را از دست بدهد، پاپاور باز را می‌بندیم تا بعد از برگشتن
+     فوکوس، پس‌زمینهٔ آن روی همه‌چیز نماند. */
+  window.addEventListener('blur', function(){ closePopover(); });
+
+  /* ایمنی فوکوس/کلیک:
+     ۱) اگر کلیک روی پس‌زمینهٔ پاپاور یا مودال بیفتد، لایه را می‌بندیم و همان
+        کلیک را به فیلد زیرین منتقل می‌کنیم؛ وگرنه کلیک روی پس‌زمینه فقط لایه را
+        می‌بست و فیلدِ زیرین فوکوس نمی‌گرفت و تایپ کاربر بی‌اثر می‌شد.
+     ۲) کلیک روی هر فیلد ورودی، فوکوس را مستقیماً به همان فیلد می‌دهد. */
+  var backdropGuard = false;
+  document.addEventListener('pointerdown', function(e){
+    var t = e.target;
+    if(!t || !t.classList) return;
+    backdropGuard = false;
+    var isPop = t.classList.contains('popover-backdrop');
+    var isMod = t.classList.contains('modal-backdrop');
+    if(isPop || isMod){
+      e.preventDefault();
+      e.stopPropagation();
+      backdropGuard = true;
+      if(isPop) closePopover(); else closeModal();
+      var under = document.elementFromPoint(e.clientX, e.clientY);
+      var f2 = under && under.closest ? under.closest('input, textarea') : null;
+      if(f2 && !f2.disabled && !f2.readOnly && f2.type !== 'file'){
+        f2.focus();
+        try{ if(f2.setSelectionRange) f2.setSelectionRange(f2.value.length, f2.value.length); }catch(err){}
+      }
+      return;
+    }
+    /* کلیک بیرون از پاپاورِ باز → پاپاور بسته می‌شود تا روی محتوای قدیمی/بی‌ربط نماند
+       (مثلاً وقتی کاربر بدون انتخاب تاریخ سراغ کار دیگری می‌رود). */
+    var pl = document.querySelector('#popover-layer');
+    if(pl && !pl.classList.contains('hidden') && !t.closest('#popover-layer')) closePopover();
+    var f = t.closest('input, textarea');
+    if(!f || f.disabled || f.readOnly || f.type === 'file') return;
+    if(document.activeElement !== f) f.focus();
+  }, true);
+  /* کلیکِ همان لایهٔ بسته‌شده را بی‌اثر می‌کنیم تا روی عنصر زیرین چیزی فعال نشود. */
+  document.addEventListener('click', function(e){
+    if(!backdropGuard) return;
+    backdropGuard = false;
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
+
+  /* اگر پنجره دوباره فوکوس گرفت و روی هیچ فیلدی نبود (مثلاً با Task Scheduler
+     در استارتاپ بالا آمده و ویندوز فوکوس را به برنامهٔ دیگری داده)، فوکوس را
+     به فیلد ورود برمی‌گردانیم تا تایپ کار کند. */
+  window.addEventListener('focus', function(){
+    if(!loginOverlayVisible()) return;
+    var a = document.activeElement;
+    if(a && a.tagName === 'INPUT') return;
+    focusFirstLoginField();
+  });
+
+  /* پترن نشان رضوان در پس‌زمینهٔ صفحهٔ ورود (۲۴ نشان ثابت؛ خود لایه آرام حرکت می‌کند) */
   (function buildLoginPattern(){
     var box = $('#login-pattern');
     if(!box) return;
     var frag = document.createDocumentFragment();
-    for(var i = 0; i < 48; i++){
+    for(var i = 0; i < 24; i++){
       var s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
       s.setAttribute('aria-hidden', 'true');
       var u = document.createElementNS('http://www.w3.org/2000/svg', 'use');
       u.setAttribute('href', '#rezvan-mark');
       s.appendChild(u);
-      s.style.animationDelay = (-((i * 173) % 9000)) + 'ms';
-      s.style.animationDuration = (8 + (i % 5)) + 's';
       frag.appendChild(s);
     }
     box.appendChild(frag);

@@ -215,6 +215,18 @@ function createWindow(): void {
     mainWindow.show();
     mainWindow.focus();
     mainWindow.webContents.focus();
+    /* روی ویندوز، وقتی برنامه از Task Scheduler در استارتاپ بالا می‌آید،
+       اولین درخواست فوکوس معمولاً رد می‌شود و پنجره در پس‌زمینه می‌ماند؛
+       آن‌وقت کاربر نمی‌تواند داخل فیلدها تایپ کند. یک درخواست با steal و
+       یک تلاش تأخیری، فوکوس را قفل می‌کند. */
+    try { app.focus({ steal: true }); } catch { /* not fatal */ }
+    const win = mainWindow;
+    setTimeout(() => {
+      if (!win || win.isDestroyed()) return;
+      if (!win.isFocused()) win.focus();
+      if (!win.webContents.isFocused()) win.webContents.focus();
+      try { app.focus({ steal: true }); } catch { /* not fatal */ }
+    }, 400);
   });
   /* Make sure keyboard focus always lands inside the page when the window is activated. */
   const focusPage = () => {
