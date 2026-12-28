@@ -200,6 +200,8 @@ function openDb(cfg) {
   ensureColumn(db, 'people', 'unit_id', 'unit_id INTEGER');
   ensureColumn(db, 'people', 'position_id', 'position_id INTEGER');
   ensureColumn(db, 'people', 'user_id', 'user_id INTEGER');
+  ensureColumn(db, 'phonebook', 'birth_date', "birth_date TEXT NOT NULL DEFAULT ''");
+  ensureColumn(db, 'phonebook', 'dates', "dates TEXT NOT NULL DEFAULT '[]'");
   seedPeople(db);
   return db;
 }
@@ -776,11 +778,32 @@ function cleanTags(value) {
   return out;
 }
 
+/* تاریخ‌های خاص هر مخاطب: [{ label, date }] — تاریخ‌ها به‌صورت رشته (مثلاً 1370/05/12) نگه‌داری می‌شوند. */
+function cleanDates(value) {
+  const list = Array.isArray(value) ? value : [];
+  const seen = new Set();
+  const out = [];
+  for (const item of list) {
+    const raw = typeof item === 'string' ? { date: item } : (item || {});
+    const label = String(raw.label || '').trim().slice(0, 60);
+    const date = String(raw.date || '').trim().slice(0, 40);
+    if (!date) continue;
+    const key = normalizeName(label) + '|' + date;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ label: label || 'تاریخ', date });
+    if (out.length >= 20) break;
+  }
+  return out;
+}
+
 function publicPhonebookEntry(db, row) {
   const phones = db.prepare('SELECT id, label, number FROM phonebook_numbers WHERE entry_id = ? ORDER BY id').all(row.id)
     .map((p) => ({ id: p.id, label: p.label, number: p.number }));
   let tags = [];
   try { tags = JSON.parse(row.tags || '[]'); } catch { tags = []; }
+  let dates = [];
+  try { dates = JSON.parse(row.dates || '[]'); } catch { dates = []; }
   return {
     id: row.id,
     name: row.name,
@@ -791,6 +814,8 @@ function publicPhonebookEntry(db, row) {
     address: row.address,
     notes: row.notes,
     tags: Array.isArray(tags) ? tags : [],
+    birthDate: row.birth_date || '',
+    dates: Array.isArray(dates) ? dates : [],
     phones,
     createdBy: row.created_by_name || '',
     updatedBy: row.updated_by_name || '',
@@ -1430,9 +1455,9 @@ function makeApp(cfg, db, tlsInfo) {
       const ts = nowIso();
       const actorName = user.displayName || user.username || '';
       const info = db.prepare(`
-        INSERT INTO phonebook (name, org, position, kind, email, address, notes, tags,
+        INSERT INTO phonebook (name, org, position, kind, email, address, notes, tags, birth_date, dates,
           created_by, updated_by, created_by_name, updated_by_name, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
         name,
         String(body.org || '').trim().slice(0, 120),
@@ -1442,6 +1467,8 @@ function makeApp(cfg, db, tlsInfo) {
         String(body.address || '').trim().slice(0, 200),
         String(body.notes || '').trim().slice(0, 1000),
         JSON.stringify(cleanTags(body.tags)),
+        String(body.birthDate || '').trim().slice(0, 40),
+        JSON.stringify(cleanDates(body.dates)),
         user.id, user.id, actorName, actorName, ts, ts,
       );
       const entryId = Number(info.lastInsertRowid);
@@ -1486,6 +1513,7 @@ function makeApp(cfg, db, tlsInfo) {
       fillIfEmpty('position', String(body.position || '').slice(0, 120));
       fillIfEmpty('email', String(body.email || '').slice(0, 120));
       fillIfEmpty('address', String(body.address || '').slice(0, 200));
+      fillIfEmpty('birth_date', String(body.birthDate || '').slice(0, 40));
       let notes = String(row.notes || '');
       const incomingNotes = String(body.notes || '').trim().slice(0, 1000);
       if (incomingNotes && notes.indexOf(incomingNotes) === -1) notes = notes ? (notes + '\n' + incomingNotes) : incomingNotes;
@@ -1501,6 +1529,11 @@ function makeApp(cfg, db, tlsInfo) {
       const mergedTags = cleanTags(tags.concat(Array.isArray(body.tags) ? body.tags : []));
       updates.push('tags = ?');
       params.push(JSON.stringify(mergedTags));
+      let dates = [];
+      try { dates = JSON.parse(row.dates || '[]'); } catch { dates = []; }
+      const mergedDates = cleanDates((Array.isArray(dates) ? dates : []).concat(Array.isArray(body.dates) ? body.dates : []));
+      updates.push('dates = ?');
+      params.push(JSON.stringify(mergedDates));
       updates.push('updated_at = ?', 'updated_by = ?', 'updated_by_name = ?');
       params.push(ts, user.id, user.displayName || user.username || '', entryId);
       db.prepare('UPDATE phonebook SET ' + updates.join(', ') + ' WHERE id = ?').run(...params);
@@ -1530,6 +1563,8 @@ function makeApp(cfg, db, tlsInfo) {
         if (typeof body.address === 'string') { updates.push('address = ?'); params.push(body.address.trim().slice(0, 200)); }
         if (typeof body.notes === 'string') { updates.push('notes = ?'); params.push(body.notes.trim().slice(0, 1000)); }
         if (body.tags !== undefined) { updates.push('tags = ?'); params.push(JSON.stringify(cleanTags(body.tags))); }
+        if (typeof body.birthDate === 'string') { updates.push('birth_date = ?'); params.push(body.birthDate.trim().slice(0, 40)); }
+        if (body.dates !== undefined) { updates.push('dates = ?'); params.push(JSON.stringify(cleanDates(body.dates))); }
         let phonesToSet = null;
         if (body.phones !== undefined) {
           phonesToSet = cleanPhones(body.phones);

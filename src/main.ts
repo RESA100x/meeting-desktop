@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, dialog, shell, Menu } from 'electron';
+import { app, BrowserWindow, ipcMain, dialog, shell, Menu, safeStorage } from 'electron';
 import { autoUpdater } from 'electron-updater';
 import initSqlJs from 'sql.js';
 import fs from 'fs';
@@ -579,6 +579,95 @@ function verifyCachedCredential(username: string, password: string): CachedCrede
   }
 }
 
+/* ---------------- «به خاطر سپردن» ورود ----------------
+   نام کاربری و رمز برای پر کردن خودکار صفحهٔ ورود و ورود مجدد بی‌صدا پس از بروزرسانی
+   نگه‌داری می‌شود؛ رمز با safeStorage (روی ویندوز: DPAPI) رمزنگاری می‌شود. */
+
+interface SavedLogin {
+  username: string;
+  password: string;
+  serverUrl: string;
+  remember: boolean;
+}
+
+function savedLoginPath(): string {
+  return path.join(getDataDir(), 'saved-login.json');
+}
+
+function readSavedLogin(): SavedLogin {
+  try {
+    const raw = JSON.parse(fs.readFileSync(savedLoginPath(), 'utf-8'));
+    let password = '';
+    if (typeof raw.passwordEnc === 'string' && raw.passwordEnc) {
+      try {
+        password = safeStorage.decryptString(Buffer.from(raw.passwordEnc, 'base64'));
+      } catch {
+        password = '';
+      }
+    }
+    return {
+      username: typeof raw.username === 'string' ? raw.username : '',
+      password,
+      serverUrl: typeof raw.serverUrl === 'string' ? raw.serverUrl : '',
+      remember: raw.remember !== false,
+    };
+  } catch {
+    return { username: '', password: '', serverUrl: '', remember: true };
+  }
+}
+
+function writeSavedLogin(username: string, password: string, serverUrl: string, remember: boolean): void {
+  try {
+    let passwordEnc = '';
+    if (remember && password) {
+      try {
+        passwordEnc = safeStorage.encryptString(password).toString('base64');
+      } catch {
+        passwordEnc = '';
+      }
+    }
+    fs.writeFileSync(
+      savedLoginPath(),
+      JSON.stringify({ username, passwordEnc, serverUrl, remember, updatedAt: new Date().toISOString() }, null, 2),
+      'utf-8',
+    );
+  } catch {
+    /* ignore */
+  }
+}
+
+let silentReloginAt = 0;
+
+/* اگر توکن ذخیره‌شده باطل شده باشد (مثلاً ورود از دستگاه/پنل دیگر یا پس از بروزرسانی)،
+   یک‌بار با نام کاربری و رمز ذخیره‌شده بی‌صدا وارد می‌شویم تا کاربر مجبور به ورود دستی نشود. */
+async function trySilentRelogin(): Promise<boolean> {
+  const cfg = readSyncConfig();
+  if (!cfg.user || !cfg.serverUrl) return false;
+  const saved = readSavedLogin();
+  if (!saved.username || !saved.password) return false;
+  if (saved.username.toLowerCase() !== String(cfg.user.username || '').toLowerCase()) return false;
+  const now = Date.now();
+  if (now - silentReloginAt < 60000) return false;
+  silentReloginAt = now;
+  try {
+    const resp = await serverRequest('POST', '/api/auth/login', { username: saved.username, password: saved.password }, '');
+    if (!resp.ok || !resp.data || !resp.data.token) return false;
+    const next = readSyncConfig();
+    next.token = resp.data.token;
+    next.user = {
+      username: resp.data.user.username,
+      displayName: resp.data.user.displayName || resp.data.user.username,
+      role: resp.data.user.role,
+    };
+    next.lastError = null;
+    writeSyncConfig(next);
+    saveCachedCredential(next.user.username, saved.password, next.user.displayName, next.user.role);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function normalizeServerUrl(raw: string): string {
   let url = String(raw || '').trim();
   if (!url) throw new Error('آدرس سرور را وارد کنید.');
@@ -736,11 +825,13 @@ async function serverRequest(
   let cfg = readSyncConfig();
   if (!cfg.serverUrl) throw new Error('آدرس سرور تنظیم نشده است.');
   const headers: Record<string, string> = { Accept: 'application/json' };
-  const token = tokenOverride !== undefined ? tokenOverride : cfg.token;
+  let token = tokenOverride !== undefined ? tokenOverride : cfg.token;
   if (token) headers.Authorization = 'Bearer ' + token;
   if (body !== undefined) headers['Content-Type'] = 'application/json';
 
-  for (let attempt = 0; attempt < 2; attempt++) {
+  let upgradeTried = false;
+  let reloginTried = false;
+  for (let attempt = 0; attempt < 4; attempt++) {
     const url = cfg.serverUrl + apiPath;
     let raw: RawResult;
     try {
@@ -756,13 +847,24 @@ async function serverRequest(
       if (msg.indexOf(TLS_CONFIRM_PREFIX) !== -1 || msg.indexOf('اثر انگشت') !== -1) throw err;
       /* آدرس http ذخیره شده ولی سرور حالا TLS دارد → خودکار به https ارتقا بده و دوباره تلاش کن
          (در اولین اتصال، مرحلهٔ تأیید اثر انگشت گواهی اجرا می‌شود). */
-      if (attempt === 0 && /^http:\/\//i.test(cfg.serverUrl) && (await serverNowSpeaksTls(cfg.serverUrl))) {
+      if (!upgradeTried && /^http:\/\//i.test(cfg.serverUrl) && (await serverNowSpeaksTls(cfg.serverUrl))) {
+        upgradeTried = true;
         cfg = readSyncConfig();
         cfg.serverUrl = cfg.serverUrl.replace(/^http:\/\//i, 'https://');
         writeSyncConfig(cfg);
         continue;
       }
       throw new Error('اتصال به سرور برقرار نشد (' + cfg.serverUrl + '): ' + msg);
+    }
+    /* توکن باطل شده (ورود از دستگاه دیگر یا پس از بروزرسانی) → یک‌بار ورود مجدد بی‌صدا. */
+    if (raw.status === 401 && !reloginTried && tokenOverride === undefined && apiPath !== '/api/auth/login') {
+      reloginTried = true;
+      if (await trySilentRelogin()) {
+        cfg = readSyncConfig();
+        token = cfg.token;
+        if (token) headers.Authorization = 'Bearer ' + token;
+        continue;
+      }
     }
     let data: any = null;
     try {
@@ -845,7 +947,7 @@ async function readDefaultDbInfo(): Promise<{ exists: boolean; meetings: number 
   }
 }
 
-ipcMain.handle('sync-login', async (_event, { serverUrl, username, password, importOffline }: { serverUrl: string; username: string; password: string; importOffline?: boolean }) => {
+ipcMain.handle('sync-login', async (_event, { serverUrl, username, password, importOffline, remember }: { serverUrl: string; username: string; password: string; importOffline?: boolean; remember?: boolean }) => {
   let url = normalizeServerUrl(serverUrl);
   const cfg = readSyncConfig();
   /* اگر همین سرور قبلاً با HTTPS ذخیره شده ولی کاربر آدرس را بدون https وارد کرده،
@@ -899,6 +1001,7 @@ ipcMain.handle('sync-login', async (_event, { serverUrl, username, password, imp
       tlsFingerprint: cfg.tlsFingerprint,
     };
     writeSyncConfig(offlineCfg);
+    writeSavedLogin(username, password, offlineCfg.serverUrl, remember !== false);
     await ensureUserDb(username, importOffline);
     await reloadDatabase();
     return syncStatus();
@@ -925,6 +1028,9 @@ ipcMain.handle('sync-login', async (_event, { serverUrl, username, password, imp
   };
   writeSyncConfig(next);
   saveCachedCredential(next.user!.username, password, next.user!.displayName, next.user!.role);
+  /* «به خاطر سپردن» ورود: رمز به‌صورت رمزنگاری‌شده (DPAPI) ذخیره می‌شود تا صفحهٔ ورود
+     از قبل پر باشد و پس از بروزرسانی هم ورود مجدد بی‌صدا انجام شود. */
+  writeSavedLogin(next.user!.username, password, next.serverUrl, remember !== false);
   await ensureUserDb(next.user!.username, importOffline);
   await reloadDatabase();
   return syncStatus();
@@ -1131,7 +1237,30 @@ ipcMain.handle('change-password', async (_event, payload: { currentPassword: str
   const resp = await serverRequest('POST', '/api/me/password', payload);
   if (!resp.ok) throw new Error(serverErrorText(resp));
   const cfg = readSyncConfig();
-  if (cfg.user) saveCachedCredential(cfg.user.username, payload.newPassword, cfg.user.displayName, cfg.user.role);
+  if (cfg.user) {
+    saveCachedCredential(cfg.user.username, payload.newPassword, cfg.user.displayName, cfg.user.role);
+    const saved = readSavedLogin();
+    if (saved.username && saved.username.toLowerCase() === cfg.user.username.toLowerCase()) {
+      writeSavedLogin(saved.username, payload.newPassword, saved.serverUrl || cfg.serverUrl, saved.remember);
+    }
+  }
+  return { ok: true };
+});
+
+/* مشخصات ذخیره‌شدهٔ ورود برای پر کردن خودکار صفحهٔ ورود. */
+ipcMain.handle('login-get-saved', () => {
+  const saved = readSavedLogin();
+  const cfg = readSyncConfig();
+  return {
+    username: saved.username,
+    password: saved.remember ? saved.password : '',
+    serverUrl: saved.serverUrl || cfg.serverUrl || '',
+    remember: saved.remember,
+  };
+});
+
+ipcMain.handle('login-clear-saved', () => {
+  writeSavedLogin('', '', readSyncConfig().serverUrl || '', false);
   return { ok: true };
 });
 

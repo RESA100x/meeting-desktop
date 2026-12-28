@@ -324,6 +324,8 @@
   .login-card .sub{color:var(--muted);font-size:12.5px;margin:0 0 18px;line-height:1.7}
   .login-card label.field{margin-bottom:12px}
   .login-error{color:var(--bad-ink);font-size:12px;min-height:18px;margin:4px 0 10px}
+  .login-remember{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);margin:-2px 0 12px;cursor:pointer;user-select:none}
+  .login-remember input{width:15px;height:15px;accent-color:var(--accent);cursor:pointer;flex:0 0 auto}
   .login-actions{display:flex;gap:8px;flex-wrap:wrap}
   .login-actions button{flex:1;min-width:130px}
   .login-foot{margin-top:16px;font-size:11.5px;color:var(--muted);line-height:1.8;border-top:1px dashed var(--line);padding-top:12px}
@@ -859,6 +861,10 @@
   .pb-phone-row select{flex:0 0 120px}
   .pb-phone-row input{flex:1;min-width:0}
   .pb-phone-row .icon-btn{flex:0 0 auto}
+  .pb-date-row{display:flex;gap:8px;align-items:center;margin-bottom:7px}
+  .pb-date-row input:first-child{flex:1.1;min-width:0}
+  .pb-date-row input:nth-child(2){flex:1;min-width:0}
+  .pb-date-row .icon-btn{flex:0 0 auto}
   .pb-hint{font-size:11px;color:var(--warn-ink);margin:-3px 0 8px;line-height:1.8}
   .pb-hint.ok{color:var(--ok-ink)}
   .pb-conflict{background:var(--warn-soft);border:1px solid #F0D9AE;border-radius:12px;padding:11px 13px;font-size:12.5px;color:var(--warn-ink);line-height:1.9;margin-top:10px}
@@ -1037,6 +1043,7 @@
     <label class="field"><span>آدرس سرور</span><input id="login-server" type="text" placeholder="server-ip:8787" dir="ltr" autocomplete="off"></label>
     <label class="field"><span>نام کاربری</span><input id="login-username" type="text" autocomplete="username" dir="ltr"></label>
     <label class="field"><span>رمز عبور</span><input id="login-password" type="password" autocomplete="current-password" dir="ltr"></label>
+    <label class="login-remember"><input id="login-remember" type="checkbox" checked><span>به خاطر سپردن نام کاربری و رمز عبور روی این سیستم</span></label>
     <div id="login-error" class="login-error"></div>
     <div class="login-actions">
       <button id="login-submit" type="button" class="primary">ورود</button>
@@ -1063,7 +1070,7 @@
 var PERSIAN_MONTHS = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور',
                      'مهر','آبان','آذر','دی','بهمن','اسفند'];
 var PERSIAN_WEEKDAYS = ['ش','ی','د','س','چ','پ','ج'];
-var APP_VERSION = '2.9.0';
+var APP_VERSION = '2.10.0';
 
 var MEETING_STATUS = [
   ['planned','برنامه‌ریزی‌شده'],
@@ -2003,6 +2010,8 @@ function fallbackCopy(text, okMsg){
 function phonebookMatches(e, q){
   if(!q) return true;
   var hay = [e.name, e.org, e.position, e.email, e.address, e.notes, (e.tags || []).join(' ')].join(' ');
+  hay += ' ' + (e.birthDate || '');
+  (e.dates || []).forEach(function(d){ hay += ' ' + (d.label || '') + ' ' + (d.date || ''); });
   (e.phones || []).forEach(function(p){ hay += ' ' + p.number + ' ' + p.label + ' ' + normalizePhoneDigits(p.number); });
   if(hay.toLowerCase().indexOf(String(q).toLowerCase()) !== -1) return true;
   var nq = normalizePhoneDigits(q);
@@ -2098,6 +2107,10 @@ function phonebookCard(e){
   var extra = el('div', { class:'pb-extra' });
   if(e.email) extra.appendChild(el('div', { text:'✉ ' + e.email }));
   if(e.address) extra.appendChild(el('div', { text:'📍 ' + e.address }));
+  if(e.birthDate) extra.appendChild(el('div', { text:'🎂 تاریخ تولد: ' + e.birthDate }));
+  (e.dates || []).forEach(function(d){
+    if(d && d.date) extra.appendChild(el('div', { text:'📅 ' + (d.label || 'تاریخ') + ': ' + d.date }));
+  });
   if(e.notes) extra.appendChild(el('div', { text:'📝 ' + e.notes }));
   if(e.updatedBy) extra.appendChild(el('div', { style:'margin-top:4px;font-size:11px',
     text:'آخرین ویرایش: ' + e.updatedBy + (e.updatedAt ? ' — ' + fmtSyncDateTime(e.updatedAt) : '') }));
@@ -2118,7 +2131,7 @@ function phonebookCard(e){
       (e.position || e.org) ? el('div', { class:'pb-sub', text: [e.position, e.org].filter(Boolean).join(' · ') }) : null,
       phones,
       tags.childNodes.length ? tags : null,
-      (e.email || e.address || e.notes || e.updatedBy) ? extra : null,
+      (e.email || e.address || e.birthDate || (e.dates && e.dates.length) || e.notes || e.updatedBy) ? extra : null,
       actions
     ])
   ]);
@@ -2171,6 +2184,21 @@ function makePhoneRow(initial, excludeId){
   return wrap;
 }
 
+/* یک ردیف تاریخ خاص (عنوان + تاریخ جلالی با تقویم انتخابگر). */
+function makeDateRow(initial){
+  var labelInput = el('input', { type:'text', placeholder:'عنوان تاریخ (مثلاً تاریخ استخدام)', value: (initial && initial.label) || '' });
+  var dateInput = el('input', { type:'text', placeholder:'1370/05/12', value: (initial && initial.date) || '', dir:'ltr' });
+  attachDateInput(dateInput);
+  var wrap = el('div', { class:'pb-date-row' }, [
+    labelInput, dateInput,
+    el('button', { type:'button', class:'icon-btn danger', title:'حذف این تاریخ', text:'✕',
+      onclick: function(){ if(wrap.parentNode) wrap.parentNode.removeChild(wrap); } })
+  ]);
+  wrap._labelInput = labelInput;
+  wrap._dateInput = dateInput;
+  return wrap;
+}
+
 function openPhonebookEditor(entry, draft){
   if(!requirePhonebookOnline()) return;
   var editing = !!entry;
@@ -2183,6 +2211,8 @@ function openPhonebookEditor(entry, draft){
   var emailInput = el('input', { type:'text', placeholder:'ایمیل', value: src.email || '', dir:'ltr' });
   var addrInput = el('input', { type:'text', placeholder:'آدرس / اتاق / طبقه', value: src.address || '' });
   var tagsInput = el('input', { type:'text', placeholder:'برچسب‌ها با ویرگول (مثلاً مالی، اورژانس)', value: (src.tags || []).join('، ') });
+  var birthInput = el('input', { type:'text', placeholder:'1370/05/12', value: src.birthDate || '', dir:'ltr' });
+  attachDateInput(birthInput);
   var notesInput = el('textarea', { placeholder:'توضیحات (اختیاری)' });
   notesInput.value = src.notes || '';
 
@@ -2192,6 +2222,10 @@ function openPhonebookEditor(entry, draft){
   var initialPhones = (src.phones || []).slice();
   if(initialPhones.length) initialPhones.forEach(function(p){ addPhoneRow(p); });
   else addPhoneRow(null);
+
+  var datesBox = el('div');
+  function addDateRow(initial){ datesBox.appendChild(makeDateRow(initial)); }
+  (src.dates || []).forEach(function(d){ addDateRow(d); });
 
   var msg = el('div', { style:'font-size:12px;margin-top:10px;color:var(--muted)' });
   var saveBtn = el('button', { type:'button', class:'primary', text: editing ? 'ذخیره تغییرات' : 'ثبت در دفتر تلفن' });
@@ -2203,6 +2237,12 @@ function openPhonebookEditor(entry, draft){
       if(!num) return;
       phones.push({ label: w._labelSel ? w._labelSel.value : 'سایر', number: num });
     });
+    var dates = [];
+    Array.prototype.forEach.call(datesBox.children, function(w){
+      var d = w._dateInput ? w._dateInput.value.trim() : '';
+      if(!d) return;
+      dates.push({ label: (w._labelInput ? w._labelInput.value.trim() : '') || 'تاریخ', date: d });
+    });
     return {
       name: nameInput.value.trim(),
       kind: kindSel.value,
@@ -2212,6 +2252,8 @@ function openPhonebookEditor(entry, draft){
       address: addrInput.value.trim(),
       tags: tagsInput.value.split(/[,،]/).map(function(s){ return s.trim(); }).filter(Boolean),
       notes: notesInput.value.trim(),
+      birthDate: birthInput.value.trim(),
+      dates: dates,
       phones: phones
     };
   }
@@ -2266,6 +2308,12 @@ function openPhonebookEditor(entry, draft){
       el('div', { style:'font-size:12px;font-weight:700;margin-bottom:6px', text:'شماره‌های تماس *' }),
       phonesBox,
       el('button', { type:'button', class:'ghost', text:'➕ افزودن شماره دیگر', onclick: function(){ addPhoneRow(null); } })
+    ]),
+    el('div', { style:'margin-top:12px' }, [
+      el('label', { class:'field' }, [el('span', { text:'تاریخ تولد' }), birthInput]),
+      el('div', { style:'font-size:12px;font-weight:700;margin:10px 0 6px', text:'تاریخ‌های خاص (تاریخ استخدام، سالگرد قرارداد، …)' }),
+      datesBox,
+      el('button', { type:'button', class:'ghost', text:'➕ افزودن تاریخ', onclick: function(){ addDateRow(null); } })
     ]),
     el('label', { class:'field', style:'margin-top:12px' }, [el('span', { text:'توضیحات' }), notesInput]),
     msg,
@@ -5283,9 +5331,9 @@ function showOfflineImportChoice(serverUrl, username, password, meetings){
   modalLayer.classList.remove('hidden');
 }
 
-async function doServerLogin(serverUrl, username, password, importOffline){
+async function doServerLogin(serverUrl, username, password, importOffline, remember){
   var st = await withTlsConfirm(function(){
-    return window.electronAPI.syncLogin(serverUrl, username, password, importOffline);
+    return window.electronAPI.syncLogin(serverUrl, username, password, importOffline, remember);
   });
   if(st && st.needsOfflineChoice){
     showOfflineImportChoice(serverUrl, username, password, st.meetings || 0);
@@ -5354,7 +5402,22 @@ function showLoginOverlay(){
   var err = $('#login-error');
   if(err) err.textContent = '';
   var u = $('#login-username');
-  if(u) u.focus();
+  var p = $('#login-password');
+  var rem = $('#login-remember');
+  /* پر کردن خودکار نام کاربری و رمز از ورود ذخیره‌شده روی این سیستم */
+  if(window.electronAPI.loginGetSaved){
+    window.electronAPI.loginGetSaved().then(function(saved){
+      if(!saved) return;
+      if(saved.serverUrl && urlInput && !urlInput.value) urlInput.value = saved.serverUrl;
+      if(saved.username && u && !u.value) u.value = saved.username;
+      if(saved.password && p && !p.value) p.value = saved.password;
+      if(rem) rem.checked = saved.remember !== false;
+      var btn = $('#login-submit');
+      if(u && u.value && p && p.value){ if(btn) btn.focus(); }
+      else if(u && u.value && p){ p.focus(); }
+      else if(u){ u.focus(); }
+    }).catch(function(){ if(u) u.focus(); });
+  } else if(u) u.focus();
 }
 
 function hideLoginOverlay(){
@@ -5370,13 +5433,15 @@ function bindLoginOverlay(){
     err.textContent = '';
     btn.disabled = true;
     try{
-      await doServerLogin($('#login-server').value.trim(), $('#login-username').value.trim(), $('#login-password').value);
+      var remember = $('#login-remember') ? $('#login-remember').checked : true;
+      await doServerLogin($('#login-server').value.trim(), $('#login-username').value.trim(), $('#login-password').value, undefined, remember);
       $('#login-password').value = '';
     }catch(e){
       err.textContent = errText(e);
     }
     btn.disabled = false;
   });
+  $('#login-username').addEventListener('keydown', function(e){ if(e.key === 'Enter') btn.click(); });
   $('#login-password').addEventListener('keydown', function(e){ if(e.key === 'Enter') btn.click(); });
 }
 
@@ -7751,6 +7816,17 @@ async function init(){
   if(!hadStoredData) saveToStorage();
   else storageMessage('داده‌ها بارگیری شدند.');
   try{ await refreshSyncStatus(); }catch(e){ /* ignore */ }
+  /* اگر آفلاین وارد شده‌ایم و ورود ذخیره‌شده داریم، رمز را آماده نگه می‌داریم تا پس از
+     برگشت سرور، اتصال و ارسال داده‌ها بدون ورود دستی انجام شود. */
+  if(syncState.loggedIn && !syncState.online && window.electronAPI.loginGetSaved){
+    try{
+      var savedLogin = await window.electronAPI.loginGetSaved();
+      if(savedLogin && savedLogin.password && savedLogin.username && syncState.user &&
+         savedLogin.username.toLowerCase() === String(syncState.user.username || '').toLowerCase()){
+        pendingPassword = savedLogin.password;
+      }
+    }catch(e){ /* ignore */ }
+  }
   if(isManagerMode()) state.view = 'manager';
   await loadPeopleCache();
   await loadPhonebookCache();

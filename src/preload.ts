@@ -21,8 +21,10 @@ const api: Record<string, (...args: any[]) => any> = {
   tlsProbe: (serverUrl: string) => ipcRenderer.invoke('tls-probe', { serverUrl }),
   tlsTrust: (serverUrl: string, fingerprint: string) => ipcRenderer.invoke('tls-trust', { serverUrl, fingerprint }),
   tlsClearPin: () => ipcRenderer.invoke('tls-clear-pin'),
-  syncLogin: (serverUrl: string, username: string, password: string, importOffline?: boolean) =>
-    ipcRenderer.invoke('sync-login', { serverUrl, username, password, importOffline }),
+  syncLogin: (serverUrl: string, username: string, password: string, importOffline?: boolean, remember?: boolean) =>
+    ipcRenderer.invoke('sync-login', { serverUrl, username, password, importOffline, remember }),
+  loginGetSaved: () => ipcRenderer.invoke('login-get-saved'),
+  loginClearSaved: () => ipcRenderer.invoke('login-clear-saved'),
   syncLogout: () => ipcRenderer.invoke('sync-logout'),
   syncPull: () => ipcRenderer.invoke('sync-pull'),
   syncPush: (data: any) => ipcRenderer.invoke('sync-push', { data }),
