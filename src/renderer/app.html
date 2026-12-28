@@ -1128,7 +1128,7 @@
 var PERSIAN_MONTHS = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور',
                      'مهر','آبان','آذر','دی','بهمن','اسفند'];
 var PERSIAN_WEEKDAYS = ['ش','ی','د','س','چ','پ','ج'];
-var APP_VERSION = '2.10.5';
+var APP_VERSION = '2.10.6';
 
 var MEETING_STATUS = [
   ['planned','برنامه‌ریزی‌شده'],
@@ -4345,48 +4345,79 @@ function buildMeetingTypeEditor(type, idx, refresh){
   return wrap;
 }
 
-function buildChipEditor(list, placeholder, datalistId, onChange){
+/* ویرایشگر چیپ: هم حالت «تایپ آزاد» (اعضای پیش‌فرض) و هم حالت «انتخاب از فهرست».
+   در حالت انتخاب، ورودی یک <select> است تا امکان تایپ نام نامعتبر وجود نداشته باشد. */
+function buildChipEditor(list, placeholder, datalistId, onChange, options){
+  options = options || {};
+  var choices = options.choices || null;
+  var labelFor = options.labelFor || null;
+  var noteFor = options.noteFor || null;
   var wrap = el('div');
   var chipWrap = el('div', { class:'chip-wrap' });
+  var addBtn = null, select = null;
 
-  function refresh(){
-    chipWrap.innerHTML = '';
+  function refreshChoices(){
+    if(!choices || !select || !addBtn) return;
+    var remaining = choices.filter(function(c){ return list.indexOf(c.value) === -1; });
+    select.replaceChildren();
+    select.appendChild(el('option', { value:'',
+      text: remaining.length ? '— انتخاب از فهرست —' : 'همهٔ موارد افزوده شده‌اند' }));
+    remaining.forEach(function(c){ select.appendChild(el('option', { value:c.value, text:c.label })); });
+    select.value = '';
+    addBtn.disabled = remaining.length === 0;
+  }
+
+  function refreshChips(){
+    chipWrap.replaceChildren();
     if(!list.length){
       chipWrap.appendChild(el('span', { class:'chip-empty',
-        text:'هنوز چیزی اضافه نشده.' }));
-    } else {
-      list.forEach(function(item, i){
-        chipWrap.appendChild(el('span', { class:'chip' }, [
-          el('span', { text: item }),
-          el('button', { type:'button', text:'×',
-            onclick: function(){
-              list.splice(i, 1); onChange(list); refresh();
-            } })
-        ]));
-      });
+        text: options.emptyText || 'هنوز چیزی اضافه نشده.' }));
+      return;
     }
+    list.forEach(function(item){
+      var note = noteFor ? noteFor(item) : null;
+      chipWrap.appendChild(el('span', { class:'chip' }, [
+        el('span', { text: labelFor ? labelFor(item) : item }),
+        note ? el('span', { style:'margin-inline-start:5px;font-weight:600', text:'— ' + note }) : null,
+        el('button', { type:'button', text:'×', title:'حذف',
+          onclick: function(){
+            var idx = list.indexOf(item);
+            if(idx === -1) return;
+            list.splice(idx, 1); onChange(list); refreshChips(); refreshChoices();
+          } })
+      ]));
+    });
   }
-  refresh();
+
+  refreshChips();
   wrap.appendChild(chipWrap);
 
-  var inp = el('input', {
-    type:'text', placeholder: placeholder,
-    list: datalistId || null
-  });
-  var addBtn = el('button', {
-    type:'button', class:'primary', text:'افزودن',
-    onclick: function(){
-      var v = inp.value.trim();
-      if(!v) return;
-      if(list.indexOf(v) === -1){
-        list.push(v); onChange(list); refresh(); inp.value = '';
-      }
-    }
-  });
-  inp.addEventListener('keypress', function(e){
-    if(e.key === 'Enter'){ e.preventDefault(); addBtn.click(); }
-  });
-  wrap.appendChild(el('div', { class:'chip-add' }, [inp, addBtn]));
+  if(choices){
+    select = el('select', { style:'flex:1;min-width:200px' });
+    addBtn = el('button', { type:'button', class:'primary', text:'افزودن',
+      onclick: function(){
+        var v = select.value;
+        if(!v) return;
+        if(list.indexOf(v) === -1) list.push(v);
+        onChange(list); refreshChips(); refreshChoices();
+      } });
+    wrap.appendChild(el('div', { class:'chip-add' }, [select, addBtn]));
+    refreshChoices();
+  } else {
+    var inp = el('input', { type:'text', placeholder: placeholder, list: datalistId || null });
+    addBtn = el('button', { type:'button', class:'primary', text:'افزودن',
+      onclick: function(){
+        var v = inp.value.trim();
+        if(!v) return;
+        if(list.indexOf(v) === -1){
+          list.push(v); onChange(list); refreshChips(); inp.value = '';
+        }
+      } });
+    inp.addEventListener('keypress', function(e){
+      if(e.key === 'Enter'){ e.preventDefault(); addBtn.click(); }
+    });
+    wrap.appendChild(el('div', { class:'chip-add' }, [inp, addBtn]));
+  }
   return wrap;
 }
 
@@ -7375,17 +7406,26 @@ function buildModuleAccessCard(){
   ]);
   var body = el('div', { class:'card-body' });
   body.appendChild(el('p', { class:'settings-desc',
-    text:'مشخص کنید هر ماژول برای چه نقش‌هایی و چه حساب‌هایی در دسترس باشد (مدیر سیستم همیشه دسترسی دارد). دسترسی به ماژول منابع انسانی، اجازهٔ مدیریت چارت (افراد، واحدها، پست‌ها و ساخت حساب کاربری برای افراد چارت) را هم می‌دهد؛ تغییر نقش و بازنشانی رمز حساب‌های موجود فقط در اختیار مدیر سیستم است.' }));
-  var knownUsers = (adminState.users || []).map(function(u){ return u.username; }).filter(Boolean);
-  if(knownUsers.length){
-    body.appendChild(el('p', { class:'muted', style:'font-size:11.5px;margin-top:-4px',
-      text:'حساب‌های کاربری موجود: ' + knownUsers.join('، ') + ' — نام کاربری را عیناً (حروف کوچک) در فهرست مجازها بنویسید.' }));
-  }
+    text:'برای هر ماژول، نقش‌های مجاز را تیک بزنید و حساب‌های مجاز را از فهرست کاربران انتخاب کنید (نیازی به نوشتن نام کاربری نیست و امکان اشتباه تایپی وجود ندارد). مدیر سیستم همیشه دسترسی دارد. دسترسی به ماژول منابع انسانی، اجازهٔ مدیریت چارت (افراد، واحدها، پست‌ها و ساخت حساب کاربری برای افراد چارت) را هم می‌دهد؛ تغییر نقش و بازنشانی رمز حساب‌های موجود فقط در اختیار مدیر سیستم است.' }));
   var policy = adminState.modulePolicy;
   if(!policy){
     body.appendChild(el('p', { class:'muted', text:'سیاست دسترسی از سرور دریافت نشد؛ دکمهٔ «به‌روزرسانی» بالای صفحه را بزنید.' }));
     return el('section', { class:'card' }, [head, body]);
   }
+  var accounts = (adminState.users || []).filter(function(u){ return u && u.username; });
+  var byName = {};
+  accounts.forEach(function(u){ byName[String(u.username).toLowerCase()] = u; });
+  if(!accounts.length){
+    body.appendChild(el('p', { class:'muted', style:'font-size:11.5px',
+      text:'هنوز حساب کاربری دیگری وجود ندارد؛ برای انتخاب حساب در این فهرست، ابتدا از بخش «کاربران» همین صفحه کاربر بسازید.' }));
+  }
+  var choices = accounts.map(function(u){
+    return {
+      value: String(u.username).toLowerCase(),
+      label: (u.displayName ? u.displayName + ' — ' : '') + u.username + ' (' + syncRoleLabel(u.role) + ')' +
+        (u.disabled ? ' • غیرفعال' : '')
+    };
+  });
   var drafts = {};
   var list = el('div');
   var roleLabels = [['user','کاربر عادی'],['manager','مدیرعامل'],['admin','مدیر سیستم']];
@@ -7394,11 +7434,15 @@ function buildModuleAccessCard(){
     var m = moduleById(id);
     var title = (m && m.title) || entry.title || id;
     var locked = !!entry.locked || id === 'manage';
-    drafts[id] = { roles: (entry.roles || []).slice(), users: (entry.users || []).join('، ') };
+    var forced = id === 'meeting';
+    var users = (entry.users || []).map(function(u){ return String(u || '').toLowerCase(); }).filter(Boolean);
+    users = users.filter(function(u, i){ return users.indexOf(u) === i; });
+    drafts[id] = { roles: (entry.roles || []).slice(), users: users };
     var boxes = el('div', { style:'display:flex;gap:14px;flex-wrap:wrap;align-items:center' });
     roleLabels.forEach(function(rl){
       var role = rl[0];
-      var cb = el('input', { type:'checkbox', checked: drafts[id].roles.indexOf(role) !== -1 ? 'checked' : null, disabled: (locked || role === 'admin') ? 'disabled' : null });
+      var cb = el('input', { type:'checkbox', checked: drafts[id].roles.indexOf(role) !== -1 ? 'checked' : null,
+        disabled: (locked || forced || role === 'admin') ? 'disabled' : null });
       cb.addEventListener('change', function(){
         var idx = drafts[id].roles.indexOf(role);
         if(cb.checked && idx === -1) drafts[id].roles.push(role);
@@ -7406,17 +7450,34 @@ function buildModuleAccessCard(){
       });
       boxes.appendChild(el('label', { style:'display:flex;gap:5px;align-items:center;font-size:12.5px' }, [cb, el('span', { text: rl[1] })]));
     });
-    var usersInp = el('input', { type:'text', dir:'ltr', value: drafts[id].users,
-      placeholder:'نام کاربری‌های مجاز، با کاما جدا کنید', style:'margin-top:8px' });
-    usersInp.addEventListener('input', function(){ drafts[id].users = usersInp.value; });
-    list.appendChild(el('div', { style:'border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px' }, [
-      el('div', { style:'display:flex;align-items:center;gap:8px;flex-wrap:wrap' }, [
-        el('b', { style:'font-size:13.5px', text: title }),
-        locked ? el('span', { class:'pill in_progress', text:'فقط مدیر سیستم' }) : null
-      ]),
-      boxes,
-      usersInp
+    var card = el('div', { style:'border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px' });
+    card.appendChild(el('div', { style:'display:flex;align-items:center;gap:8px;flex-wrap:wrap' }, [
+      el('b', { style:'font-size:13.5px', text: title }),
+      locked ? el('span', { class:'pill in_progress', text:'فقط مدیر سیستم' }) : null,
+      forced ? el('span', { class:'pill done', text:'برای همهٔ نقش‌ها' }) : null
     ]));
+    card.appendChild(el('div', { style:'display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:6px' }, [
+      el('span', { style:'font-size:11.5px;color:var(--muted);font-weight:600', text:'نقش‌های مجاز' }),
+      boxes
+    ]));
+    if(!locked){
+      card.appendChild(el('div', { style:'font-size:11.5px;color:var(--muted);font-weight:600;margin:12px 0 6px',
+        text:'حساب‌های مجاز (علاوه بر نقش‌ها)' }));
+      card.appendChild(buildChipEditor(drafts[id].users, null, null, function(next){ drafts[id].users = next; }, {
+        choices: choices,
+        emptyText: 'حسابی انتخاب نشده — دسترسی فقط بر اساس نقش‌ها تعیین می‌شود.',
+        labelFor: function(v){
+          var u = byName[v];
+          return u ? ((u.displayName ? u.displayName + ' · ' : '') + u.username) : v;
+        },
+        noteFor: function(v){
+          var u = byName[v];
+          if(!u) return 'بدون حساب فعال';
+          return u.disabled ? 'حساب غیرفعال' : null;
+        }
+      }));
+    }
+    list.appendChild(card);
   });
   body.appendChild(list);
   var msg = el('div', { style:'font-size:12px;margin-top:8px;color:var(--muted)' });
@@ -7425,7 +7486,7 @@ function buildModuleAccessCard(){
     Object.keys(drafts).forEach(function(id){
       next[id] = {
         roles: drafts[id].roles.slice(),
-        users: drafts[id].users.split(/[,،;\s]+/).map(function(s){ return s.trim().toLowerCase(); }).filter(Boolean)
+        users: drafts[id].users.slice()
       };
     });
     saveBtn.disabled = true;
@@ -7435,8 +7496,8 @@ function buildModuleAccessCard(){
       var res = await window.electronAPI.adminModuleAccessSave(next);
       adminState.modulePolicy = (res && res.policy) ? res.policy : next;
       saveModulePolicyCache(adminState.modulePolicy);
-      msg.textContent = 'ذخیره شد؛ از این پس کاربران بر همین اساس دسترسی دارند.';
-      toast('سطح دسترسی ماژول‌ها ذخیره شد.', 'ok');
+      /* کارت دوباره ساخته می‌شود، پس پیام موفقیت از طریق Toast نشان داده می‌شود. */
+      toast('سطح دسترسی ماژول‌ها ذخیره شد؛ از این پس کاربران بر همین اساس دسترسی دارند.', 'ok');
       loadAdminData();
     }catch(e){
       msg.style.color = 'var(--bad-ink)';
