@@ -1197,7 +1197,7 @@
 var PERSIAN_MONTHS = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور',
                      'مهر','آبان','آذر','دی','بهمن','اسفند'];
 var PERSIAN_WEEKDAYS = ['ش','ی','د','س','چ','پ','ج'];
-var APP_VERSION = '2.10.7';
+var APP_VERSION = '2.10.8';
 
 var MEETING_STATUS = [
   ['planned','برنامه‌ریزی‌شده'],
@@ -2874,7 +2874,7 @@ function updateNavUI(){
   var adminDashBtn = $('#btn-admin-dashboard');
   if(adminDashBtn) adminDashBtn.classList.toggle('hidden', !canManage());
   var adminManageBtn = $('#btn-admin-manage');
-  if(adminManageBtn) adminManageBtn.classList.toggle('hidden', !canManage());
+  if(adminManageBtn) adminManageBtn.classList.toggle('hidden', !isAdminUser());
   var hrAccountsBtn = $('#btn-hr-accounts');
   if(hrAccountsBtn) hrAccountsBtn.classList.toggle('hidden', !canManage());
   var hrChartBtn = $('#btn-hr-chart');
@@ -5919,7 +5919,9 @@ function renderAdmin(){
   if(fullAccess){
     admTabs.push(['dashboard','داشبورد مدیریتی']);
     admTabs.push(['meetings','جلسات کاربران']);
-    admTabs.push(['manage','تنظیمات مدیریت']);
+    /* «تنظیمات مدیریت» (کاربران، سطح دسترسی ماژول‌ها، به‌روزرسانی سرور) فقط برای
+       مدیر سیستم است؛ مدیرعامل فقط داشبورد، جلسات کاربران (خواندنی) و چارت را می‌بیند. */
+    if(isAdminUser()) admTabs.push(['manage','تنظیمات مدیریت']);
   }
   admTabs.push(['people','چارت افراد']);
   var tabAllowed = admTabs.some(function(tb){ return tb[0] === adminState.tab; });
@@ -5936,7 +5938,8 @@ function renderAdmin(){
   viewAdmin.appendChild(adminContent);
   adminContent.appendChild(el('p', { class:'settings-desc', text:'در حال بارگیری داده‌ها از سرور…' }));
   loadAdminData();
-  checkServerUpdate();
+  /* کارت به‌روزرسانی سرور فقط در تب «تنظیمات مدیریت» (مدیر سیستم) هست. */
+  if(isAdminUser()) checkServerUpdate();
 }
 
 async function loadAdminData(){
@@ -6431,6 +6434,9 @@ function renderAdminContent(){
     adminContent.appendChild(el('p', { style:'color:var(--bad-ink)', text:'بارگیری ناموفق بود: ' + adminState.error }));
     return;
   }
+  /* حتی اگر تب «تنظیمات مدیریت» به هر دلیلی انتخاب شده باشد، برای غیر مدیر سیستم
+     نمایش داده نمی‌شود (هم‌راستا با سرور که تغییر کاربران را فقط به admin می‌دهد). */
+  if(adminState.tab === 'manage' && !isAdminUser()) adminState.tab = 'dashboard';
   if(adminState.tab === 'manage') renderAdminManage();
   else if(adminState.tab === 'people') renderAdminPeople();
   else if(adminState.tab === 'meetings') renderAdminMeetings();
@@ -9003,9 +9009,11 @@ async function init(){
       }
       var atab = t.closest('[data-atab]');
       if(atab && canManageChart()){
+        var atabKey = atab.getAttribute('data-atab');
+        if(atabKey === 'manage' && !isAdminUser()) return;
         state.module = 'manage';
         state.view = 'admin';
-        adminState.tab = atab.getAttribute('data-atab');
+        adminState.tab = atabKey;
         persistModule();
         render();
         return;
