@@ -72,12 +72,7 @@
     -webkit-app-region:drag;user-select:none;padding:0 4px 0 14px;
   }
   .titlebar-brand{display:flex;align-items:center;gap:8px;font-weight:800;font-size:13px;color:var(--ink)}
-  .titlebar-logo{
-    width:22px;height:22px;border-radius:6px;
-    background:var(--grad);
-    color:var(--accent-ink);display:flex;align-items:center;justify-content:center;
-    font-size:11px;font-weight:800;
-  }
+  .titlebar-logo{width:24px;height:24px;display:block;flex:0 0 auto;filter:drop-shadow(0 1px 1px rgba(169,122,34,.28))}
   .titlebar-controls{display:flex;gap:2px;-webkit-app-region:no-drag}
   .titlebar-controls button{
     width:38px;height:30px;padding:0;border:none;border-radius:7px;background:transparent;
@@ -310,15 +305,40 @@
     position:fixed;top:40px;left:0;right:0;bottom:0;z-index:900;
     background:linear-gradient(160deg,#E9F7F2 0%,#F3F8F6 55%,#EAF3F7 100%);
     display:flex;align-items:center;justify-content:center;padding:24px;
+    overflow:hidden;
+  }
+  /* پس‌زمینهٔ متحرک صفحهٔ ورود: لکه‌های رنگی شناور + پترن نشان رضوان */
+  .login-bg{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+  .login-blob{position:absolute;border-radius:50%;filter:blur(70px);opacity:.55;animation:blobDrift 20s ease-in-out infinite alternate}
+  .login-blob.b1{width:420px;height:420px;background:#BFE9DC;top:-140px;right:-90px}
+  .login-blob.b2{width:380px;height:380px;background:#F3E3BC;bottom:-150px;left:-110px;animation-duration:24s;animation-delay:-7s}
+  .login-blob.b3{width:300px;height:300px;background:#CFE3F2;top:38%;left:52%;animation-duration:28s;animation-delay:-12s}
+  .login-pattern{position:absolute;inset:-70px;display:grid;grid-template-columns:repeat(auto-fill,minmax(108px,1fr));gap:30px;align-content:center;justify-items:center}
+  .login-pattern svg{width:46px;height:46px;display:block;opacity:.09;animation:markFloat 9s ease-in-out infinite}
+  @keyframes blobDrift{from{transform:translate(0,0) scale(1)}to{transform:translate(-46px,34px) scale(1.14)}}
+  @keyframes markFloat{
+    0%,100%{transform:translateY(0) rotate(0deg);opacity:.07}
+    50%{transform:translateY(-12px) rotate(9deg);opacity:.17}
   }
   .login-card{
     width:100%;max-width:420px;background:var(--card);border:1px solid var(--line);
     border-radius:18px;padding:28px;box-shadow:0 24px 60px rgba(38,59,53,.14);
+    position:relative;z-index:2;
   }
   .login-card .login-logo{
-    width:46px;height:46px;border-radius:13px;margin-bottom:14px;
-    background:var(--grad);color:var(--accent-ink);
-    display:flex;align-items:center;justify-content:center;font-weight:800;font-size:20px;
+    width:66px;height:66px;border-radius:19px;margin-bottom:14px;
+    background:linear-gradient(145deg,#FFFDF7,#F7EED9);border:1px solid #EAD9B0;
+    box-shadow:0 10px 24px rgba(184,134,43,.20), inset 0 1px 0 #fff;
+    display:flex;align-items:center;justify-content:center;
+    animation:logoBreath 3.8s ease-in-out infinite;
+  }
+  .login-card .login-logo svg{width:44px;height:44px;display:block}
+  @keyframes logoBreath{
+    0%,100%{transform:translateY(0);box-shadow:0 10px 24px rgba(184,134,43,.18), inset 0 1px 0 #fff}
+    50%{transform:translateY(-4px);box-shadow:0 16px 32px rgba(184,134,43,.28), inset 0 1px 0 #fff}
+  }
+  @media (prefers-reduced-motion: reduce){
+    .login-pattern svg,.login-blob,.login-card .login-logo{animation:none}
   }
   .login-card h1{margin:0 0 4px;font-size:19px}
   .login-card .sub{color:var(--muted);font-size:12.5px;margin:0 0 18px;line-height:1.7}
@@ -894,9 +914,23 @@
 </head>
 <body>
 
+<!-- نشان رضوان (لوگو) به‌صورت sprite برای استفاده در نوار عنوان و صفحهٔ ورود -->
+<svg width="0" height="0" style="position:absolute;overflow:hidden" aria-hidden="true" focusable="false">
+  <defs>
+    <linearGradient id="rezvan-gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#EFD083"/>
+      <stop offset=".45" stop-color="#D3A443"/>
+      <stop offset="1" stop-color="#A97A22"/>
+    </linearGradient>
+  </defs>
+  <symbol id="rezvan-mark" viewBox="312 307 398 410">
+    <path fill="url(#rezvan-gold)" fill-rule="evenodd" d="M511.06,533.44 L501.23,538.24 L491.51,548.78 L481.64,559.53 L471.63,568.38 L461.79,576.95 L452.53,586.74 L444.63,597.72 L438.99,609.45 L436.48,621.48 L437.93,633.40 L443.05,644.94 L450.77,655.95 L460.02,666.30 L469.71,675.85 L479.13,684.80 L488.52,694.25 L498.24,705.12 L508.47,714.30 L518.90,708.81 L528.71,700.31 L538.01,691.80 L547.01,683.05 L555.93,673.86 L564.98,664.01 L573.67,653.48 L580.93,642.39 L585.64,630.88 L586.71,619.09 L583.65,607.22 L577.35,595.64 L568.94,584.76 L559.54,574.96 L550.15,566.49 L540.85,558.19 L531.21,548.25 L521.15,538.11 Z M612.33,433.25 L600.73,436.62 L589.71,443.45 L579.39,452.55 L569.91,462.76 L561.41,472.89 L553.45,482.56 L544.77,492.42 L533.75,502.95 L532.49,513.32 L539.77,523.50 L547.64,533.71 L555.96,543.89 L564.75,553.95 L573.98,563.83 L583.67,573.34 L593.89,581.62 L604.72,587.54 L616.25,589.97 L628.52,587.87 L640.75,581.79 L651.53,573.48 L660.57,564.19 L669.12,554.42 L678.27,544.56 L687.99,534.77 L697.84,525.11 L706.02,514.97 L703.66,504.20 L694.70,494.28 L684.32,484.79 L675.02,475.00 L666.70,464.95 L657.84,455.10 L647.56,446.06 L636.22,438.76 L624.31,434.17 Z M402.32,433.21 L390.57,436.33 L379.31,442.91 L368.64,451.79 L358.66,461.78 L349.47,471.75 L340.63,481.20 L330.96,490.66 L320.42,500.64 L315.47,511.07 L319.83,521.27 L329.59,530.96 L340.49,540.60 L349.58,550.55 L357.89,560.55 L367.19,570.23 L377.92,578.87 L389.57,585.52 L401.62,589.21 L413.54,588.98 L424.93,584.59 L435.67,577.08 L445.62,567.61 L454.69,557.33 L462.85,547.28 L471.08,537.51 L480.74,527.56 L489.27,517.15 L489.83,506.52 L482.75,496.41 L472.48,486.55 L463.26,476.43 L455.53,466.11 L447.30,456.01 L437.41,446.73 L426.25,439.19 L414.37,434.37 Z M510.31,310.04 L500.36,315.38 L490.59,326.16 L480.89,336.90 L471.24,345.78 L461.75,354.47 L452.67,364.38 L444.80,375.41 L439.10,387.13 L436.50,399.10 L437.87,410.89 L442.91,422.27 L450.57,433.13 L459.78,443.36 L469.48,452.86 L478.96,461.79 L488.44,470.94 L498.25,480.81 L508.32,487.95 L518.41,487.09 L528.37,478.28 L538.17,467.07 L547.80,457.87 L557.25,449.84 L566.50,440.99 L574.99,430.73 L581.78,419.46 L585.91,407.63 L586.45,395.65 L583.12,383.89 L576.80,372.53 L568.50,361.77 L559.23,351.80 L549.84,342.66 L540.39,333.58 L530.61,323.52 L520.48,313.96 Z"/>
+  </symbol>
+</svg>
+
 <div class="titlebar" id="titlebar">
   <div class="titlebar-brand">
-    <div class="titlebar-logo">ر</div>
+    <svg class="titlebar-logo" aria-hidden="true"><use href="#rezvan-mark"/></svg>
     <span>رضوان</span>
     <span class="titlebar-sub" id="titlebar-sub">جلسه‌ساز</span>
   </div>
@@ -1042,8 +1076,14 @@
 </div>
 
 <div id="login-overlay">
+  <div class="login-bg" aria-hidden="true">
+    <div class="login-blob b1"></div>
+    <div class="login-blob b2"></div>
+    <div class="login-blob b3"></div>
+    <div class="login-pattern" id="login-pattern"></div>
+  </div>
   <div class="login-card">
-    <div class="login-logo">ر</div>
+    <div class="login-logo"><svg aria-hidden="true"><use href="#rezvan-mark"/></svg></div>
     <h1>ورود به رضوان</h1>
     <p class="sub">با حساب کاربری خود وارد شوید. اگر سرور در دسترس نباشد، با همان نام کاربری و رمزی که قبلاً روی این سیستم وارد شده‌اید می‌توانید آفلاین وارد شوید؛ داده‌ها پس از اتصال به سرور ارسال می‌شوند.</p>
     <label class="field"><span>آدرس سرور</span><input id="login-server" type="text" placeholder="server-ip:8787" dir="ltr" autocomplete="off"></label>
@@ -1076,7 +1116,7 @@
 var PERSIAN_MONTHS = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور',
                      'مهر','آبان','آذر','دی','بهمن','اسفند'];
 var PERSIAN_WEEKDAYS = ['ش','ی','د','س','چ','پ','ج'];
-var APP_VERSION = '2.10.1';
+var APP_VERSION = '2.10.2';
 
 var MEETING_STATUS = [
   ['planned','برنامه‌ریزی‌شده'],
@@ -7745,6 +7785,24 @@ async function init(){
   }catch(e){}
 
   bindLoginOverlay();
+
+  /* پترن متحرک نشان رضوان در پس‌زمینهٔ صفحهٔ ورود */
+  (function buildLoginPattern(){
+    var box = $('#login-pattern');
+    if(!box) return;
+    var frag = document.createDocumentFragment();
+    for(var i = 0; i < 48; i++){
+      var s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      s.setAttribute('aria-hidden', 'true');
+      var u = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+      u.setAttribute('href', '#rezvan-mark');
+      s.appendChild(u);
+      s.style.animationDelay = (-((i * 173) % 9000)) + 'ms';
+      s.style.animationDuration = (8 + (i % 5)) + 's';
+      frag.appendChild(s);
+    }
+    box.appendChild(frag);
+  })();
 
   /* Custom window titlebar */
   if(window.electronAPI.windowMinimize){
