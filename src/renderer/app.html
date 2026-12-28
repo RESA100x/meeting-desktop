@@ -840,7 +840,7 @@
   .pb-chip:hover{background:var(--hover);color:var(--ink)}
   .pb-chip.active{background:var(--soft);border-color:var(--soft-line);color:var(--accent)}
   .pb-sort{font-family:inherit;font-size:12px;padding:6px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
-  .pb-list{display:flex;flex-direction:column;gap:10px}
+  .pb-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:10px;align-items:start}
   .pb-card{border:1px solid var(--line);border-radius:14px;background:var(--card);padding:13px 15px;display:flex;gap:12px;align-items:flex-start;transition:border-color .15s,box-shadow .15s}
   .pb-card:hover{border-color:var(--soft-line);box-shadow:0 4px 16px rgba(38,59,53,.06)}
   .pb-avatar{width:40px;height:40px;border-radius:12px;background:var(--soft);color:var(--accent);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:16px;flex:0 0 auto}
@@ -854,16 +854,22 @@
   .pb-phone .pb-phone-lbl{font-size:10px;font-weight:700;color:var(--muted)}
   .pb-phone b{font-weight:700;direction:ltr;letter-spacing:.2px}
   .pb-extra{font-size:11.5px;color:var(--muted);margin-top:7px;line-height:1.9;word-break:break-word}
+  .pb-meta{display:flex;flex-wrap:wrap;gap:3px 14px;margin-top:8px;padding-top:7px;border-top:1px dashed var(--line);font-size:11px;color:var(--muted)}
+  .pb-meta span{display:inline-flex;align-items:center;gap:4px}
   .pb-tag{font-size:10.5px;font-weight:700;border-radius:99px;padding:1px 9px;background:var(--soft);color:var(--accent);border:1px solid var(--soft-line)}
   .pb-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px}
   .pb-actions button{padding:4px 10px;font-size:11.5px}
   .pb-phone-row{display:flex;gap:8px;align-items:center;margin-bottom:7px}
-  .pb-phone-row select{flex:0 0 120px}
+  .pb-phone-row select{flex:0 0 110px}
   .pb-phone-row input{flex:1;min-width:0}
   .pb-phone-row .icon-btn{flex:0 0 auto}
+  .pb-section{margin-top:12px;padding:11px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card2)}
+  .pb-section-head{font-size:12px;font-weight:700;margin-bottom:7px}
+  .pb-section-sub{font-size:11.5px;color:var(--muted);margin:9px 0 6px}
+  .pb-date-single{max-width:210px}
   .pb-date-row{display:flex;gap:8px;align-items:center;margin-bottom:7px}
-  .pb-date-row input:first-child{flex:1.1;min-width:0}
-  .pb-date-row input:nth-child(2){flex:1;min-width:0}
+  .pb-date-row input:first-child{flex:1;min-width:0}
+  .pb-date-row input:nth-child(2){flex:0 0 132px;width:132px}
   .pb-date-row .icon-btn{flex:0 0 auto}
   .pb-hint{font-size:11px;color:var(--warn-ink);margin:-3px 0 8px;line-height:1.8}
   .pb-hint.ok{color:var(--ok-ink)}
@@ -1070,7 +1076,7 @@
 var PERSIAN_MONTHS = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور',
                      'مهر','آبان','آذر','دی','بهمن','اسفند'];
 var PERSIAN_WEEKDAYS = ['ش','ی','د','س','چ','پ','ج'];
-var APP_VERSION = '2.10.0';
+var APP_VERSION = '2.10.1';
 
 var MEETING_STATUS = [
   ['planned','برنامه‌ریزی‌شده'],
@@ -2112,8 +2118,15 @@ function phonebookCard(e){
     if(d && d.date) extra.appendChild(el('div', { text:'📅 ' + (d.label || 'تاریخ') + ': ' + d.date }));
   });
   if(e.notes) extra.appendChild(el('div', { text:'📝 ' + e.notes }));
-  if(e.updatedBy) extra.appendChild(el('div', { style:'margin-top:4px;font-size:11px',
-    text:'آخرین ویرایش: ' + e.updatedBy + (e.updatedAt ? ' — ' + fmtSyncDateTime(e.updatedAt) : '') }));
+
+  /* ثبت‌کننده و آخرین ویرایش‌کننده */
+  var meta = el('div', { class:'pb-meta' });
+  if(e.createdBy){
+    meta.appendChild(el('span', { text:'👤 ثبت: ' + e.createdBy + (e.createdAt ? ' — ' + fmtSyncDateTime(e.createdAt) : '') }));
+  }
+  if(e.updatedBy && (e.updatedBy !== e.createdBy || (e.updatedAt && e.updatedAt !== e.createdAt))){
+    meta.appendChild(el('span', { text:'✏ آخرین ویرایش: ' + e.updatedBy + (e.updatedAt ? ' — ' + fmtSyncDateTime(e.updatedAt) : '') }));
+  }
 
   var actions = el('div', { class:'pb-actions' }, [
     el('button', { type:'button', text:'✏ ویرایش', onclick: function(){ openPhonebookEditor(e); } }),
@@ -2131,7 +2144,8 @@ function phonebookCard(e){
       (e.position || e.org) ? el('div', { class:'pb-sub', text: [e.position, e.org].filter(Boolean).join(' · ') }) : null,
       phones,
       tags.childNodes.length ? tags : null,
-      (e.email || e.address || e.birthDate || (e.dates && e.dates.length) || e.notes || e.updatedBy) ? extra : null,
+      (e.email || e.address || e.birthDate || (e.dates && e.dates.length) || e.notes) ? extra : null,
+      meta.childNodes.length ? meta : null,
       actions
     ])
   ]);
@@ -2292,7 +2306,7 @@ function openPhonebookEditor(entry, draft){
     }
   });
 
-  modalLayer.replaceChildren(el('div', { class:'modal-backdrop' }, [el('div', { class:'modal', role:'dialog', 'aria-modal':'true', style:'max-width:660px;max-height:90vh;overflow:auto' }, [
+  modalLayer.replaceChildren(el('div', { class:'modal-backdrop' }, [el('div', { class:'modal', role:'dialog', 'aria-modal':'true', style:'max-width:620px;max-height:90vh;overflow:auto' }, [
     el('h2', { text: editing ? 'ویرایش مخاطب' : 'ثبت مخاطب جدید' }),
     el('p', { class:'sub', text:'اطلاعات تماس را کامل وارد کنید. اگر شماره از قبل در دفتر تلفن باشد، به همان مخاطب اضافه می‌شود.' }),
     el('div', { class:'meta-grid' }, [
@@ -2304,14 +2318,15 @@ function openPhonebookEditor(entry, draft){
       el('label', { class:'field' }, [el('span', { text:'آدرس / اتاق' }), addrInput]),
       el('label', { class:'field' }, [el('span', { text:'برچسب‌ها' }), tagsInput])
     ]),
-    el('div', { style:'margin-top:12px' }, [
-      el('div', { style:'font-size:12px;font-weight:700;margin-bottom:6px', text:'شماره‌های تماس *' }),
+    el('div', { class:'pb-section' }, [
+      el('div', { class:'pb-section-head', text:'شماره‌های تماس *' }),
       phonesBox,
       el('button', { type:'button', class:'ghost', text:'➕ افزودن شماره دیگر', onclick: function(){ addPhoneRow(null); } })
     ]),
-    el('div', { style:'margin-top:12px' }, [
-      el('label', { class:'field' }, [el('span', { text:'تاریخ تولد' }), birthInput]),
-      el('div', { style:'font-size:12px;font-weight:700;margin:10px 0 6px', text:'تاریخ‌های خاص (تاریخ استخدام، سالگرد قرارداد، …)' }),
+    el('div', { class:'pb-section' }, [
+      el('div', { class:'pb-section-head', text:'تاریخ‌ها' }),
+      el('label', { class:'field pb-date-single' }, [el('span', { text:'تاریخ تولد' }), birthInput]),
+      el('div', { class:'pb-section-sub', text:'تاریخ‌های خاص (تاریخ استخدام، سالگرد قرارداد، …)' }),
       datesBox,
       el('button', { type:'button', class:'ghost', text:'➕ افزودن تاریخ', onclick: function(){ addDateRow(null); } })
     ]),
