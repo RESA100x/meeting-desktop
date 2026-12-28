@@ -921,6 +921,67 @@
     .item-row > .icon-btn{align-self:flex-end}
     .history-entry,.history-add{grid-template-columns:1fr}
   }
+
+  /* ===== ویجت‌های داشبورد — شبکه، نمودار و ریزکارت‌های مشترک ===== */
+  .dash-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start;margin-bottom:18px}
+  .dash-widget{min-width:0}
+  .dash-widget--full{grid-column:1/-1}
+  .dash-widget > .card,.dash-widget > section{margin-bottom:0}
+  @media (max-width:1280px){ .dash-grid{grid-template-columns:1fr} }
+  .wgt-note{font-size:11.5px;color:var(--muted);margin:8px 0 0}
+  .wgt-stats{display:flex;gap:10px;flex-wrap:wrap}
+  .wgt-stat{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:8px 12px;min-width:104px}
+  .wgt-stat b{display:block;font-size:17px;line-height:1.25}
+  .wgt-stat span{font-size:10.5px;color:var(--muted)}
+  .wgt-stat.clickable{cursor:pointer}
+  .wgt-stat.clickable:hover{border-color:var(--accent);background:var(--hover)}
+  .wgt-split{display:grid;grid-template-columns:auto 1fr;gap:18px;align-items:center}
+  @media (max-width:900px){ .wgt-split{grid-template-columns:1fr} }
+  .wgt-vbars{display:flex;align-items:flex-end;gap:10px;height:176px;padding:6px 2px 0}
+  .wgt-vbar{flex:1;min-width:0;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:5px}
+  .wgt-vbar-val{font-size:11px;font-weight:700}
+  .wgt-vbar-track{width:100%;display:flex;flex-direction:column;border-radius:7px;overflow:hidden;background:var(--gray-soft)}
+  .wgt-vbar-seg{width:100%;min-height:3px;background:var(--accent)}
+  .wgt-vbar-seg.ok{background:var(--ok)} .wgt-vbar-seg.info{background:var(--info)}
+  .wgt-vbar-seg.warn{background:var(--warn)} .wgt-vbar-seg.bad{background:var(--bad)}
+  .wgt-vbar-seg.soft{background:var(--soft-line)}
+  .wgt-vbar-label{font-size:10.5px;color:var(--muted);white-space:nowrap}
+  .wgt-legend{display:flex;flex-direction:column;gap:7px;min-width:150px}
+  .wgt-legend-row{display:flex;align-items:center;gap:8px;font-size:12px;padding:2px 0}
+  .wgt-legend-row.clickable{cursor:pointer}
+  .wgt-legend-row.clickable:hover{color:var(--accent)}
+  .wgt-legend-dot{width:10px;height:10px;border-radius:3px;flex-shrink:0;background:var(--accent)}
+  .wgt-legend-row b{margin-inline-start:auto;font-size:12px}
+  .wgt-donut{position:relative;width:152px;height:152px;flex-shrink:0}
+  .wgt-donut svg{display:block;width:100%;height:100%}
+  .wgt-donut-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+  .wgt-donut-center b{font-size:22px;line-height:1.1}
+  .wgt-donut-center span{font-size:10.5px;color:var(--muted)}
+  .wgt-spark{display:block;width:100%;height:66px;overflow:visible}
+  .wgt-spark-line{fill:none;stroke:var(--accent);stroke-width:2;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
+  .wgt-spark-area{fill:var(--soft);stroke:none}
+  .wgt-spark-axis{display:flex;justify-content:space-between;font-size:10.5px;color:var(--muted);margin-top:2px}
+  .wgt-meters{display:flex;flex-direction:column;gap:10px}
+  .wgt-meter{display:grid;grid-template-columns:minmax(120px,1.5fr) 3fr auto;gap:10px;align-items:center}
+  .wgt-meter.clickable{cursor:pointer}
+  .wgt-meter-name{font-size:12px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .wgt-meter-track{height:9px;border-radius:99px;background:var(--gray-soft);overflow:hidden;display:flex}
+  .wgt-meter-seg{height:100%}
+  .wgt-meter-seg.ok{background:var(--ok)} .wgt-meter-seg.late{background:var(--bad)}
+  .wgt-meter-seg.rest{background:var(--accent)}
+  .wgt-meter-seg.info{background:var(--info)}
+  .wgt-meter-val{font-size:11.5px;color:var(--muted);white-space:nowrap}
+  .wgt-rank{display:flex;flex-direction:column;gap:8px}
+  .wgt-rank-row{display:grid;grid-template-columns:26px 1fr auto;gap:10px;align-items:center;padding:6px 9px;border-radius:10px;background:var(--card2)}
+  .wgt-rank-row.top{background:var(--soft)}
+  .wgt-rank-row.clickable{cursor:pointer}
+  .wgt-rank-row.clickable:hover{background:var(--hover)}
+  .wgt-rank-badge{font-size:13px;text-align:center}
+  .wgt-rank-name{font-size:12.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .wgt-rank-meta{font-size:11px;color:var(--muted)}
+  .wgt-layout-row{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px}
+  .wgt-layout-row b{font-size:12.5px;flex:1}
+  .wgt-layout-row em{font-size:11px;color:var(--muted);font-style:normal}
 </style>
 </head>
 <body>
@@ -1034,10 +1095,18 @@
           <button class="nav-btn" data-mgr-filter="done"><span class="nav-ico">✅</span><span>انجام‌شده</span></button>
         </div>
         <div class="nav-group">
+          <div class="nav-label">تحلیل و روند</div>
+          <button class="nav-btn" data-mgr-section="mgr-pulse"><span class="nav-ico">📡</span><span>نبض سازمان</span></button>
+          <button class="nav-btn" data-mgr-section="mgr-trend"><span class="nav-ico">📈</span><span>روند ماهانه</span></button>
+          <button class="nav-btn" data-mgr-section="mgr-load"><span class="nav-ico">⚖️</span><span>بار کاری کاربران</span></button>
+          <button class="nav-btn" data-mgr-section="mgr-rank"><span class="nav-ico">🏅</span><span>رتبه‌بندی عملکرد</span></button>
+          <button class="nav-btn" data-mgr-section="mgr-aging"><span class="nav-ico">⏰</span><span>سن مصوبات معوق</span></button>
+        </div>
+        <div class="nav-group">
           <div class="nav-label">جمع‌بندی</div>
           <button id="btn-mgr-meetings" class="nav-btn" data-mgr-section="mgr-meetings"><span class="nav-ico">🗂️</span><span>جلسات ثبت‌شده</span></button>
           <button class="nav-btn" data-mgr-section="mgr-users"><span class="nav-ico">👥</span><span>وضعیت کاربران</span></button>
-          <button class="nav-btn" data-mgr-section="mgr-people"><span class="nav-ico">🏅</span><span>عملکرد افراد</span></button>
+          <button class="nav-btn" data-mgr-section="mgr-people"><span class="nav-ico">🧮</span><span>جدول عملکرد افراد</span></button>
           <button class="nav-btn" data-mgr-section="mgr-follow"><span class="nav-ico">🎯</span><span>مصوبات نیازمند پیگیری</span></button>
           <button class="nav-btn" data-mgr-section="mgr-actions"><span class="nav-ico">📝</span><span>تاریخچهٔ اقدامات</span></button>
         </div>
@@ -1128,7 +1197,7 @@
 var PERSIAN_MONTHS = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور',
                      'مهر','آبان','آذر','دی','بهمن','اسفند'];
 var PERSIAN_WEEKDAYS = ['ش','ی','د','س','چ','پ','ج'];
-var APP_VERSION = '2.10.6';
+var APP_VERSION = '2.10.7';
 
 var MEETING_STATUS = [
   ['planned','برنامه‌ریزی‌شده'],
@@ -6567,6 +6636,896 @@ function renderAdminDashboard(){
 }
 
 /* ============================================================
+   چارچوب ویجت‌های داشبورد
+   ------------------------------------------------------------
+   هر «ویجت» یک قطعهٔ نمایش‌دهندهٔ داده است (شاخص، نمودار، جدول، فهرست).
+   ویجت‌ها در رجیستری DASH_WIDGETS ثبت می‌شوند و هر داشبورد فقط فهرست
+   شناسهٔ ویجت‌هایش را در DASH_BOARDS می‌دهد؛ پس یک ویجت را می‌توان در
+   داشبوردهای دیگر (کاربر، مدیر سیستم، منابع انسانی) هم به‌کار برد و برای
+   هر داشبورد، داده از طریق ctx به ویجت داده می‌شود.
+   ============================================================ */
+var WGT_NS = 'http://www.w3.org/2000/svg';
+/* پالت نمودارها (هم‌رنگ متغیرهای CSS) — برای SVG باید مقدار ثابت بدهیم. */
+var WGT_COLORS = {
+  accent:'#079B78', ok:'#16A477', info:'#4B9DCE', warn:'#E7A63D',
+  bad:'#D85C61', muted:'#B9C6C1', soft:'#DDF5EC', gray:'#EEF3F1'
+};
+
+function wgtColor(cls, fallback){
+  var map = { ok:WGT_COLORS.ok, info:WGT_COLORS.info, warn:WGT_COLORS.warn, bad:WGT_COLORS.bad, muted:WGT_COLORS.muted };
+  return map[cls] || fallback || WGT_COLORS.accent;
+}
+
+/* ---------- ابزارهای ساخت نمودار و کارت ---------- */
+
+/* کارت استاندارد داشبورد: سرصفحه (آیکون، عنوان، شمارنده) + بدنه. */
+function wgtCard(id, icon, title, bodyNodes, opts){
+  opts = opts || {};
+  var head = el('div', { class:'card-head' }, [
+    el('span', { class:'card-icon', text: icon || '' }),
+    el('span', { class:'card-title', text: title }),
+    opts.count !== undefined && opts.count !== null ? el('span', { class:'card-count', text: String(opts.count) }) : null,
+    opts.hint ? el('span', { class:'muted', style:'font-size:11px', text: opts.hint }) : null
+  ].filter(function(n){ return n; }));
+  var body = el('div', { class:'card-body' }, (Array.isArray(bodyNodes) ? bodyNodes : [bodyNodes]).filter(Boolean));
+  return el('section', { class:'card', id: id || null }, [head, body]);
+}
+
+/* ریزکارت شاخص (قابل کلیک). */
+function wgtStat(value, label, opts){
+  opts = opts || {};
+  var node = el('div', { class:'wgt-stat' + (opts.onClick ? ' clickable' : '') + (opts.cls ? ' ' + opts.cls : '') }, [
+    el('b', { text: String(value) }),
+    el('span', { text: label })
+  ]);
+  if(opts.onClick){ node.onclick = opts.onClick; node.title = opts.hint || 'برای مشاهدهٔ جزئیات کلیک کنید'; }
+  return node;
+}
+
+/* نوارهای افقی ساده (مثل توزیع وضعیت). */
+function wgtBars(items, opts){
+  opts = opts || {};
+  var total = opts.total != null ? opts.total : items.reduce(function(n,i){ return n + (Number(i.value) || 0); }, 0);
+  var box = el('div');
+  items.forEach(function(it){
+    var v = Number(it.value) || 0;
+    var p = total ? Math.round(v / total * 100) : 0;
+    var row = el('div', { class:'bar-row', title: it.hint || '' }, [
+      el('div', { class:'bar-row-label', text: it.label }),
+      el('div', { class:'bar-row-track' }, [el('div', { class:'bar-row-fill ' + (it.cls || ''), style:'width:' + p + '%' })]),
+      el('div', { class:'bar-row-val', text: opts.raw ? String(v) : (v + ' (' + p + '٪)') })
+    ]);
+    if(it.onClick){ row.style.cursor = 'pointer'; row.onclick = it.onClick; }
+    box.appendChild(row);
+  });
+  return box;
+}
+
+/* نوار دو/سه‌بخشی برای مقایسه (انجام‌شده / معوق / باز). */
+function wgtMeters(items, opts){
+  opts = opts || {};
+  var box = el('div', { class:'wgt-meters' });
+  items.forEach(function(it){
+    var total = Math.max(1, Number(it.total) || 0);
+    var track = el('div', { class:'wgt-meter-track' });
+    (it.segs || []).forEach(function(s){
+      var v = Number(s.value) || 0;
+      if(!v) return;
+      track.appendChild(el('div', { class:'wgt-meter-seg ' + (s.cls || ''), style:'width:' + (v / total * 100) + '%',
+        title: (s.label || '') + ': ' + v }));
+    });
+    var row = el('div', { class:'wgt-meter' + (it.onClick ? ' clickable' : ''), title: it.hint || '' }, [
+      el('div', { class:'wgt-meter-name', text: it.label }),
+      track,
+      el('div', { class:'wgt-meter-val', text: it.valueText || '' })
+    ]);
+    if(it.onClick) row.onclick = it.onClick;
+    box.appendChild(row);
+  });
+  return box;
+}
+
+/* دونات (حلقهٔ سهمی) با مرکز دلخواه و راهنمای رنگ‌ها. */
+function wgtCircle(r, circumference, len, color, dashOffset){
+  var c = document.createElementNS(WGT_NS, 'circle');
+  c.setAttribute('cx', '50'); c.setAttribute('cy', '50'); c.setAttribute('r', String(r));
+  c.setAttribute('fill', 'none');
+  c.setAttribute('stroke', color);
+  c.setAttribute('stroke-width', '16');
+  c.setAttribute('stroke-dasharray', (len > 0 ? len : 0) + ' ' + (circumference - (len > 0 ? len : 0)));
+  if(dashOffset) c.setAttribute('stroke-dashoffset', String(dashOffset));
+  return c;
+}
+
+function wgtDonut(segments, opts){
+  opts = opts || {};
+  var total = segments.reduce(function(n,s){ return n + (Number(s.value) || 0); }, 0);
+  var r = 43, circ = 2 * Math.PI * r;
+  var svg = document.createElementNS(WGT_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 100 100');
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', opts.ariaLabel || 'نمودار حلقه‌ای');
+  svg.setAttribute('style', 'transform:rotate(-90deg)');
+  if(!total){
+    svg.appendChild(wgtCircle(r, circ, circ, WGT_COLORS.gray, 0));
+  } else {
+    var offset = 0;
+    segments.forEach(function(s){
+      var v = Number(s.value) || 0;
+      if(!v) return;
+      var len = v / total * circ;
+      svg.appendChild(wgtCircle(r, circ, len, s.color || wgtColor(s.cls), -offset));
+      offset += len;
+    });
+  }
+  var legend = el('div', { class:'wgt-legend' });
+  segments.forEach(function(s){
+    var row = el('div', { class:'wgt-legend-row' + (s.onClick ? ' clickable' : '') }, [
+      el('span', { class:'wgt-legend-dot', style:'background:' + (s.color || wgtColor(s.cls)) }),
+      el('span', { text: s.label }),
+      el('b', { text: String(Number(s.value) || 0) + (total ? ' (' + Math.round((Number(s.value) || 0) / total * 100) + '٪)' : '') })
+    ]);
+    if(s.onClick) row.onclick = s.onClick;
+    legend.appendChild(row);
+  });
+  return el('div', { class:'wgt-split' }, [
+    el('div', { class:'wgt-donut' }, [
+      svg,
+      el('div', { class:'wgt-donut-center' }, [
+        el('b', { text: opts.centerValue !== undefined ? String(opts.centerValue) : String(total) }),
+        el('span', { text: opts.centerLabel || 'مجموع' })
+      ])
+    ]),
+    legend
+  ]);
+}
+
+/* نمودار ستونی (چند سری روی هم) برای روند ماهانه. */
+function wgtColumns(labels, series, opts){
+  opts = opts || {};
+  var max = 0;
+  labels.forEach(function(_lb, i){
+    var t = series.reduce(function(n,s){ return n + (Number(s.values[i]) || 0); }, 0);
+    if(t > max) max = t;
+  });
+  var box = el('div', { class:'wgt-vbars' });
+  labels.forEach(function(lb, i){
+    var total = series.reduce(function(n,s){ return n + (Number(s.values[i]) || 0); }, 0);
+    /* برای ماه‌های بدون داده هم یک پایهٔ کوتاه می‌گذاریم تا محور خوانا بماند. */
+    var h = max ? Math.max(total / max * 100, total ? 4 : 3) : 3;
+    var stack = el('div', { class:'wgt-vbar-track', style:'height:' + h + '%',
+      title: lb + ': ' + series.map(function(s){ return s.name + ' ' + (Number(s.values[i]) || 0); }).join(' · ') });
+    series.forEach(function(s){
+      var v = Number(s.values[i]) || 0;
+      if(!v) return;
+      stack.appendChild(el('div', { class:'wgt-vbar-seg ' + (s.cls || ''), style:'flex:' + v }));
+    });
+    box.appendChild(el('div', { class:'wgt-vbar' }, [
+      el('div', { class:'wgt-vbar-val', text: String(total) }),
+      stack,
+      el('div', { class:'wgt-vbar-label', text: lb })
+    ]));
+  });
+  return el('div', {}, [
+    box,
+    series.length ? el('div', { class:'wgt-legend', style:'flex-direction:row;flex-wrap:wrap;gap:14px;margin-top:8px' },
+      series.map(function(s){
+        return el('div', { class:'wgt-legend-row', style:'min-width:auto' }, [
+          el('span', { class:'wgt-legend-dot', style:'background:' + (s.color || wgtColor(s.cls)) }),
+          el('span', { text: s.name })
+        ]);
+      })) : null
+  ]);
+}
+
+/* نمودار خطی کوچک (روند) — بدون محور و کتابخانه. */
+function wgtSpark(values, opts){
+  opts = opts || {};
+  var vh = 30, w = values.length > 1 ? 100 : 1;
+  var max = Math.max(1, Math.max.apply(null, values.concat([0])));
+  var step = values.length > 1 ? w / (values.length - 1) : 0;
+  var pts = values.map(function(v, i){ return (i * step) + ',' + (vh - (Number(v) || 0) / max * (vh - 6) - 3); });
+  var svg = document.createElementNS(WGT_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 100 30');
+  svg.setAttribute('preserveAspectRatio', 'none');
+  svg.setAttribute('class', 'wgt-spark');
+  var area = document.createElementNS(WGT_NS, 'polygon');
+  area.setAttribute('points', '0,' + vh + ' ' + pts.join(' ') + ' 100,' + vh);
+  area.setAttribute('class', 'wgt-spark-area');
+  var line = document.createElementNS(WGT_NS, 'polyline');
+  line.setAttribute('points', pts.join(' '));
+  line.setAttribute('class', 'wgt-spark-line');
+  svg.appendChild(area); svg.appendChild(line);
+  var wrap = el('div', {}, [svg]);
+  if(opts.labels && opts.labels.length){
+    wrap.appendChild(el('div', { class:'wgt-spark-axis' }, opts.labels.map(function(t){ return el('span', { text: t }); })));
+  }
+  return wrap;
+}
+
+/* رتبه‌بندی (فهرست رتبه‌دار با نشان). */
+function wgtRank(rows, opts){
+  opts = opts || {};
+  var box = el('div', { class:'wgt-rank' });
+  rows.forEach(function(r, i){
+    var row = el('div', { class:'wgt-rank-row' + (i < 3 ? ' top' : '') + (r.onClick ? ' clickable' : ''), title: r.hint || '' }, [
+      el('div', { class:'wgt-rank-badge', text: r.badge || String(i + 1) }),
+      el('div', {}, [
+        el('div', { class:'wgt-rank-name', text: r.name }),
+        r.meta ? el('div', { class:'wgt-rank-meta', text: r.meta }) : null
+      ]),
+      el('div', { class:'wgt-rank-meta', text: r.value })
+    ]);
+    if(r.onClick) row.onclick = r.onClick;
+    box.appendChild(row);
+  });
+  return box;
+}
+
+/* ---------- رجیستری ویجت‌ها ---------- */
+
+var DASH_WIDGETS = {};
+function registerDashWidget(spec){
+  if(!spec || !spec.id) return null;
+  spec.span = spec.span === 'half' ? 'half' : 'full';
+  DASH_WIDGETS[spec.id] = spec;
+  return spec;
+}
+function dashWidget(id){ return DASH_WIDGETS[id] || null; }
+
+/* هر داشبورد = فهرست ویجت‌هایش. برای داشبوردهای دیگر (کاربر، مدیریت، منابع انسانی)
+   کافی است همین‌جا یک کلید اضافه شود و از ویجت‌های موجود دوباره استفاده شود. */
+var DASH_BOARDS = {
+  manager: {
+    title: 'داشبورد مدیریتی',
+    widgets: ['mgr-kpis','mgr-pulse','mgr-trend','mgr-status','mgr-aging','mgr-load','mgr-rank',
+              'mgr-meetings','mgr-users','mgr-people','mgr-follow','mgr-actions']
+  }
+};
+function dashBoard(id){ return DASH_BOARDS[id] || null; }
+function dashBoardWidgets(id){
+  var board = dashBoard(id);
+  if(!board) return [];
+  return board.widgets.map(dashWidget).filter(Boolean);
+}
+
+var DASH_LAYOUT_PREFIX = 'rezvan_dash_layout_';
+function dashHiddenIds(board){
+  try{
+    var raw = localStorage.getItem(DASH_LAYOUT_PREFIX + board);
+    var arr = raw ? JSON.parse(raw) : [];
+    return Array.isArray(arr) ? arr : [];
+  }catch(e){ return []; }
+}
+function setDashHiddenIds(board, ids){
+  try{
+    if(ids && ids.length) localStorage.setItem(DASH_LAYOUT_PREFIX + board, JSON.stringify(ids));
+    else localStorage.removeItem(DASH_LAYOUT_PREFIX + board);
+  }catch(e){}
+}
+function toggleDashWidget(board, id){
+  var hidden = dashHiddenIds(board);
+  var idx = hidden.indexOf(id);
+  if(idx === -1) hidden.push(id); else hidden.splice(idx, 1);
+  setDashHiddenIds(board, hidden);
+  return hidden.indexOf(id) === -1;
+}
+/* اگر ویجتی جایی مخفی شده باشد، این تابع آن را برمی‌گرداند (برای میان‌برهای نوار کناری). */
+function ensureDashWidgetVisible(board, id){
+  var hidden = dashHiddenIds(board);
+  var idx = hidden.indexOf(id);
+  if(idx === -1) return false;
+  hidden.splice(idx, 1);
+  setDashHiddenIds(board, hidden);
+  return true;
+}
+
+/* رندر همهٔ ویجت‌های یک داشبورد با ctx مشترک. */
+function renderBoardWidgets(host, board, ctx){
+  host.replaceChildren();
+  var hidden = dashHiddenIds(board);
+  var rendered = 0;
+  dashBoardWidgets(board).forEach(function(spec){
+    if(hidden.indexOf(spec.id) !== -1) return;
+    var node = null;
+    try{
+      node = spec.render(ctx);
+    }catch(e){
+      node = el('p', { class:'muted', text:'نمایش این ویجت ناموفق بود: ' + errText(e) });
+    }
+    if(!node) return;
+    host.appendChild(el('div', { class:'dash-widget ' + (spec.span === 'half' ? 'dash-widget--half' : 'dash-widget--full') }, [node]));
+    rendered++;
+  });
+  if(!rendered){
+    host.appendChild(el('p', { class:'muted', style:'padding:12px', text:'همهٔ ویجت‌های داشبورد پنهان شده‌اند؛ از «چیدمان داشبورد» دوباره آن‌ها را روشن کنید.' }));
+  }
+  return rendered;
+}
+
+/* پنجرهٔ «چیدمان داشبورد»: روشن/خاموش کردن ویجت‌ها (روی همین سیستم ذخیره می‌شود). */
+function openDashLayoutModal(board, onChange){
+  var b = dashBoard(board);
+  if(!b) return;
+  var hidden = dashHiddenIds(board);
+  var list = el('div');
+  dashBoardWidgets(board).forEach(function(spec){
+    var cb = el('input', { type:'checkbox', style:'width:auto',
+      checked: hidden.indexOf(spec.id) === -1 ? 'checked' : null });
+    cb.addEventListener('change', function(){
+      var nowHidden = toggleDashWidget(board, spec.id);
+      if(nowHidden) hidden.push(spec.id);
+      else hidden = hidden.filter(function(x){ return x !== spec.id; });
+      status.textContent = 'ذخیره شد.';
+      if(onChange) onChange();
+    });
+    list.appendChild(el('div', { class:'wgt-layout-row' }, [
+      cb,
+      el('b', { text: (spec.icon ? spec.icon + ' ' : '') + spec.title }),
+      el('em', { text: spec.span === 'half' ? 'نیم‌عرض' : 'تمام‌عرض' })
+    ]));
+  });
+  var status = el('div', { style:'font-size:11.5px;color:var(--muted);margin-top:6px' });
+  modalLayer.replaceChildren(el('div', { class:'modal-backdrop', onclick: function(e){ if(e.target === e.currentTarget) closeModal(); } }, [
+    el('div', { class:'modal', role:'dialog', 'aria-modal':'true', style:'max-width:560px' }, [
+      el('h2', { text:'چیدمان ' + b.title }),
+      el('p', { class:'sub', text:'ویجت‌هایی که می‌خواهید در این داشبورد دیده شوند را تیک بزنید. این تنظیم فقط روی همین سیستم ذخیره می‌شود.' }),
+      list,
+      status,
+      el('div', { style:'margin-top:14px;display:flex;gap:8px' }, [
+        el('button', { type:'button', class:'primary', text:'بستن', onclick: closeModal }),
+        el('button', { type:'button', text:'بازگرداندن پیش‌فرض', onclick: function(){
+          setDashHiddenIds(board, []);
+          if(onChange) onChange();
+          closeDashLayoutModalAndReopen(board, onChange, status);
+        } })
+      ]),
+      el('p', { class:'muted', style:'font-size:11.5px;margin:10px 0 0',
+        text:'این چارچوب ماژولار است: همین ویجت‌ها (نمودار، رادار تأخیر، بار کاری، رتبه‌بندی…) بعداً در داشبورد کاربر، مدیر سیستم و منابع انسانی هم قابل استفاده‌اند.' })
+    ])
+  ]));
+  modalLayer.classList.remove('hidden');
+}
+/* پس از «بازگرداندن پیش‌فرض»، پنجره را تازه می‌کنیم تا تیک‌ها با وضعیت واقعی هم‌خوان شود. */
+function closeDashLayoutModalAndReopen(board, onChange, status){
+  if(status) status.textContent = 'به حالت پیش‌فرض بازگشت.';
+  closeModal();
+  setTimeout(function(){ openDashLayoutModal(board, onChange); }, 10);
+}
+
+/* ---------- ابزارهای ساخت ویجت (کارت، جدول، تاریخ) ---------- */
+function wgtNote(text){
+  return el('p', { class:'wgt-note', text: text });
+}
+function wgtTable(heads, rows, opts){
+  opts = opts || {};
+  var table = el('table', { class:'admin-table' });
+  table.appendChild(el('thead', {}, [el('tr', {}, heads.map(function(h){ return el('th', { text: h }); }))]));
+  var body = el('tbody');
+  rows.forEach(function(r){
+    var attrs = {};
+    if(r.cls) attrs.class = r.cls;
+    if(r.hint) attrs.title = r.hint;
+    var tr = el('tr', attrs, (r.cells || []).map(function(c){
+      if(c === null || c === undefined) return el('td', {}, [el('span', { class:'muted', text:'—' })]);
+      if(typeof c === 'string' || typeof c === 'number') return el('td', { text: String(c) });
+      return el('td', {}, [c]);
+    }));
+    if(r.onClick){ tr.style.cursor = 'pointer'; tr.onclick = r.onClick; }
+    body.appendChild(tr);
+  });
+  table.appendChild(body);
+  return opts.bare ? table : el('div', { class:'table-wrap' }, [table]);
+}
+/* تاریخ‌ها در این پروژه شمسی ذخیره می‌شوند؛ این ابزارها فاصلهٔ روز،
+   بازهٔ ماهانه و «چند روز پیش» را برای ویجت‌ها حساب می‌کنند. */
+function mgrDateParts(value){
+  var k = dateKey(value);
+  if(!k) return null;
+  try{ return parseJalali(k); }catch(e){ return null; }
+}
+function mgrMonthOf(value){
+  var j = mgrDateParts(value);
+  if(!j) return null;
+  return { key: j.jy + '/' + pad2(j.jm), idx: j.jy * 12 + (j.jm - 1), jy: j.jy, jm: j.jm,
+    label: PERSIAN_MONTHS[j.jm - 1] };
+}
+function mgrMonthWindow(todayJ, count){
+  var base = todayJ.jy * 12 + (todayJ.jm - 1), out = [];
+  for(var i = count - 1; i >= 0; i--){
+    var idx = base - i, jy = Math.floor(idx / 12), jm = (idx % 12) + 1;
+    out.push({ key: jy + '/' + pad2(jm), idx: idx, jy: jy, jm: jm, label: PERSIAN_MONTHS[jm - 1] });
+  }
+  return out;
+}
+function mgrDiffDays(fromJ, toJ){
+  if(!fromJ || !toJ) return null;
+  return j2d(toJ.jy, toJ.jm, toJ.jd) - j2d(fromJ.jy, fromJ.jm, fromJ.jd);
+}
+function mgrAgeDays(iso){
+  if(!iso) return null;
+  var t = Date.parse(iso);
+  if(isNaN(t)) return null;
+  return Math.max(0, Math.floor((Date.now() - t) / 86400000));
+}
+/* مهلت باقی‌مانده/گذشته برای نمایش کوتاه. */
+function mgrDueLabel(due, todayJ){
+  var d = mgrDiffDays(mgrDateParts(due), todayJ);
+  if(d === null) return '';
+  if(d === 0) return 'مهلت امروز';
+  return d > 0 ? (d + ' روز از مهلت گذشته') : (Math.abs(d) + ' روز تا مهلت');
+}
+
+/* ---------- دادهٔ مشترک داشبورد مدیرعامل ----------
+   همهٔ ویجت‌ها یک ctx می‌گیرند تا محاسبات یک‌بار انجام شود. */
+function buildManagerCtx(rerender){
+  var rows = adminCollectRows();
+  var wsById = {};
+  (adminState.workspaces || []).forEach(function(w){ wsById[String(w.userId)] = w; });
+  var allUsers = adminUserOptions().map(function(u){
+    var ws = wsById[String(u.userId)];
+    return { userId:u.userId, username:u.username, displayName: u.displayName || u.username,
+      data: ws ? ws.data : null, updatedAt: ws ? ws.updatedAt : null };
+  });
+
+  var todayJ = todayJalali();
+  var today = formatJalali(todayJ);
+
+  var persons = {};
+  rows.forEach(function(x){
+    if(x.owner) persons[x.owner] = true;
+    x.actors.forEach(function(a){ persons[a] = true; });
+  });
+  var personList = Object.keys(persons).sort(function(a,b){ return a.localeCompare(b,'fa'); });
+
+  var q = managerState.filterQ.trim().toLowerCase();
+  var shown = rows.filter(function(x){
+    if(managerState.filterUser && String(x.ws.userId) !== managerState.filterUser) return false;
+    if(managerState.filterPerson && x.owner !== managerState.filterPerson && x.actors.indexOf(managerState.filterPerson) === -1) return false;
+    if(managerState.filterStatus && (x.r.status || 'open') !== managerState.filterStatus) return false;
+    if(managerState.filterLate && !x.late) return false;
+    if(q){
+      var hay = [x.r.title, x.r.owner, x.m.title, x.ws.displayName, x.ws.username].join(' ').toLowerCase();
+      if(hay.indexOf(q) === -1) return false;
+    }
+    return true;
+  });
+
+  var countStatus = function(st){ return shown.filter(function(x){ return (x.r.status || 'open') === st; }).length; };
+  var total = shown.length;
+  var done = countStatus('done'), inprog = countStatus('in_progress'),
+      open = countStatus('open'), cancelled = countStatus('cancelled');
+  var lateCount = shown.filter(function(x){ return x.late; }).length;
+  var actions = shown.reduce(function(n,x){ return n + x.hist.length; }, 0);
+  var effective = Math.max(0, total - cancelled);
+  var pct = effective ? Math.round(done / effective * 100) : 0;
+
+  var usersShown = allUsers.filter(function(w){ return !managerState.filterUser || String(w.userId) === managerState.filterUser; });
+  var meetingsCount = 0;
+  usersShown.forEach(function(w){ meetingsCount += (w.data && w.data.meetings ? w.data.meetings.length : 0); });
+
+  var byUser = {};
+  rows.forEach(function(x){
+    if(managerState.filterUser && String(x.ws.userId) !== managerState.filterUser) return;
+    var k = String(x.ws.userId);
+    if(!byUser[k]) byUser[k] = { userId:x.ws.userId, name:(x.ws.displayName || x.ws.username),
+      total:0, done:0, inprog:0, late:0, actions:0 };
+    var u = byUser[k], st = x.r.status || 'open';
+    u.total += 1;
+    if(st === 'done') u.done += 1;
+    else if(st === 'in_progress') u.inprog += 1;
+    if(x.late) u.late += 1;
+    u.actions += x.hist.length;
+  });
+
+  var peopleMap = {};
+  shown.forEach(function(x){
+    var keys = {};
+    if(x.owner) keys[x.owner] = true;
+    x.actors.forEach(function(a){ keys[a] = true; });
+    Object.keys(keys).forEach(function(n){
+      if(!peopleMap[n]) peopleMap[n] = { name:n, total:0, done:0, inprog:0, late:0 };
+      var p = peopleMap[n], st = x.r.status || 'open';
+      p.total += 1;
+      if(st === 'done') p.done += 1;
+      else if(st === 'in_progress') p.inprog += 1;
+      if(x.late) p.late += 1;
+    });
+  });
+  var people = Object.keys(peopleMap).map(function(k){ return peopleMap[k]; }).sort(function(a,b){
+    return (b.late - a.late) || (b.total - a.total) || a.name.localeCompare(b.name,'fa');
+  });
+
+  var follow = shown.filter(function(x){
+    var st = x.r.status || 'open';
+    return st === 'open' || st === 'in_progress';
+  }).sort(function(a,b){
+    return (Number(b.late) - Number(a.late)) || String(a.due || '9999').localeCompare(String(b.due || '9999'));
+  });
+
+  var tlItems = [];
+  shown.forEach(function(x){
+    (x.hist || []).forEach(function(h){
+      tlItems.push({ date: h.date || '', actor: h.actor || 'بدون نام', note: h.note || '',
+        title: x.r.title || 'بدون عنوان', ws: x.ws.displayName || x.ws.username || '', owner: x.owner || '' });
+    });
+  });
+  tlItems.sort(function(a,b){ return String(b.date).localeCompare(String(a.date)); });
+
+  var qMgr = managerState.filterQ.trim().toLowerCase();
+  var meetings = adminCollectMeetings().filter(function(x){
+    if(managerState.filterUser && String(x.ws.userId) !== managerState.filterUser) return false;
+    if(qMgr){
+      var hay = [x.m.title, x.m.location, x.m.secretary, x.typeName, x.ws.displayName, x.ws.username]
+        .join(' ').toLowerCase();
+      if(hay.indexOf(qMgr) === -1) return false;
+    }
+    return true;
+  });
+
+  var months = mgrMonthWindow(todayJ, 6);
+  var meetingsByMonth = {}, actionsByMonth = {};
+  rows.forEach(function(x){
+    var mm = mgrMonthOf(x.m.date);
+    if(mm) meetingsByMonth[mm.key] = (meetingsByMonth[mm.key] || 0) + 1;
+    (x.hist || []).forEach(function(h){
+      var hm = mgrMonthOf(h.date);
+      if(hm) actionsByMonth[hm.key] = (actionsByMonth[hm.key] || 0) + 1;
+    });
+  });
+  var sparkMonths = mgrMonthWindow(todayJ, 12);
+  var actionsSpark = sparkMonths.map(function(m){ return actionsByMonth[m.key] || 0; });
+
+  /* سن معوقات: چند روز از مهلت گذشته؟ */
+  var aging = [
+    { label:'۱–۷ روز', min:1, max:7, value:0 },
+    { label:'۸–۳۰ روز', min:8, max:30, value:0 },
+    { label:'۳۱–۹۰ روز', min:31, max:90, value:0 },
+    { label:'بیش از ۹۰ روز', min:91, max:null, value:0 }
+  ];
+  shown.forEach(function(x){
+    if(!x.late) return;
+    var d = mgrDiffDays(mgrDateParts(x.due), todayJ);
+    if(d === null) return;
+    for(var i=0;i<aging.length;i++){
+      if(d >= aging[i].min && (aging[i].max === null || d <= aging[i].max)){ aging[i].value += 1; break; }
+    }
+  });
+
+  /* نبض سازمان */
+  var lastHistDate = function(x){
+    var d = '';
+    (x.hist || []).forEach(function(h){ var k = dateKey(h.date); if(k && k > d) d = k; });
+    return d;
+  };
+  var usersSynced = usersShown.filter(function(w){ return !!w.updatedAt; }).length;
+  var usersActive7 = allUsers.filter(function(w){ var a = mgrAgeDays(w.updatedAt); return a !== null && a <= 7; }).length;
+  var staleUsers = usersShown.filter(function(w){
+    var a = mgrAgeDays(w.updatedAt);
+    return !w.updatedAt || a === null || a > 30;
+  });
+  var actions30 = 0, done30 = 0;
+  tlItems.forEach(function(it){
+    var d = mgrDiffDays(mgrDateParts(it.date), todayJ);
+    if(d !== null && d >= 0 && d <= 30) actions30 += 1;
+  });
+  shown.forEach(function(x){
+    if((x.r.status || 'open') !== 'done') return;
+    var d = mgrDiffDays(mgrDateParts(lastHistDate(x)), todayJ);
+    if(d !== null && d >= 0 && d <= 30) done30 += 1;
+  });
+  var avgActions = total ? (actions / total).toFixed(1) : '0';
+
+  var ctx = {
+    board:'manager',
+    today: today, todayJ: todayJ,
+    rows: rows, shown: shown,
+    allUsers: allUsers, usersShown: usersShown,
+    persons: persons, personList: personList, personsCount: Object.keys(persons).length,
+    people: people, byUser: byUser, follow: follow, tlItems: tlItems,
+    meetings: meetings, meetingsCount: meetingsCount,
+    total: total, done: done, inprog: inprog, open: open, cancelled: cancelled,
+    lateCount: lateCount, actions: actions, effective: effective, pct: pct,
+    aging: aging, months: months, meetingsByMonth: meetingsByMonth, actionsByMonth: actionsByMonth,
+    sparkMonths: sparkMonths, actionsSpark: actionsSpark,
+    usersActive7: usersActive7, usersSynced: usersSynced, staleUsers: staleUsers,
+    actions30: actions30, done30: done30, avgActions: avgActions,
+    showMeetings: managerState.showMeetings,
+    filters: { user: managerState.filterUser, person: managerState.filterPerson,
+      status: managerState.filterStatus, late: managerState.filterLate, q: managerState.filterQ },
+    patch: function(obj){ Object.keys(obj).forEach(function(k){ managerState[k] = obj[k]; }); },
+    openDetail: function(x){ openResolutionDetailModal(x); },
+    dueLabel: function(due){ return mgrDueLabel(due, todayJ); }
+  };
+  ctx.rerender = rerender || function(){ renderManagerView(); };
+  /* اعمال فیلتر + رندر دوباره (برای کلیک روی نمودار/متر/رتبه). */
+  ctx.apply = function(obj){ ctx.patch(obj); ctx.rerender(); };
+  /* پرش به یک ویجت؛ اگر ویجت در چیدمان کاربر پنهان شده باشد، اول روشن می‌شود. */
+  ctx.scroll = function(id){
+    if(ensureDashWidgetVisible('manager', id)) ctx.rerender();
+    scrollToSection(id);
+  };
+  ctx.openLayout = function(){ openDashLayoutModal('manager', function(){ ctx.rerender(); }); };
+  return ctx;
+}
+
+/* بنر بالای داشبورد: حلقهٔ تحقق مصوبات + ریزآمار کل سازمان. */
+function mgrHeroWidget(ctx){
+  var note = ctx.total
+    ? (ctx.done + ' مصوبه از ' + ctx.effective + ' مصوبهٔ فعال انجام شده است' +
+       (ctx.lateCount ? ' — ' + ctx.lateCount + ' مصوبه از مهلت گذشته' : ' — هیچ مصوبه‌ای از مهلت نگذشته است') + '.')
+    : 'هنوز مصوبه‌ای از کاربران همگام نشده است؛ به‌محض ثبت و همگام‌سازی، این داشبورد پر می‌شود.';
+  var stats = [['جلسات', ctx.meetingsCount], ['مصوبات', ctx.total], ['اقدامات', ctx.actions], ['افراد درگیر', ctx.personsCount]];
+  return el('div', { class:'mgr-hero' }, [
+    el('div', { class:'mgr-ring', style:'--pct:' + ctx.pct }, [
+      el('div', { class:'mgr-ring-inner' }, [el('b', { text: ctx.pct + '٪' }), el('span', { text:'تحقق مصوبات' })])
+    ]),
+    el('div', { class:'mgr-hero-body' }, [
+      el('h2', { text:'وضعیت کلی سازمان' }),
+      el('p', { text: note }),
+      el('div', { class:'mgr-hero-stats' }, stats.map(function(s){
+        return el('div', { class:'mgr-hero-stat' }, [el('b', { text:String(s[1]) }), el('span', { text:s[0] })]);
+      }))
+    ])
+  ]);
+}
+
+/* ---------- ویجت‌های داشبورد ----------
+   هر ویجت فقط داده (ctx) می‌گیرد و با رندررهای استاندارد ساخته می‌شود؛ همین
+   ویجت‌ها بعداً در داشبورد کار، مدیر سیستم و منابع انسانی هم قابل استفاده‌اند. */
+
+/* شاخص‌های کلیدی سازمان — کلیک روی هر شاخص، فیلتر و ویجت مرتبط را نشان می‌دهد. */
+registerDashWidget({ id:'mgr-kpis', title:'شاخص‌های کلیدی', icon:'📌', span:'full', render:function(ctx){
+  var kpis = [
+    { cls:'', ico:'📅', val:ctx.meetingsCount, label:'جلسات ثبت‌شده', target:'mgr-meetings', patch:{ filterStatus:'', filterLate:false, showMeetings:true } },
+    { cls:'', ico:'📋', val:ctx.total, label:'کل مصوبات', target:'mgr-follow', patch:{ filterStatus:'', filterLate:false } },
+    { cls:'info', ico:'⏳', val:ctx.inprog, label:'در جریان', target:'mgr-follow', patch:{ filterStatus:'in_progress', filterLate:false } },
+    { cls:'ok', ico:'✅', val:ctx.done, label:'انجام‌شده', target:'mgr-follow', patch:{ filterStatus:'done', filterLate:false } },
+    { cls:'bad', ico:'⚠️', val:ctx.lateCount, label:'از مهلت گذشته', target:'mgr-aging', patch:{ filterStatus:'', filterLate:true } },
+    { cls:'warn', ico:'📝', val:ctx.actions, label:'اقدامات ثبت‌شده', target:'mgr-actions', patch:{ filterStatus:'', filterLate:false } }
+  ];
+  return el('div', { class:'kpi-grid', style:'margin-bottom:0' }, kpis.map(function(k){
+    return el('div', { class:'kpi clickable ' + k.cls, title:'برای مشاهدهٔ فهرست مرتبط کلیک کنید', onclick: function(){
+      ctx.patch(k.patch); ctx.rerender(); ctx.scroll(k.target);
+    } }, [
+      el('div', { class:'kpi-ico', text:k.ico }),
+      el('div', {}, [el('b', { text:String(k.val) }), el('span', { text:k.label })])
+    ]);
+  }));
+}});
+
+/* نبض سازمان: کاربران فعال/همگام‌شده، میانگین اقدام و کاربران بی‌خبر. */
+registerDashWidget({ id:'mgr-pulse', title:'نبض سازمان', icon:'📡', span:'full', render:function(ctx){
+  var stats = [
+    { v: ctx.usersActive7, l:'کاربر فعال در ۷ روز اخیر', hint:'کاربرانی که داده‌شان در هفت روز گذشته با سرور همگام شده است' },
+    { v: ctx.usersSynced, l:'کاربر همگام‌شده', hint:'کاربرانی که حداقل یک‌بار دادهٔ خود را به سرور فرستاده‌اند' },
+    { v: ctx.actions30, l:'اقدام ثبت‌شده در ۳۰ روز اخیر' },
+    { v: ctx.done30, l:'مصوبهٔ بسته‌شده در ۳۰ روز اخیر' },
+    { v: ctx.avgActions, l:'میانگین اقدام به‌ازای هر مصوبه' }
+  ];
+  var body = [el('div', { class:'wgt-stats' }, stats.map(function(s){
+    return wgtStat(s.v, s.l, { hint: s.hint });
+  }))];
+  if(ctx.staleUsers.length){
+    var names = ctx.staleUsers.slice(0, 6).map(function(w){ return w.displayName || w.username; });
+    body.push(wgtNote('بی‌خبر از سرور (بیش از ۳۰ روز): ' + names.join('، ') +
+      (ctx.staleUsers.length > names.length ? ' و ' + (ctx.staleUsers.length - names.length) + ' نفر دیگر' : '') + '.'));
+  } else if(ctx.usersShown.length){
+    body.push(wgtNote('همهٔ کاربران در ۳۰ روز اخیر با سرور همگام شده‌اند.'));
+  }
+  return wgtCard('mgr-pulse', '📡', 'نبض سازمان', body, { count: ctx.usersShown.length, hint: 'امروز: ' + ctx.today });
+}});
+
+/* روند ۶ ماه اخیر: جلسات و اقدامات ثبت‌شدهٔ کاربران. */
+registerDashWidget({ id:'mgr-trend', title:'روند ماهانه', icon:'📈', span:'full', render:function(ctx){
+  var labels = ctx.months.map(function(m){ return m.label; });
+  var meetings = ctx.months.map(function(m){ return ctx.meetingsByMonth[m.key] || 0; });
+  var acts = ctx.months.map(function(m){ return ctx.actionsByMonth[m.key] || 0; });
+  var sum = meetings.reduce(function(a,b){ return a + b; }, 0) + acts.reduce(function(a,b){ return a + b; }, 0);
+  if(!sum){
+    return wgtCard('mgr-trend', '📈', 'روند ۶ ماه اخیر', [wgtNote('در ۶ ماه اخیر جلسه یا اقدامی ثبت نشده است.')]);
+  }
+  return wgtCard('mgr-trend', '📈', 'روند ۶ ماه اخیر', [
+    wgtColumns(labels, [
+      { name:'جلسات برگزارشده', cls:'info', values: meetings },
+      { name:'اقدامات ثبت‌شده', cls:'', values: acts }
+    ]),
+    wgtNote('مجموع ' + sum + ' رکورد در ۶ ماه اخیر — ستون‌ها بر پایهٔ تاریخ جلسه و تاریخ اقدام‌ها ساخته شده‌اند.')
+  ]);
+}});
+
+/* توزیع وضعیت مصوبات (دونات + راهنمای کلیک‌پذیر برای فیلتر). */
+registerDashWidget({ id:'mgr-status', title:'توزیع وضعیت مصوبات', icon:'🍩', span:'half', render:function(ctx){
+  var segs = [
+    { label:'باز', value: ctx.open, cls:'', onClick: function(){ ctx.apply({ filterStatus:'open', filterLate:false }); } },
+    { label:'در جریان', value: ctx.inprog, cls:'info', onClick: function(){ ctx.apply({ filterStatus:'in_progress', filterLate:false }); } },
+    { label:'انجام شد', value: ctx.done, cls:'ok', onClick: function(){ ctx.apply({ filterStatus:'done', filterLate:false }); } },
+    { label:'لغو شد', value: ctx.cancelled, cls:'bad', onClick: function(){ ctx.apply({ filterStatus:'cancelled', filterLate:false }); } }
+  ];
+  return wgtCard('mgr-status', '🍩', 'توزیع وضعیت مصوبات', [
+    wgtDonut(segs, { centerValue: String(ctx.total), centerLabel: 'کل مصوبات', ariaLabel:'توزیع وضعیت مصوبات' }),
+    wgtNote('نام هر وضعیت را کلیک کنید تا همین فهرست فیلتر شود. نرخ تحقق (بدون لغوشده‌ها): ' + ctx.pct + '٪.')
+  ], { hint: 'تحقق ' + ctx.pct + '٪' });
+}});
+
+/* سن معوقات: چند روز از مهلت گذشته؟ */
+registerDashWidget({ id:'mgr-aging', title:'سن مصوبات معوق', icon:'⏰', span:'half', render:function(ctx){
+  var values = ctx.aging.map(function(b){ return b.value; });
+  var sum = values.reduce(function(a,b){ return a + b; }, 0);
+  if(!sum){
+    return wgtCard('mgr-aging', '⏰', 'سن مصوبات معوق', [wgtNote('هیچ مصوبه‌ای از مهلت نگذشته است.')]);
+  }
+  return wgtCard('mgr-aging', '⏰', 'سن مصوبات معوق', [
+    wgtColumns(ctx.aging.map(function(b){ return b.label; }), [
+      { name:'مصوبات معوق', cls:'bad', values: values }
+    ]),
+    wgtNote('مجموع ' + sum + ' مصوبه از مهلت گذشته — بر پایهٔ فاصلهٔ امروز (' + ctx.today + ') تا مهلت هر مصوبه.')
+  ], { count: sum });
+}});
+
+/* بار کاری کاربران: انجام‌شده / معوق / باقی روی یک نوار. */
+registerDashWidget({ id:'mgr-load', title:'بار کاری کاربران', icon:'⚖️', span:'half', render:function(ctx){
+  var list = ctx.usersShown.map(function(w){
+    var u = ctx.byUser[String(w.userId)];
+    return u && u.total > 0 ? { w:w, u:u } : null;
+  }).filter(Boolean).sort(function(a,b){ return b.u.total - a.u.total; });
+  if(!list.length){
+    return wgtCard('mgr-load', '⚖️', 'بار کاری کاربران', [wgtNote('هنوز مصوبه‌ای از کاربران همگام نشده است.')]);
+  }
+  var items = list.slice(0, 10).map(function(v){
+    var u = v.u, rest = Math.max(0, u.total - u.done - u.late);
+    return {
+      label: v.w.displayName || v.w.username,
+      total: u.total,
+      segs: [
+        { value:u.done, cls:'ok', label:'انجام‌شده' },
+        { value:u.late, cls:'late', label:'از مهلت گذشته' },
+        { value:rest, cls:'rest', label:'در جریان/باز' }
+      ],
+      valueText: u.total + ' مصوبه' + (u.late ? ' — ' + u.late + ' معوق' : ''),
+      hint: 'برای فهرست مصوبات همین کاربر کلیک کنید',
+      onClick: function(){ ctx.apply({ filterUser:String(v.w.userId), filterStatus:'', filterLate:false }); }
+    };
+  });
+  return wgtCard('mgr-load', '⚖️', 'بار کاری کاربران', [
+    wgtMeters(items),
+    wgtNote('سبز = انجام‌شده، قرمز = از مهلت گذشته، آبی = در جریان/باز. روی هر ردیف کلیک کنید تا مصوبات همان کاربر فیلتر شود.')
+  ], { hint: '۱۰ کاربر پرکار' });
+}});
+
+/* رتبه‌بندی عملکرد افراد + بیشترین معوقات. */
+registerDashWidget({ id:'mgr-rank', title:'رتبه‌بندی عملکرد', icon:'🏅', span:'half', render:function(ctx){
+  var list = ctx.people.filter(function(p){ return p.total > 0; });
+  if(!list.length){
+    return wgtCard('mgr-rank', '🏅', 'رتبه‌بندی عملکرد', [wgtNote('فردی در مصوبات ثبت نشده است.')]);
+  }
+  var performers = list.map(function(p){
+    return { p:p, rate: Math.round(p.done / p.total * 100) };
+  }).sort(function(a,b){
+    return (b.rate - a.rate) || (b.p.done - a.p.done) || (a.p.late - b.p.late) || a.p.name.localeCompare(b.p.name,'fa');
+  });
+  var medals = ['🥇','🥈','🥉'];
+  var rows = performers.slice(0, 6).map(function(v, i){
+    return {
+      badge: medals[i] || String(i + 1),
+      name: v.p.name,
+      meta: v.p.done + ' از ' + v.p.total + ' مصوبه انجام شده' + (v.p.late ? ' — ' + v.p.late + ' معوق' : ''),
+      value: v.rate + '٪',
+      hint: 'برای فهرست مصوبات این فرد کلیک کنید',
+      onClick: function(){ ctx.apply({ filterPerson: v.p.name, filterUser:'', filterStatus:'', filterLate:false }); }
+    };
+  });
+  var body = [wgtRank(rows)];
+  var lateOnes = list.filter(function(p){ return p.late > 0; })
+    .sort(function(a,b){ return (b.late - a.late) || (b.total - a.total); }).slice(0, 5);
+  if(lateOnes.length){
+    body.push(el('div', { class:'wgt-note', text:'بیشترین معوقات (کلیک برای فیلتر):' }));
+    body.push(el('div', { class:'wgt-stats' }, lateOnes.map(function(p){
+      return wgtStat(p.late, p.name, { hint:'مشاهدهٔ مصوبات معوق این فرد',
+        onClick: function(){ ctx.apply({ filterPerson: p.name, filterUser:'', filterStatus:'', filterLate:true }); } });
+    })));
+  }
+  return wgtCard('mgr-rank', '🏅', 'رتبه‌بندی عملکرد', body, { hint: 'نرخ تحقق' });
+}});
+
+/* جلسات ثبت‌شدهٔ کاربران (فهرست کامل با جزئیات). */
+registerDashWidget({ id:'mgr-meetings', title:'جلسات ثبت‌شدهٔ کاربران', icon:'🗂️', span:'full', render:function(ctx){
+  if(ctx.showMeetings) return buildMeetingsCard(ctx.meetings, { id:'mgr-meetings', title:'جلسات ثبت‌شدهٔ کاربران' });
+  return wgtCard('mgr-meetings', '🗂️', 'جلسات ثبت‌شدهٔ کاربران', [
+    el('p', { class:'muted', text:'فهرست کامل صورت‌جلسه‌های همگام‌شدهٔ کاربران (نوع جلسه، تاریخ، حاضرین، دستور و مصوبات) در همین بخش نمایش داده می‌شود.' }),
+    el('button', { type:'button', class:'primary', style:'margin-top:10px', text:'نمایش جلسات ثبت‌شده',
+      onclick: function(){ ctx.patch({ showMeetings:true }); ctx.rerender(); ctx.scroll('mgr-meetings'); } })
+  ], { count: ctx.meetingsCount, hint: 'برای مخفی‌کردن، از «چیدمان داشبورد» این ویجت را بردارید' });
+}});
+
+/* وضعیت کاربران (همگام‌سازی، تعداد جلسات/مصوبات، معوقات). */
+registerDashWidget({ id:'mgr-users', title:'وضعیت کاربران', icon:'👥', span:'half', render:function(ctx){
+  if(!ctx.usersShown.length) return wgtCard('mgr-users', '👥', 'وضعیت کاربران', [wgtNote('کاربری با دادهٔ همگام‌شده وجود ندارد.')]);
+  var rows = ctx.usersShown.map(function(w){
+    var u = ctx.byUser[String(w.userId)] || { total:0, done:0, late:0 };
+    var ms = (w.data && w.data.meetings) ? w.data.meetings.length : 0;
+    return { cells: [
+      (w.displayName || w.username) + ' (' + w.username + ')',
+      ms, u.total, u.done,
+      u.late ? el('span', { class:'pill late', text:String(u.late) }) : null,
+      fmtSyncDateTime(w.updatedAt)
+    ] };
+  });
+  return wgtCard('mgr-users', '👥', 'وضعیت کاربران', [
+    wgtTable(['کاربر','جلسات','مصوبات','انجام‌شده','از مهلت گذشته','آخرین همگام‌سازی'], rows)
+  ], { count: ctx.usersShown.length });
+}});
+
+/* عملکرد افراد (جدول کامل با نرخ تحقق). */
+registerDashWidget({ id:'mgr-people', title:'جدول عملکرد افراد', icon:'🧮', span:'half', render:function(ctx){
+  if(!ctx.people.length) return wgtCard('mgr-people', '🧮', 'جدول عملکرد افراد', [wgtNote('فردی در مصوبات ثبت نشده است.')]);
+  var rows = ctx.people.map(function(p){
+    var pp = p.total ? Math.round(p.done / p.total * 100) : 0;
+    return { cells: [
+      p.name, p.total, p.inprog, p.done,
+      p.late ? el('span', { class:'pill late', text:String(p.late) }) : null,
+      el('span', { class:'prog' }, [
+        el('span', { class:'prog-track' }, [el('span', { class:'prog-fill', style:'width:' + pp + '%' })]),
+        el('span', { text: pp + '٪' })
+      ])
+    ] };
+  });
+  return wgtCard('mgr-people', '🧮', 'جدول عملکرد افراد', [
+    wgtTable(['فرد','مصوبات','در جریان','انجام‌شده','از مهلت گذشته','نرخ تحقق'], rows)
+  ], { count: ctx.people.length });
+}});
+
+/* مصوبات نیازمند پیگیری (باز/در جریان) با کلیک برای جزئیات. */
+registerDashWidget({ id:'mgr-follow', title:'مصوبات نیازمند پیگیری', icon:'🎯', span:'half', render:function(ctx){
+  if(!ctx.follow.length) return wgtCard('mgr-follow', '🎯', 'مصوبات نیازمند پیگیری', [wgtNote('همهٔ مصوبات بسته شده‌اند.')]);
+  var rows = ctx.follow.slice(0, 15).map(function(x){
+    var st = x.r.status || 'open';
+    var pr = Math.max(0, Math.min(100, Number(x.r.progress) || 0));
+    return { cls:'person-row', hint:'برای جزئیات و تاریخچهٔ اقدامات کلیک کنید',
+      onClick: function(){ ctx.openDetail(x); },
+      cells: [
+        x.r.title || 'بدون عنوان', x.owner, el('div', {}, [
+          el('span', { class:'pill ' + st, text: labelOf(RESOLUTION_STATUS, st) }),
+          x.late ? el('span', { class:'pill late', text:'از مهلت گذشته', style:'margin-right:4px' }) : null
+        ]), pr + '٪', x.due || x.r.due, x.ws.displayName || x.ws.username
+      ] };
+  });
+  var body = [wgtTable(['مصوبه','مسئول','وضعیت','پیشرفت','مهلت','کاربر'], rows)];
+  if(ctx.follow.length > 15) body.push(wgtNote('۱۵ مورد اول نمایش داده شده؛ برای دیدن بقیه از فیلترهای بالای داشبورد استفاده کنید.'));
+  return wgtCard('mgr-follow', '🎯', 'مصوبات نیازمند پیگیری', body, { count: ctx.follow.length });
+}});
+
+/* آخرین اقدامات + روند ۱۲ ماه اخیر اقدامات. */
+registerDashWidget({ id:'mgr-actions', title:'آخرین اقدامات', icon:'🕘', span:'full', render:function(ctx){
+  var first = ctx.sparkMonths[0], last = ctx.sparkMonths[ctx.sparkMonths.length - 1];
+  var body = [
+    el('div', { class:'wgt-stats' }, [
+      wgtStat(ctx.actions, 'کل اقدامات'),
+      wgtStat(ctx.actions30, 'در ۳۰ روز اخیر'),
+      wgtStat(ctx.avgActions, 'میانگین به‌ازای هر مصوبه')
+    ]),
+    el('div', { style:'margin:12px 0 4px', class:'wgt-note', text:'روند ۱۲ ماه اخیر اقدامات' }),
+    wgtSpark(ctx.actionsSpark, { labels: [first.label, last.label] })
+  ];
+  if(ctx.tlItems.length){
+    var tl = el('div', { class:'timeline' });
+    ctx.tlItems.slice(0, 8).forEach(function(it){
+      tl.appendChild(el('div', { class:'tl-item' }, [
+        el('div', { class:'tl-dot' }),
+        el('div', { class:'tl-body' }, [
+          el('div', { class:'tl-title', text: (it.actor || 'بدون نام') + ' — ' + (it.title || '') }),
+          el('div', { class:'tl-meta', text: [it.date || 'بدون تاریخ', it.note || '', it.ws].filter(Boolean).join(' · ') })
+        ])
+      ]));
+    });
+    body.push(el('div', { style:'margin-top:12px' }, [tl]));
+  } else {
+    body.push(wgtNote('هنوز اقدامی ثبت نشده است.'));
+  }
+  return wgtCard('mgr-actions', '🕘', 'آخرین اقدامات', body, { count: ctx.tlItems.length });
+}});
+
+/* ============================================================
    MANAGER DASHBOARD (مدیرعامل)
    ============================================================ */
 var managerState = { loaded:false, loading:false, error:'', filterUser:'', filterPerson:'', filterStatus:'', filterLate:false, filterQ:'', showMeetings:false };
@@ -6575,6 +7534,11 @@ function resetManagerState(){
   managerState.loaded = false;
   managerState.loading = false;
   managerState.error = '';
+}
+
+/* خطای «نشست باطل» را تشخیص می‌دهد تا بتوانیم یک‌بار خودکار وارد شویم. */
+function isSessionErrorText(msg){
+  return /ورود لازم است|نشست/.test(String(msg || ''));
 }
 
 async function loadManagerData(){
@@ -6603,6 +7567,17 @@ function renderManagerView(){
   viewManager.innerHTML = '';
   if(!managerState.loaded){
     if(!managerState.loading && !managerState.error) loadManagerData();
+    /* اگر پس از بازراه‌اندازی سرور، توکن ذخیره‌شده باطل شده باشد، بارگیری با
+       خطای «نشست» برمی‌گردد؛ دو بار خودکار تلاش می‌کنیم تا کاربر لازم نباشد
+       دستی «تلاش دوباره» بزند (حلقهٔ بی‌پایان ایجاد نمی‌شود). */
+    if(managerState.error && (managerState.retried || 0) < 2 && isSessionErrorText(managerState.error) && !loginOverlayVisible()){
+      managerState.retried = (managerState.retried || 0) + 1;
+      setTimeout(function(){
+        if(managerState.loaded || state.view !== 'manager' || !viewManager) return;
+        resetManagerState();
+        renderManagerView();
+      }, 1500);
+    }
     viewManager.appendChild(el('div', { class:'card' }, [el('div', { class:'card-body', style:'text-align:center;padding:40px' }, [
       el('p', { class:'muted', text: managerState.error ? ('بارگیری داده‌ها ناموفق بود: ' + managerState.error) : 'در حال بارگیری داشبورد از سرور…' }),
       el('button', { type:'button', class:'primary', text:'تلاش دوباره', onclick: function(){ resetManagerState(); renderManagerView(); } })
@@ -6613,19 +7588,7 @@ function renderManagerView(){
 }
 
 function renderManagerDashboard(root){
-  var rows = adminCollectRows();
-  var allUsers = adminUserOptions().map(function(u){
-    var ws = null;
-    for(var i=0;i<(adminState.workspaces || []).length;i++) if(String(adminState.workspaces[i].userId) === String(u.userId)) ws = adminState.workspaces[i];
-    return { userId: u.userId, username: u.username, displayName: u.displayName || u.username, data: ws ? ws.data : null, updatedAt: ws ? ws.updatedAt : null };
-  });
-
-  var persons = {};
-  rows.forEach(function(x){
-    if(x.owner) persons[x.owner] = true;
-    x.actors.forEach(function(a){ persons[a] = true; });
-  });
-  var personList = Object.keys(persons).sort(function(a,b){ return a.localeCompare(b,'fa'); });
+  var ctxStart = buildManagerCtx();
 
   root.appendChild(el('div', { class:'dash-head', style:'margin-bottom:14px' }, [
     el('div', {}, [
@@ -6634,6 +7597,8 @@ function renderManagerDashboard(root){
     ]),
     el('div', { style:'display:flex;gap:8px;align-items:center;flex-wrap:wrap' }, [
       el('span', { class:'muted', style:'font-size:11.5px', text:'به‌روزرسانی: ' + fmtSyncDateTime(new Date().toISOString()) }),
+      el('button', { type:'button', text:'🧩 چیدمان داشبورد', title:'روشن/خاموش کردن ویجت‌های این داشبورد',
+        onclick: function(){ openDashLayoutModal('manager', function(){ renderResults(); }); } }),
       el('button', { type:'button', text:'🔄 به‌روزرسانی داده', onclick: function(){ resetManagerState(); renderManagerView(); } }),
       el('button', { type:'button', text:'⬆️ بروزرسانی برنامه', onclick: function(){ openAppUpdateModal(); } })
     ])
@@ -6643,10 +7608,10 @@ function renderManagerDashboard(root){
   root.appendChild(summary);
 
   var userSel = el('select'), personSel = el('select'), statusSel = el('select');
-  fillSelect(userSel, [['','همه کاربران']].concat(allUsers.map(function(w){
+  fillSelect(userSel, [['','همه کاربران']].concat(ctxStart.allUsers.map(function(w){
     return [String(w.userId), (w.displayName || w.username) + ' (' + w.username + ')'];
   })), managerState.filterUser);
-  fillSelect(personSel, [['','همه افراد']].concat(personList.map(function(p){ return [p,p]; })), managerState.filterPerson);
+  fillSelect(personSel, [['','همه افراد']].concat(ctxStart.personList.map(function(p){ return [p,p]; })), managerState.filterPerson);
   fillSelect(statusSel, [['','همه وضعیت‌ها']].concat(RESOLUTION_STATUS), managerState.filterStatus);
   userSel.onchange = function(){ managerState.filterUser = userSel.value; renderResults(); };
   personSel.onchange = function(){ managerState.filterPerson = personSel.value; renderResults(); };
@@ -6667,239 +7632,13 @@ function renderManagerDashboard(root){
     ])
   ])]));
 
-  var results = el('div');
-  root.appendChild(results);
+  var widgetHost = el('div', { class:'dash-grid' });
+  root.appendChild(widgetHost);
+
   function renderResults(){
-  summary.replaceChildren();
-  results.replaceChildren();
-
-  var q = managerState.filterQ.trim().toLowerCase();
-  var shown = rows.filter(function(x){
-    if(managerState.filterUser && String(x.ws.userId) !== managerState.filterUser) return false;
-    if(managerState.filterPerson && x.owner !== managerState.filterPerson && x.actors.indexOf(managerState.filterPerson) === -1) return false;
-    if(managerState.filterStatus && (x.r.status || 'open') !== managerState.filterStatus) return false;
-    if(managerState.filterLate && !x.late) return false;
-    if(q){
-      var hay = [x.r.title, x.r.owner, x.m.title, x.ws.displayName, x.ws.username].join(' ').toLowerCase();
-      if(hay.indexOf(q) === -1) return false;
-    }
-    return true;
-  });
-
-  var countStatus = function(st){ return shown.filter(function(x){ return (x.r.status || 'open') === st; }).length; };
-  var total = shown.length;
-  var done = countStatus('done'), inprog = countStatus('in_progress'), open = countStatus('open'), cancelled = countStatus('cancelled');
-  var lateCount = shown.filter(function(x){ return x.late; }).length;
-  var actions = shown.reduce(function(n,x){ return n + x.hist.length; }, 0);
-
-  var usersShown = allUsers.filter(function(w){ return !managerState.filterUser || String(w.userId) === managerState.filterUser; });
-  var meetingsCount = 0;
-  usersShown.forEach(function(w){ meetingsCount += (w.data && w.data.meetings ? w.data.meetings.length : 0); });
-  var effective = Math.max(0, total - cancelled);
-  var pct = effective ? Math.round(done / effective * 100) : 0;
-
-  summary.appendChild(el('div', { class:'mgr-hero' }, [
-    el('div', { class:'mgr-ring', style:'--pct:' + pct }, [
-      el('div', { class:'mgr-ring-inner' }, [el('b', { text: pct + '٪' }), el('span', { text:'تحقق مصوبات' })])
-    ]),
-    el('div', { class:'mgr-hero-body' }, [
-      el('h2', { text:'وضعیت کلی سازمان' }),
-      el('p', { text: done + ' مصوبه از ' + effective + ' مصوبهٔ فعال انجام شده است' +
-        (lateCount ? ' — ' + lateCount + ' مصوبه از مهلت گذشته' : ' — هیچ مصوبه‌ای از مهلت نگذشته است') + '.' }),
-      el('div', { class:'mgr-hero-stats' }, [
-        ['جلسات', meetingsCount], ['مصوبات', total], ['اقدامات', actions], ['افراد درگیر', Object.keys(persons).length]
-      ].map(function(s){
-        return el('div', { class:'mgr-hero-stat' }, [el('b', { text:String(s[1]) }), el('span', { text:s[0] })]);
-      }))
-    ])
-  ]));
-
-  summary.appendChild(el('div', { class:'kpi-grid' }, [
-    { cls:'', ico:'📅', val:meetingsCount, label:'جلسات ثبت‌شده', target:'mgr-meetings', act: function(){ managerState.showMeetings=true; managerState.filterStatus=''; managerState.filterLate=false; } },
-    { cls:'', ico:'📋', val:total, label:'کل مصوبات', act: function(){ managerState.filterStatus=''; managerState.filterLate=false; } },
-    { cls:'info', ico:'⏳', val:inprog, label:'در جریان', act: function(){ managerState.filterStatus='in_progress'; managerState.filterLate=false; } },
-    { cls:'ok', ico:'✅', val:done, label:'انجام‌شده', act: function(){ managerState.filterStatus='done'; managerState.filterLate=false; } },
-    { cls:'bad', ico:'⚠️', val:lateCount, label:'از مهلت گذشته', act: function(){ managerState.filterStatus=''; managerState.filterLate=true; } },
-    { cls:'warn', ico:'📝', val:actions, label:'اقدامات ثبت‌شده', act: function(){ managerState.filterStatus=''; managerState.filterLate=false; } }
-  ].map(function(k){
-    return el('div', { class:'kpi clickable ' + k.cls, title:'برای مشاهدهٔ فهرست کلیک کنید', onclick: function(){
-      k.act(); renderManagerView();
-      scrollToSection(k.target || 'mgr-follow');
-    } }, [
-      el('div', { class:'kpi-ico', text:k.ico }),
-      el('div', {}, [el('b', { text:String(k.val) }), el('span', { text:k.label })])
-    ]);
-  })));
-
-  var barRow = function(label, val, cls){
-    var p = total ? Math.round(val / total * 100) : 0;
-    return el('div', { class:'bar-row' }, [
-      el('div', { class:'bar-row-label', text: label }),
-      el('div', { class:'bar-row-track' }, [el('div', { class:'bar-row-fill ' + cls, style:'width:' + p + '%' })]),
-      el('div', { class:'bar-row-val', text: val + ' (' + p + '٪)' })
-    ]);
-  };
-
-  var distCard = el('section', { class:'card' }, [
-    el('div', { class:'card-head' }, [el('span', { class:'card-icon', text:'📊' }), el('span', { class:'card-title', text:'توزیع وضعیت مصوبات' })]),
-    el('div', { class:'card-body' }, [
-      barRow('باز', open, ''),
-      barRow('در جریان', inprog, 'info'),
-      barRow('انجام شد', done, 'ok'),
-      barRow('لغو شد', cancelled, 'bad')
-    ])
-  ]);
-
-  var byUser = {};
-  rows.forEach(function(x){
-    if(managerState.filterUser && String(x.ws.userId) !== managerState.filterUser) return;
-    var k = String(x.ws.userId);
-    if(!byUser[k]) byUser[k] = { total:0, done:0, late:0, actions:0 };
-    var u = byUser[k];
-    u.total += 1;
-    if((x.r.status || 'open') === 'done') u.done += 1;
-    if(x.late) u.late += 1;
-    u.actions += x.hist.length;
-  });
-  var utable = el('table', { class:'admin-table' });
-  utable.appendChild(el('thead', {}, [el('tr', {}, ['کاربر','جلسات','مصوبات','انجام‌شده','از مهلت گذشته','آخرین همگام‌سازی'].map(function(h){ return el('th', { text:h }); }))]));
-  var ubody = el('tbody');
-  usersShown.forEach(function(w){
-    var u = byUser[String(w.userId)] || { total:0, done:0, late:0, actions:0 };
-    var ms = (w.data && w.data.meetings) ? w.data.meetings.length : 0;
-    ubody.appendChild(el('tr', {}, [
-      el('td', { text: (w.displayName || w.username) + ' (' + w.username + ')' }),
-      el('td', { text: String(ms) }),
-      el('td', { text: String(u.total) }),
-      el('td', { text: String(u.done) }),
-      el('td', {}, [u.late ? el('span', { class:'pill late', text:String(u.late) }) : el('span', { class:'muted', text:'—' })]),
-      el('td', { text: fmtSyncDateTime(w.updatedAt) })
-    ]));
-  });
-  utable.appendChild(ubody);
-  var usersCard = el('section', { class:'card', id:'mgr-users' }, [
-    el('div', { class:'card-head' }, [el('span', { class:'card-icon', text:'👥' }), el('span', { class:'card-title', text:'وضعیت کاربران' })]),
-    el('div', { class:'card-body' }, [usersShown.length ? el('div', { class:'table-wrap' }, [utable]) : el('p', { class:'muted', text:'کاربری با دادهٔ همگام‌شده وجود ندارد.' })])
-  ]);
-
-  if(managerState.showMeetings){
-    var qMgr = managerState.filterQ.trim().toLowerCase();
-    var mgrMeetings = adminCollectMeetings().filter(function(x){
-      if(managerState.filterUser && String(x.ws.userId) !== managerState.filterUser) return false;
-      if(qMgr){
-        var hay = [x.m.title, x.m.location, x.m.secretary, x.typeName, x.ws.displayName, x.ws.username]
-          .join(' ').toLowerCase();
-        if(hay.indexOf(qMgr) === -1) return false;
-      }
-      return true;
-    });
-    results.appendChild(buildMeetingsCard(mgrMeetings, { id:'mgr-meetings', title:'جلسات ثبت‌شدهٔ کاربران' }));
-  }
-
-  results.appendChild(el('div', { class:'grid-2' }, [distCard, usersCard]));
-
-  var people = {};
-  shown.forEach(function(x){
-    var keys = {};
-    if(x.owner) keys[x.owner] = true;
-    x.actors.forEach(function(a){ keys[a] = true; });
-    Object.keys(keys).forEach(function(n){
-      if(!people[n]) people[n] = { name:n, total:0, done:0, inprog:0, late:0 };
-      var p = people[n];
-      p.total += 1;
-      var st = x.r.status || 'open';
-      if(st === 'done') p.done += 1;
-      else if(st === 'in_progress') p.inprog += 1;
-      if(x.late) p.late += 1;
-    });
-  });
-  var peopleList = Object.keys(people).map(function(k){ return people[k]; }).sort(function(a,b){
-    return (b.late - a.late) || (b.total - a.total) || a.name.localeCompare(b.name,'fa');
-  });
-  var ptable = el('table', { class:'admin-table' });
-  ptable.appendChild(el('thead', {}, [el('tr', {}, ['فرد','مصوبات','در جریان','انجام‌شده','از مهلت گذشته','نرخ تحقق'].map(function(h){ return el('th', { text:h }); }))]));
-  var pbody = el('tbody');
-  peopleList.forEach(function(p){
-    var pp = p.total ? Math.round(p.done / p.total * 100) : 0;
-    pbody.appendChild(el('tr', {}, [
-      el('td', { text: p.name }),
-      el('td', { text: String(p.total) }),
-      el('td', { text: String(p.inprog) }),
-      el('td', { text: String(p.done) }),
-      el('td', {}, [p.late ? el('span', { class:'pill late', text:String(p.late) }) : el('span', { class:'muted', text:'—' })]),
-      el('td', {}, [el('span', { class:'prog' }, [
-        el('span', { class:'prog-track' }, [el('span', { class:'prog-fill', style:'width:' + pp + '%' })]),
-        el('span', { text: pp + '٪' })
-      ])])
-    ]));
-  });
-  ptable.appendChild(pbody);
-  var peopleCard = el('section', { class:'card', id:'mgr-people' }, [
-    el('div', { class:'card-head' }, [el('span', { class:'card-icon', text:'🏅' }), el('span', { class:'card-title', text:'عملکرد افراد' })]),
-    el('div', { class:'card-body' }, [peopleList.length ? el('div', { class:'table-wrap' }, [ptable]) : el('p', { class:'muted', text:'فردی در مصوبات ثبت نشده است.' })])
-  ]);
-
-  var follow = shown.filter(function(x){
-    var st = x.r.status || 'open';
-    return st === 'open' || st === 'in_progress';
-  }).sort(function(a,b){
-    return (Number(b.late) - Number(a.late)) || String(a.due || '9999').localeCompare(String(b.due || '9999'));
-  });
-  var ftable = el('table', { class:'admin-table' });
-  ftable.appendChild(el('thead', {}, [el('tr', {}, ['مصوبه','مسئول','وضعیت','پیشرفت','مهلت','کاربر'].map(function(h){ return el('th', { text:h }); }))]));
-  var fbody = el('tbody');
-  follow.slice(0, 15).forEach(function(x){
-    var st = x.r.status || 'open';
-    var pr = Math.max(0, Math.min(100, Number(x.r.progress) || 0));
-    fbody.appendChild(el('tr', { class:'person-row', onclick: function(){ openResolutionDetailModal(x); } }, [
-      el('td', { text: x.r.title || 'بدون عنوان' }),
-      el('td', { text: x.owner || '—' }),
-      el('td', {}, [
-        el('span', { class:'pill ' + st, text: labelOf(RESOLUTION_STATUS, st) }),
-        x.late ? el('span', { class:'pill late', text:'از مهلت گذشته', style:'margin-right:4px' }) : null
-      ]),
-      el('td', { text: pr + '٪' }),
-      el('td', { text: x.due || x.r.due || '—' }),
-      el('td', { text: x.ws.displayName || x.ws.username || '—' })
-    ]));
-  });
-  ftable.appendChild(fbody);
-  var followCard = el('section', { class:'card', id:'mgr-follow' }, [
-    el('div', { class:'card-head' }, [
-      el('span', { class:'card-icon', text:'🎯' }),
-      el('span', { class:'card-title', text:'مصوبات نیازمند پیگیری' }),
-      el('span', { class:'card-count', text: String(follow.length) })
-    ]),
-    el('div', { class:'card-body' }, [
-      follow.length ? el('div', { class:'table-wrap' }, [ftable]) : el('p', { class:'muted', text:'همهٔ مصوبات بسته شده‌اند.' }),
-      follow.length > 15 ? el('p', { class:'muted', style:'font-size:11px;margin:8px 0 0', text:'۱۵ مورد اول نمایش داده شده؛ برای دیدن بقیه از فیلترها استفاده کنید.' }) : null,
-      follow.length ? el('p', { class:'muted', style:'font-size:11px;margin:8px 0 0', text:'برای دیدن جزئیات و تاریخچهٔ اقدامات، روی هر ردیف کلیک کنید.' }) : null
-    ])
-  ]);
-
-  results.appendChild(el('div', { class:'grid-2' }, [peopleCard, followCard]));
-
-  var tlItems = [];
-  shown.forEach(function(x){
-    (x.hist || []).forEach(function(h){
-      tlItems.push({ date: h.date || '', actor: h.actor || 'بدون نام', note: h.note || '', title: x.r.title || 'بدون عنوان', ws: x.ws.displayName || x.ws.username || '' });
-    });
-  });
-  tlItems.sort(function(a,b){ return String(b.date).localeCompare(String(a.date)); });
-  var tl = el('div', { class:'timeline' });
-  tlItems.slice(0, 12).forEach(function(it){
-    tl.appendChild(el('div', { class:'tl-item' }, [
-      el('div', { class:'tl-dot' }),
-      el('div', { class:'tl-body' }, [
-        el('div', { class:'tl-title', text: (it.actor || 'بدون نام') + ' — ' + (it.title || '') }),
-        el('div', { class:'tl-meta', text: [it.date || 'بدون تاریخ', it.note || '', it.ws].filter(Boolean).join(' · ') })
-      ])
-    ]));
-  });
-  results.appendChild(el('section', { class:'card', id:'mgr-actions' }, [
-    el('div', { class:'card-head' }, [el('span', { class:'card-icon', text:'🕘' }), el('span', { class:'card-title', text:'آخرین اقدامات ثبت‌شده' })]),
-    el('div', { class:'card-body' }, [tlItems.length ? tl : el('p', { class:'muted', text:'هنوز اقدامی ثبت نشده است.' })])
-  ]));
+    var ctx = buildManagerCtx();
+    summary.replaceChildren(mgrHeroWidget(ctx));
+    renderBoardWidgets(widgetHost, 'manager', ctx);
   }
   renderResults();
 }
@@ -8283,6 +9022,8 @@ async function init(){
         }
         var needRender = !(state.module === 'meeting' && state.view === 'manager');
         if(sid === 'mgr-meetings'){ managerState.showMeetings = true; needRender = true; }
+        /* اگر ویجت این بخش در «چیدمان داشبورد» خاموش شده باشد، دوباره روشن می‌شود. */
+        if(sid.indexOf('mgr-') === 0 && ensureDashWidgetVisible('manager', sid)) needRender = true;
         if(needRender){
           state.module = 'meeting'; state.view = 'manager'; persistModule(); render();
         }
