@@ -61,6 +61,8 @@
   .pill.late{background:var(--warn-soft);color:var(--warn)}
   .muted{color:var(--muted)}
   .table-wrap{overflow-x:auto}
+  .stat.click{cursor:pointer}
+  .stat.click:hover{border-color:var(--accent);background:#fafaff}
   .empty{color:var(--muted);padding:18px 4px}
   .err{color:var(--bad);font-size:12.5px;min-height:20px}
   .login{max-width:380px;margin:8vh auto 0}
@@ -103,6 +105,20 @@
   </div>
 
   <div id="stats" class="stats"></div>
+
+  <div id="meetings-card" class="card hidden">
+    <h2>جلسات ثبت‌شدهٔ کاربران</h2>
+    <div id="meetings-summary" class="muted" style="margin-bottom:10px"></div>
+    <div class="table-wrap"><table id="meetings-table">
+      <thead><tr>
+        <th>کاربر</th><th>#</th><th>عنوان جلسه</th><th>نوع</th><th>تاریخ</th>
+        <th>حاضران</th><th>دستور</th><th>مصوبات</th><th>وضعیت</th>
+      </tr></thead>
+      <tbody></tbody>
+    </table></div>
+    <div id="meetings-empty" class="empty hidden">جلسه‌ای مطابق این فیلتر نیست.</div>
+    <div id="meetings-detail-note" class="muted" style="font-size:11.5px;margin-top:8px">برای دیدن حاضران، دستور جلسه، متن صورت‌جلسه و مصوبات، روی هر سطر کلیک کنید.</div>
+  </div>
 
   <div id="server-card" class="card hidden">
     <h2>سرور و به‌روزرسانی</h2>
@@ -156,6 +172,16 @@ var USER_KEY = 'mm_admin_user';
 
 var RESOLUTION_STATUS = [
   ['open','باز'],['in_progress','در جریان'],['done','انجام شد'],['cancelled','لغو شد']
+];
+var MEETING_STATUS = [
+  ['planned','برنامه‌ریزی‌شده'],['held','برگزارشده'],['held_late','با تأخیر'],['cancelled','لغوشده']
+];
+var AGENDA_STATUS = [
+  ['open','مطرح نشده'],['presented','ارائه شد'],['approved','مصوب شد'],
+  ['rejected','رد شد'],['dropped','خارج شد'],['deferred','موکول به بعد']
+];
+var ATTENDEE_STATUS = [
+  ['present','حاضر'],['absent','غایب'],['excused','معذور'],['late','با تأخیر']
 ];
 var ROLE_LABELS = { admin:'مدیر سیستم', manager:'مدیرعامل', user:'کاربر' };
 
@@ -244,7 +270,7 @@ function fmtDateTime(iso){
 
 var token = localStorage.getItem(TOKEN_KEY) || '';
 var me = null;
-var state = { users: [], workspaces: [] };
+var state = { users: [], workspaces: [], showMeetings: false };
 var filters = { user:'', person:'', status:'', late:false, q:'' };
 var serverInfo = null;
 var serverUpdateBusy = false;
@@ -377,6 +403,149 @@ function collectRows(){
   return rows;
 }
 
+/* ---- جلسات: نمای کامل جلسه‌های ثبت‌شده (نه فقط مصوبات) ---- */
+function meetingTypeName(ws, m){
+  var types = (ws && ws.data && ws.data.meetingTypes) ? ws.data.meetingTypes : [];
+  for(var i=0;i<types.length;i++){
+    if(types[i].id === m.meetingTypeId) return types[i].name || '';
+  }
+  return '';
+}
+
+function meetingStatusPill(status){
+  return status === 'held' ? 'done'
+    : status === 'held_late' ? 'late'
+    : status === 'cancelled' ? 'cancelled'
+    : 'open';
+}
+function agendaStatusPill(status){
+  return (status === 'presented' || status === 'approved') ? 'done'
+    : (status === 'rejected' || status === 'dropped') ? 'cancelled'
+    : status === 'deferred' ? 'late'
+    : 'open';
+}
+function attendeeStatusPill(status){
+  return status === 'present' ? 'done'
+    : status === 'absent' ? 'cancelled'
+    : status === 'excused' ? 'open'
+    : 'late';
+}
+
+function collectMeetings(){
+  var today = todayJalaliStr();
+  var q = clean(filters.q).toLowerCase();
+  var rows = [];
+  state.workspaces.forEach(function(ws){
+    if(filters.user && String(ws.userId) !== filters.user) return;
+    var data = ws.data || {};
+    var userName = clean(ws.displayName || ws.username);
+    (data.meetings || []).forEach(function(m){
+      var res = m.resolutions || [];
+      var att = m.attendees || [];
+      var ags = m.agendas || [];
+      var hay = [userName, m.title, m.number, m.location, m.minutes].join(' ').toLowerCase();
+      res.forEach(function(r){ hay += ' ' + clean(r.title) + ' ' + clean(r.owner); });
+      if(q && hay.indexOf(q) < 0) return;
+      var late = 0;
+      res.forEach(function(r){
+        var due = dateKey(r.due);
+        if(r.status !== 'done' && r.status !== 'cancelled' && due && due < today) late++;
+      });
+      rows.push({
+        ws: ws, m: m, userName: userName, typeName: meetingTypeName(ws, m),
+        res: res, att: att, ags: ags,
+        resTotal: res.length,
+        resDone: res.filter(function(r){ return (r.status || 'open') === 'done'; }).length,
+        resLate: late,
+        attPresent: att.filter(function(a){ return (a.status || 'present') === 'present'; }).length,
+        date: dateKey(m.date)
+      });
+    });
+  });
+  rows.sort(function(a, b){
+    if(a.date !== b.date) return String(b.date).localeCompare(String(a.date));
+    return String(a.userName).localeCompare(String(b.userName), 'fa');
+  });
+  return rows;
+}
+
+function meetingDetailHtml(x){
+  var m = x.m, out = '';
+  var meta = [];
+  if(m.secretary) meta.push('دبیر: ' + esc(m.secretary));
+  if(m.startTime || m.endTime) meta.push('ساعت: ' + esc((m.startTime || '—') + '–' + (m.endTime || '—')));
+  if(m.date) meta.push('تاریخ: ' + esc(m.date));
+  if(x.typeName) meta.push('نوع: ' + esc(x.typeName));
+  if(meta.length) out += '<div class="muted" style="font-size:11.5px;margin-bottom:8px">' + meta.join('   •   ') + '</div>';
+
+  out += '<div style="font-weight:700;font-size:12.5px;margin-bottom:6px">حاضرین (' + x.att.length + ')</div>';
+  out += x.att.length
+    ? '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px">' + x.att.map(function(a){
+        var st = a.status || 'present';
+        return '<span class="pill ' + attendeeStatusPill(st) + '">' + esc(a.name || 'بدون نام') + ' — ' + esc(labelOf(ATTENDEE_STATUS, st)) + '</span>';
+      }).join('') + '</div>'
+    : '<div class="muted" style="margin-bottom:10px">حاضری ثبت نشده است.</div>';
+
+  out += '<div style="font-weight:700;font-size:12.5px;margin-bottom:6px">دستور جلسه (' + x.ags.length + ')</div>';
+  out += x.ags.length
+    ? x.ags.map(function(a){
+        var st = a.status || 'open';
+        return '<div style="display:flex;align-items:center;gap:8px;padding:6px 9px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px">' +
+          '<div style="flex:1;min-width:0">' + esc(a.title || 'بدون عنوان') + '</div>' +
+          '<span class="pill ' + agendaStatusPill(st) + '">' + esc(labelOf(AGENDA_STATUS, st)) + '</span></div>';
+      }).join('')
+    : '<div class="muted" style="margin-bottom:10px">دستور جلسه‌ای ثبت نشده است.</div>';
+
+  if(m.minutes){
+    out += '<div style="font-weight:700;font-size:12.5px;margin:10px 0 6px">متن صورت‌جلسه</div>' +
+      '<div style="max-height:180px;overflow:auto;white-space:pre-wrap;font-size:12px;line-height:1.85;background:#fbfcff;border:1px solid var(--line);border-radius:8px;padding:9px">' + esc(m.minutes) + '</div>';
+  }
+
+  out += '<div style="font-weight:700;font-size:12.5px;margin:10px 0 6px">مصوبات (' + x.res.length + ')</div>';
+  out += x.res.length
+    ? x.res.map(function(r){
+        var st = r.status || 'open';
+        return '<div style="display:flex;align-items:center;gap:8px;padding:6px 9px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px">' +
+          '<div style="flex:1;min-width:0"><div>' + esc(r.title || 'بدون عنوان') + '</div>' +
+          '<div class="muted" style="font-size:11px;margin-top:2px">' +
+          [clean(r.owner) || 'بدون مسئول', r.due ? ('مهلت: ' + esc(r.due)) : '', (Number(r.progress) || 0) + '٪'].join('   •   ') + '</div></div>' +
+          '<span class="pill ' + esc(st) + '">' + esc(labelOf(RESOLUTION_STATUS, st)) + '</span></div>';
+      }).join('')
+    : '<div class="muted">مصوبه‌ای ثبت نشده است.</div>';
+
+  return '<div style="display:grid;gap:2px;padding:4px 2px 2px">' + out + '</div>';
+}
+
+function renderMeetingsCard(){
+  var card = $('#meetings-card');
+  if(!card) return;
+  card.classList.toggle('hidden', !state.showMeetings);
+  if(!state.showMeetings) return;
+  var rows = collectMeetings();
+  $('#meetings-summary').textContent = rows.length
+    ? ('مجموع ' + rows.length + ' جلسه' + (filters.user ? ' — برای کاربر انتخاب‌شده' : ' — از همهٔ کاربران'))
+    : 'جلسه‌ای ثبت نشده است.';
+  $('#meetings-empty').classList.toggle('hidden', rows.length > 0);
+  $('#meetings-detail-note').classList.toggle('hidden', rows.length === 0);
+  $('#meetings-table tbody').innerHTML = rows.map(function(x){
+    var m = x.m;
+    return '<tr class="m-row" style="cursor:pointer" title="برای دیدن جزئیات جلسه کلیک کنید">' +
+      '<td>' + esc(x.userName || '—') + '</td>' +
+      '<td>' + esc(m.number ? ('#' + m.number) : '—') + '</td>' +
+      '<td><div style="font-weight:700">' + esc(m.title || 'بدون عنوان') + '</div>' +
+        (m.location ? '<div class="muted" style="font-size:11px;margin-top:2px">📍 ' + esc(m.location) + '</div>' : '') + '</td>' +
+      '<td>' + esc(x.typeName || '—') + '</td>' +
+      '<td>' + esc(m.date || '—') + '</td>' +
+      '<td>' + (x.att.length ? (x.attPresent + ' از ' + x.att.length) : '—') + '</td>' +
+      '<td>' + (x.ags.length ? String(x.ags.length) : '—') + '</td>' +
+      '<td><span class="pill ' + (x.resTotal ? ((x.resDone === x.resTotal) ? 'done' : 'in_progress') : 'open') + '">' + x.resTotal + ' مصوبه</span>' +
+        (x.resLate ? ' <span class="pill late">' + x.resLate + ' از مهلت</span>' : '') + '</td>' +
+      '<td><span class="pill ' + meetingStatusPill(m.status) + '">' + esc(labelOf(MEETING_STATUS, m.status || 'planned')) + '</span></td>' +
+      '</tr>' +
+      '<tr class="m-detail hidden"><td colspan="9" style="background:#f8f9fc">' + meetingDetailHtml(x) + '</td></tr>';
+  }).join('');
+}
+
 function renderAll(){
   var rows = collectRows();
   var today = todayJalaliStr();
@@ -432,7 +601,7 @@ function renderAll(){
   $('#stats').innerHTML = [
     ['کاربران با داده', state.workspaces.length, ''],
     ['کل کاربران', state.users.length, ''],
-    ['جلسات', meetingsCount, ''],
+    ['جلسات', meetingsCount, '', 'meetings'],
     ['مصوبات', shown.length, ''],
     ['باز', countStatus('open'), ''],
     ['در جریان', countStatus('in_progress'), ''],
@@ -441,7 +610,9 @@ function renderAll(){
     ['از مهلت گذشته', lateCount, lateCount ? 'bad' : ''],
     ['اقدامات ثبت‌شده', actions, '']
   ].map(function(s){
-    return '<div class="stat ' + s[2] + '"><b>' + s[1] + '</b><span>' + esc(s[0]) + '</span></div>';
+    return '<div class="stat ' + s[2] + (s[3] ? ' click' : '') + '"' +
+      (s[3] ? ' data-stat="' + s[3] + '" title="برای دیدن فهرست جلسه‌ها کلیک کنید"' : '') + '>' +
+      '<b>' + s[1] + '</b><span>' + esc(s[0]) + '</span></div>';
   }).join('');
 
   /* resolutions table */
@@ -483,12 +654,15 @@ function renderAll(){
       '<td>' + esc(u.displayName || '—') + '</td>' +
       '<td>' + esc(ROLE_LABELS[u.role] || u.role) + '</td>' +
       '<td>' + (u.disabled ? '<span class="pill cancelled">غیرفعال</span>' : '<span class="pill done">فعال</span>') + '</td>' +
-      '<td>' + meetings + '</td>' +
+      '<td><span data-user-meetings="' + esc(u.id) + '" style="cursor:pointer;border-bottom:1px dotted var(--accent)" title="دیدن جلسه‌های این کاربر">' + meetings + '</span></td>' +
       '<td>' + resolutions + '</td>' +
       '<td>' + esc(fmtDateTime(u.lastSync)) + '</td>' +
       '<td>' + esc(u.deviceName || '—') + '</td>' +
       '</tr>';
   }).join('');
+
+  /* meetings card */
+  renderMeetingsCard();
 }
 
 /* ---- events ---- */
@@ -555,6 +729,36 @@ $('#f-person').addEventListener('change', function(e){ filters.person = e.target
 $('#f-status').addEventListener('change', function(e){ filters.status = e.target.value; renderAll(); });
 $('#f-late').addEventListener('change', function(e){ filters.late = e.target.checked; renderAll(); });
 $('#f-q').addEventListener('input', function(e){ filters.q = e.target.value; renderAll(); });
+
+/* ---- جلسات: باز کردن/بستن فهرست جلسه‌ها و جزئیات هر جلسه ---- */
+$('#stats').addEventListener('click', function(e){
+  var t = e.target && e.target.closest ? e.target.closest('[data-stat="meetings"]') : null;
+  if(!t) return;
+  state.showMeetings = !state.showMeetings;
+  renderAll();
+  if(state.showMeetings) scrollToMeetings();
+});
+$('#meetings-table').addEventListener('click', function(e){
+  var tr = e.target && e.target.closest ? e.target.closest('tr.m-row') : null;
+  if(!tr) return;
+  var detail = tr.nextElementSibling;
+  if(detail && detail.classList.contains('m-detail')) detail.classList.toggle('hidden');
+});
+$('#users-table').addEventListener('click', function(e){
+  var t = e.target && e.target.closest ? e.target.closest('[data-user-meetings]') : null;
+  if(!t) return;
+  filters.user = t.getAttribute('data-user-meetings');
+  var sel = $('#f-user');
+  if(sel) sel.value = filters.user;
+  state.showMeetings = true;
+  renderAll();
+  scrollToMeetings();
+});
+
+function scrollToMeetings(){
+  var card = $('#meetings-card');
+  if(card && !card.classList.contains('hidden') && card.scrollIntoView) card.scrollIntoView({ behavior:'smooth', block:'start' });
+}
 
 /* ---- boot ---- */
 if(token){
