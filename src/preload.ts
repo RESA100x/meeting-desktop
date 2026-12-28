@@ -34,6 +34,12 @@ const api: Record<string, (...args: any[]) => any> = {
   adminCreateUser: (payload: any) => ipcRenderer.invoke('admin-create-user', payload),
   adminUpdateUser: (id: number, patch: any) => ipcRenderer.invoke('admin-update-user', { id, patch }),
   adminDeleteUser: (id: number) => ipcRenderer.invoke('admin-delete-user', { id }),
+  adminMeetingUpdate: (userId: number, meetingId: string, patch: any) =>
+    ipcRenderer.invoke('admin-meeting-update', { userId, meetingId, patch }),
+  adminMeetingReopen: (userId: number, meetingId: string) =>
+    ipcRenderer.invoke('admin-meeting-reopen', { userId, meetingId }),
+  adminMeetingDelete: (userId: number, meetingId: string) =>
+    ipcRenderer.invoke('admin-meeting-delete', { userId, meetingId }),
   serverUpdateCheck: () => ipcRenderer.invoke('server-update-check'),
   serverUpdateApply: () => ipcRenderer.invoke('server-update-apply'),
   serverHealth: () => ipcRenderer.invoke('server-health'),

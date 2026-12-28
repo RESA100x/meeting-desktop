@@ -1194,6 +1194,22 @@ ipcMain.handle('sync-push', async (_event, { data }: { data: any }) => {
   updated.dirty = false;
   writeSyncConfig(updated);
   if (updated.user) writeDirtyFlag(updated.user.username, false);
+  if (resp.data.merged) {
+    /* سرور هنگام ارسال، نسخهٔ خودش را با نسخهٔ کلاینت ادغام کرده است
+       (مثلاً ویرایش/حذف/بازگشایی توسط مدیر سیستم)؛ نسخهٔ نهایی را می‌گیریم. */
+    const server = await serverRequest('GET', '/api/workspace');
+    return {
+      ok: true,
+      merged: true,
+      revision: updated.serverRevision,
+      updatedAt: updated.lastSyncAt,
+      server: {
+        revision: (server.data && server.data.revision) || 0,
+        data: (server.data && server.data.data) || null,
+        updatedAt: (server.data && server.data.updatedAt) || null,
+      },
+    };
+  }
   return { ok: true, revision: updated.serverRevision, updatedAt: updated.lastSyncAt };
 });
 
@@ -1225,6 +1241,36 @@ ipcMain.handle('admin-delete-user', async (_event, payload: { id: number }) => {
   const resp = await serverRequest('DELETE', '/api/admin/users/' + payload.id);
   if (!resp.ok) throw new Error(serverErrorText(resp));
   return { ok: true };
+});
+
+/* مدیریت صورت‌جلسه‌های کاربران توسط مدیر سیستم (فقط روی سرور) */
+ipcMain.handle('admin-meeting-update', async (_event, payload: { userId: number; meetingId: string; patch: any }) => {
+  const resp = await serverRequest(
+    'PATCH',
+    '/api/admin/workspaces/' + payload.userId + '/meetings/' + encodeURIComponent(payload.meetingId),
+    { patch: payload.patch },
+  );
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  return resp.data;
+});
+
+ipcMain.handle('admin-meeting-reopen', async (_event, payload: { userId: number; meetingId: string }) => {
+  const resp = await serverRequest(
+    'POST',
+    '/api/admin/workspaces/' + payload.userId + '/meetings/' + encodeURIComponent(payload.meetingId) + '/reopen',
+    {},
+  );
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  return resp.data;
+});
+
+ipcMain.handle('admin-meeting-delete', async (_event, payload: { userId: number; meetingId: string }) => {
+  const resp = await serverRequest(
+    'DELETE',
+    '/api/admin/workspaces/' + payload.userId + '/meetings/' + encodeURIComponent(payload.meetingId),
+  );
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  return resp.data;
 });
 
 ipcMain.handle('server-update-check', async () => {

@@ -1128,7 +1128,7 @@
 var PERSIAN_MONTHS = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور',
                      'مهر','آبان','آذر','دی','بهمن','اسفند'];
 var PERSIAN_WEEKDAYS = ['ش','ی','د','س','چ','پ','ج'];
-var APP_VERSION = '2.10.4';
+var APP_VERSION = '2.10.5';
 
 var MEETING_STATUS = [
   ['planned','برنامه‌ریزی‌شده'],
@@ -4396,7 +4396,7 @@ function buildDataCard(){
   body.appendChild(el('p', { class:'settings-desc',
     text:'از کل داده‌های این سیستم (جلسات، مخاطبین، انواع جلسه، عنوان شرکت) فایل پشتیبان بگیرید و در صورت نیاز بازگردانی کنید.' +
       (online
-        ? ' در حالت متصل به سرور، «پاک کردن همه‌چیز» غیرفعال است تا داده‌های سرور حذف نشود؛ پیش‌نویس صورت‌جلسه قابل حذف است و صورت‌جلسهٔ نهایی و ابلاغ‌شده قابل حذف نیست.'
+        ? ' در حالت متصل به سرور، «پاک کردن همه‌چیز» غیرفعال است تا داده‌های سرور حذف نشود؛ پیش‌نویس صورت‌جلسه قابل حذف است و صورت‌جلسهٔ نهایی و ابلاغ‌شده فقط توسط مدیر سیستم (از «مدیریت ← جلسات کاربران») قابل بازگشایی یا حذف است.'
         : '') }));
 
   var fileInput = el('input', { type:'file', accept:'.json,application/json', style:'display:none' });
@@ -4433,7 +4433,7 @@ function buildDataCard(){
     ]));
   } else {
     body.appendChild(el('p', { class:'muted', style:'font-size:11.5px;margin:12px 0 0',
-      text:'🔒 حذف کل اطلاعات در حالت متصل به سرور غیرفعال است. صورت‌جلسهٔ نهایی و ابلاغ‌شده قابل حذف نیست؛ فقط پیش‌نویس‌ها قابل حذف‌اند.' }));
+      text:'🔒 حذف کل اطلاعات در حالت متصل به سرور غیرفعال است. صورت‌جلسهٔ نهایی و ابلاغ‌شده فقط با «بازگشایی» (مدیر سیستم) قابل ویرایش و فقط توسط مدیر سیستم قابل حذف است؛ پیش‌نویس‌ها آزادانه قابل حذف‌اند.' }));
   }
 
   return el('section', { class:'settings-card' }, [
@@ -5072,8 +5072,8 @@ function pushAudit(action, detail, extra){
 
 function isLockedMeeting(m){ return !!(m && m.locked); }
 function canEditMeeting(m){ return !isLockedMeeting(m); }
-/* پیش‌نویس (نهایی‌نشده) قابل حذف است؛ صورت‌جلسهٔ نهایی و ابلاغ‌شده قابل حذف نیست. */
-function canDeleteMeeting(m){ return !!m && !isLockedMeeting(m); }
+/* پیش‌نویس (نهایی‌نشده) قابل حذف است؛ صورت‌جلسهٔ نهایی و ابلاغ‌شده فقط توسط مدیر سیستم. */
+function canDeleteMeeting(m){ return !!m && (!isLockedMeeting(m) || isAdminUser()); }
 
 function finalizeMeeting(m){
   if(!confirm('با «نهایی و ابلاغ»، این صورت‌جلسه بسته می‌شود و دیگر قابل ویرایش یا حذف نیست؛ فقط ثبت اقدام (تاریخچه) امکان‌پذیر خواهد بود. ادامه می‌دهید؟')) return;
@@ -5242,6 +5242,14 @@ async function pushToServer(){
   syncInFlight = false;
   if(result && result.conflict){
     showConflictModal(result.server);
+    return;
+  }
+  if(result && result.merged && result.server && result.server.data){
+    /* سرور نسخهٔ خودش را با نسخهٔ ما ادغام کرده است (ویرایش/حذف/بازگشایی مدیر سیستم) */
+    applyServerData(mergeWorkspaceData(buildPayload(), result.server.data));
+    await saveToStorage();
+    toast('تغییرات مدیر سیستم روی صورت‌جلسه‌های شما اعمال شد.', 'warn');
+    await refreshSyncStatus();
     return;
   }
   await refreshSyncStatus();
@@ -5970,6 +5978,116 @@ function adminCollectMeetings(){
   return rows;
 }
 
+/* ---- اقدامات مدیر سیستم روی صورت‌جلسه‌های کاربران (روی سرور) ---- */
+function adminActionError(e){
+  return (e && e.message) ? e.message : String(e || 'خطای نامشخص');
+}
+
+function adminRequireOnline(){
+  if(syncState.online) return true;
+  alert('این عملیات روی دادهٔ کاربران روی سرور انجام می‌شود؛ ابتدا به سرور متصل شوید.');
+  return false;
+}
+
+async function reloadAdminWorkspaces(){
+  adminState.error = '';
+  try{
+    adminState.workspaces = (await window.electronAPI.adminWorkspaces()) || [];
+  }catch(e){
+    adminState.error = adminActionError(e);
+  }
+  renderAdminContent();
+}
+
+function adminDeleteMeetingRow(x){
+  if(!adminRequireOnline()) return;
+  var who = x.ws.displayName || x.ws.username || '';
+  if(!confirm('صورت‌جلسه «' + (x.m.title || 'بدون عنوان') + '» از حساب ' + who +
+    ' روی سرور حذف شود؟\nدادهٔ کاربر در همگام‌سازی بعدی هم حذف می‌شود. این کار قابل بازگشت نیست.')) return;
+  window.electronAPI.adminMeetingDelete(x.ws.userId, x.m.id).then(function(){
+    toast('صورت‌جلسه روی سرور حذف شد.', 'bad');
+    reloadAdminWorkspaces();
+  }).catch(function(e){
+    alert('حذف صورت‌جلسه ناموفق بود: ' + adminActionError(e));
+  });
+}
+
+function adminReopenMeetingRow(x){
+  if(!adminRequireOnline()) return;
+  if(!confirm('صورت‌جلسه «' + (x.m.title || 'بدون عنوان') + '» برای ویرایش بازگشایی شود؟\nاین رویداد در گزارش مدیر ثبت می‌شود.')) return;
+  window.electronAPI.adminMeetingReopen(x.ws.userId, x.m.id).then(function(){
+    toast('صورت‌جلسه برای ویرایش بازگشایی شد.', 'warn');
+    reloadAdminWorkspaces();
+  }).catch(function(e){
+    alert('بازگشایی صورت‌جلسه ناموفق بود: ' + adminActionError(e));
+  });
+}
+
+function adminEditMeetingModal(x){
+  if(!adminRequireOnline()) return;
+  var m = x.m;
+  var inputs = {};
+  function textField(key, label, id){
+    var inp = el('input', { type:'text', value: (m[key] || ''), id: id || null });
+    inputs[key] = inp;
+    return el('label', { class:'field' }, [el('span', { text: label }), inp]);
+  }
+  function selectField(key, label, pairs, id){
+    var sel = el('select', { id: id || null });
+    pairs.forEach(function(p){
+      sel.appendChild(el('option', { value: p[0], text: p[1], selected: (m[key] || '') === p[0] ? 'selected' : null }));
+    });
+    sel.value = m[key] || '';
+    inputs[key] = sel;
+    return el('label', { class:'field' }, [el('span', { text: label }), sel]);
+  }
+  var types = ((x.ws.data && x.ws.data.meetingTypes) || []).map(function(t){ return [t.id, t.name || 'بدون نام']; });
+  var minutes = el('textarea', { rows:'5', style:'width:100%;font-family:inherit' });
+  minutes.id = 'am-minutes';
+  minutes.value = m.minutes || '';
+  inputs.minutes = minutes;
+  var msg = el('div', { style:'font-size:12px;margin-top:10px;color:var(--muted)' });
+  var saveBtn = el('button', { class:'primary', type:'button', text:'ذخیره روی سرور', onclick: async function(){
+    var patch = {};
+    Object.keys(inputs).forEach(function(k){ patch[k] = inputs[k].value; });
+    saveBtn.disabled = true;
+    msg.style.color = 'var(--muted)';
+    msg.textContent = 'در حال ذخیره…';
+    try{
+      await window.electronAPI.adminMeetingUpdate(x.ws.userId, m.id, patch);
+      closeModal();
+      toast('صورت‌جلسه روی سرور ویرایش شد.', 'ok');
+      await reloadAdminWorkspaces();
+    }catch(e){
+      msg.style.color = 'var(--bad-ink)';
+      msg.textContent = adminActionError(e);
+      saveBtn.disabled = false;
+    }
+  } });
+
+  modalLayer.replaceChildren(el('div', { class:'modal-backdrop' }, [el('div', { class:'modal', role:'dialog', 'aria-modal':'true' }, [
+    el('h2', { text:'ویرایش صورت‌جلسه (مدیر سیستم)' }),
+    el('p', { class:'sub', text: (x.ws.displayName || x.ws.username) + ' — ' + (m.title || 'بدون عنوان') +
+      (m.locked ? ' • نهایی و ابلاغ‌شده (برای ویرایش ابتدا بازگشایی کنید)' : '') }),
+    el('div', { class:'meta-grid' }, [ textField('title', 'عنوان جلسه', 'am-title'), textField('number', 'شماره', 'am-number') ]),
+    el('div', { class:'meta-grid' }, [ textField('date', 'تاریخ', 'am-date'), textField('startTime', 'ساعت شروع', 'am-start'), textField('endTime', 'ساعت پایان', 'am-end') ]),
+    el('div', { class:'meta-grid' }, [ textField('location', 'محل برگزاری', 'am-location'), textField('secretary', 'دبیر جلسه', 'am-secretary') ]),
+    el('div', { class:'meta-grid' }, [
+      selectField('status', 'وضعیت جلسه', MEETING_STATUS, 'am-status'),
+      selectField('meetingTypeId', 'نوع جلسه', [['', 'بدون نوع']].concat(types), 'am-type')
+    ]),
+    el('label', { class:'field' }, [el('span', { text:'متن صورت‌جلسه' }), minutes]),
+    msg,
+    el('div', { style:'margin-top:14px;display:flex;gap:8px' }, [
+      saveBtn,
+      el('button', { type:'button', text:'بستن', onclick: closeModal })
+    ]),
+    el('p', { style:'font-size:11.5px;color:var(--muted);margin-top:10px',
+      text:'تغییرات فقط روی سرور ثبت می‌شود و در همگام‌سازی بعدی روی سیستم کاربر هم اعمال می‌شود؛ رویداد در گزارش مدیر ثبت می‌گردد.' })
+  ])]));
+  modalLayer.classList.remove('hidden');
+}
+
 function buildMeetingDetail(x){
   var m = x.m;
   var wrap = el('div', { style:'display:grid;gap:12px;padding:6px 2px 2px' });
@@ -6053,15 +6171,17 @@ function buildMeetingsCard(rows, opts){
   }
 
   var table = el('table', { class:'admin-table' });
+  var showActions = !!(opts && opts.actions === 'admin');
+  var headers = ['کاربر','شماره','عنوان جلسه','نوع جلسه','تاریخ','حاضرین','دستور','مصوبات','وضعیت','آخرین همگام‌سازی'];
+  if(showActions) headers.push('عملیات');
   table.appendChild(el('thead', {}, [el('tr', {},
-    ['کاربر','شماره','عنوان جلسه','نوع جلسه','تاریخ','حاضرین','دستور','مصوبات','وضعیت','آخرین همگام‌سازی']
-      .map(function(h){ return el('th', { text:h }); }))]));
+    headers.map(function(h){ return el('th', { text:h }); }))]));
   var tbody = el('tbody');
   rows.forEach(function(x){
     var m = x.m;
     var detailRow = el('tr', { class:'meeting-detail-row' });
     detailRow.style.display = 'none';
-    var detailCell = el('td', { colspan:'10', style:'background:var(--card2)' });
+    var detailCell = el('td', { colspan: String(headers.length), style:'background:var(--card2)' });
     detailRow.appendChild(detailCell);
     var expanded = false;
 
@@ -6089,7 +6209,15 @@ function buildMeetingsCard(rows, opts){
         x.resLate ? el('span', { class:'pill late', style:'margin-right:4px', text: String(x.resLate) + ' از مهلت' }) : null
       ]),
       el('td', {}, [el('span', { class:'pill ' + meetingStatusPill(m.status), text: labelOf(MEETING_STATUS, m.status || 'planned') })]),
-      el('td', { text: fmtSyncDateTime(x.ws.updatedAt || (x.ws.data && x.ws.data.updatedAt)) })
+      el('td', { text: fmtSyncDateTime(x.ws.updatedAt || (x.ws.data && x.ws.data.updatedAt)) }),
+      showActions ? el('td', { style:'white-space:nowrap' }, [
+        m.locked ? el('button', { type:'button', class:'ghost', text:'🔓 بازگشایی', title:'بازگشایی برای ویرایش',
+          onclick: function(ev){ ev.stopPropagation(); adminReopenMeetingRow(x); } }) : null,
+        m.locked ? null : el('button', { type:'button', class:'ghost', text:'✏️ ویرایش', title:'ویرایش صورت‌جلسه روی سرور',
+          onclick: function(ev){ ev.stopPropagation(); adminEditMeetingModal(x); } }),
+        el('button', { type:'button', class:'ghost danger', text:'🗑 حذف', title:'حذف صورت‌جلسه روی سرور',
+          onclick: function(ev){ ev.stopPropagation(); adminDeleteMeetingRow(x); } })
+      ]) : null
     ]));
     tbody.appendChild(detailRow);
   });
@@ -6232,7 +6360,10 @@ function renderAdminMeetings(){
       }
       return true;
     });
-    listBox.replaceChildren(buildMeetingsCard(rows, { id:'admin-meetings-card', title:'جلسات کاربران' }));
+    listBox.replaceChildren(buildMeetingsCard(rows, {
+      id:'admin-meetings-card', title:'جلسات کاربران',
+      actions: isAdminUser() ? 'admin' : null
+    }));
   };
   userSel.onchange = function(){ adminState.filterUser = userSel.value; renderList(); };
   qInput.oninput = function(){ adminState.filterQ = qInput.value; renderList(); };
@@ -6243,7 +6374,9 @@ function renderAdminMeetings(){
       el('label', { class:'field' }, [el('span', { text:'جست‌وجو' }), qInput])
     ]),
     el('p', { class:'settings-desc', style:'margin:10px 0 0',
-      text:'همهٔ جلساتِ ثبت‌شدهٔ کاربران روی سرور. روی هر سطر کلیک کنید تا حاضران، دستور جلسه، متن صورت‌جلسه و مصوبات آن را ببینید.' })
+      text: isAdminUser()
+        ? 'همهٔ جلساتِ ثبت‌شدهٔ کاربران روی سرور. روی هر سطر کلیک کنید تا جزئیات را ببینید؛ با «ویرایش»، «بازگشایی» و «حذف» می‌توانید صورت‌جلسه را روی سرور تغییر دهید (ثبت در گزارش مدیر).'
+        : 'همهٔ جلساتِ ثبت‌شدهٔ کاربران روی سرور. روی هر سطر کلیک کنید تا حاضران، دستور جلسه، متن صورت‌جلسه و مصوبات آن را ببینید.' })
   ])]));
   adminContent.appendChild(listBox);
   renderList();
@@ -6376,7 +6509,11 @@ function renderAdminDashboard(){
   });
   auditRows.sort(function(a,b){ return String(b.at).localeCompare(String(a.at)); });
   var actionLabel = function(a){
-    return a === 'finalize' ? 'نهایی و ابلاغ' : a === 'reopen' ? 'بازگشایی برای ویرایش' : a === 'delete' ? 'حذف صورت‌جلسه' : a;
+  return a === 'finalize' ? 'نهایی و ابلاغ'
+    : a === 'reopen' ? 'بازگشایی برای ویرایش'
+    : a === 'delete' ? 'حذف صورت‌جلسه'
+    : a === 'admin-edit' ? 'ویرایش توسط مدیر سیستم'
+    : a;
   };
   var atable = el('table', { class:'admin-table' });
   atable.appendChild(el('thead', {}, [el('tr', {}, ['زمان','کاربر','رویداد','شرح'].map(function(h){ return el('th', { text:h }); }))]));
@@ -7477,10 +7614,11 @@ function openMeetingById(id){
 }
 function deleteMeetingById(m){
   if(!m) return;
-  if(isLockedMeeting(m)){
-    alert('این صورت‌جلسه نهایی و ابلاغ شده است و قابل حذف نیست.');
+  if(isLockedMeeting(m) && !isAdminUser()){
+    alert('این صورت‌جلسه نهایی و ابلاغ شده است و قابل حذف نیست؛ حذف آن فقط با مدیر سیستم امکان‌پذیر است.');
     return;
   }
+  if(isLockedMeeting(m) && !confirm('این صورت‌جلسه نهایی و ابلاغ شده است.\nبا حذف آن، صورت‌جلسه و مصوباتش از سیستم و سرور حذف می‌شود. ادامه می‌دهید؟')) return;
   pushAudit('delete', 'حذف صورت‌جلسه: ' + (m.title || 'بدون عنوان'), { meetingId: m.id });
   state.deletedMeetings = state.deletedMeetings || [];
   state.deletedMeetings.push({ id: m.id, at: new Date().toISOString() });
