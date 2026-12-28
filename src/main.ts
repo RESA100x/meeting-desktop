@@ -192,8 +192,19 @@ function setPayload(revision: number, data: any): number {
   return revision + 1;
 }
 
+function resolveWindowIcon(): string | undefined {
+  try {
+    const candidate = path.join(__dirname, '..', 'build', 'icon.ico');
+    if (fs.existsSync(candidate)) return candidate;
+  } catch {
+    /* ignore */
+  }
+  return undefined;
+}
+
 function createWindow(): void {
-  mainWindow = new BrowserWindow({
+  const windowIcon = resolveWindowIcon();
+  const options: any = {
     width: 1200,
     height: 800,
     minWidth: 900,
@@ -208,7 +219,9 @@ function createWindow(): void {
       nodeIntegration: false,
       sandbox: true,
     },
-  });
+  };
+  if (windowIcon) options.icon = windowIcon;
+  mainWindow = new BrowserWindow(options);
 
   mainWindow.once('ready-to-show', () => {
     if (!mainWindow) return;
