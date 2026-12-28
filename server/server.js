@@ -1113,6 +1113,90 @@ function makeApp(cfg, db, tlsInfo) {
     return null;
   }
 
+  /* فیلدهای صورت‌جلسه که مدیر سیستم می‌تواند مستقیماً ویرایش کند. */
+  const ADMIN_MEETING_FIELDS = [
+    'title', 'number', 'date', 'startTime', 'endTime', 'location', 'secretary',
+    'meetingTypeId', 'status', 'minutes',
+  ];
+
+  function applyAdminMeetingPatch(meeting, patch, actor, at) {
+    const changed = [];
+    for (const key of ADMIN_MEETING_FIELDS) {
+      if (!Object.prototype.hasOwnProperty.call(patch, key)) continue;
+      const raw = patch[key];
+      const value = raw === null || raw === undefined ? '' : String(raw).slice(0, key === 'minutes' ? 200000 : 300);
+      if (String(meeting[key] === null || meeting[key] === undefined ? '' : meeting[key]) === value) continue;
+      meeting[key] = value;
+      changed.push(key);
+    }
+    if (changed.length) {
+      meeting.updatedAt = at;
+      meeting.adminEditedAt = at;
+      meeting.adminEditedBy = actor;
+    }
+    return changed;
+  }
+
+  function pushWorkspaceAudit(data, action, detail, meetingId, actor, at) {
+    data.audit = Array.isArray(data.audit) ? data.audit : [];
+    data.audit.unshift({
+      id: 'au-adm-' + at.replace(/[^0-9]/g, '').slice(0, 14) + '-' + Math.random().toString(36).slice(2, 7),
+      at: at,
+      by: actor,
+      action: action,
+      detail: detail,
+      meetingId: meetingId,
+    });
+    if (data.audit.length > 300) data.audit.length = 300;
+  }
+
+  /* ادغام دادهٔ ذخیره‌شده روی سرور با دادهٔ ارسالی کلاینت.
+     صورت‌جلسه‌ها بر اساس updatedAt و حذف‌ها بر اساس tombstone حل اختلاف می‌شوند تا
+     ویرایش/حذف مدیر سیستم با ارسال نسخهٔ قدیمی از سمت کاربر از بین نرود. */
+  function mergeWorkspacePayload(prev, incoming) {
+    const out = Object.assign({}, incoming);
+    const tombstones = {};
+    (prev.deletedMeetings || []).concat(incoming.deletedMeetings || []).forEach((t) => {
+      if (!t || !t.id) return;
+      const at = String(t.at || '');
+      if (!tombstones[t.id] || at > tombstones[t.id]) tombstones[t.id] = at;
+    });
+    const byId = {};
+    const order = [];
+    const addMeeting = (m) => {
+      if (!m || !m.id) return;
+      if (!byId[m.id]) {
+        byId[m.id] = m;
+        order.push(m.id);
+        return;
+      }
+      const cur = byId[m.id];
+      const a = String(cur.updatedAt || '');
+      const b = String(m.updatedAt || '');
+      if (b > a) byId[m.id] = m;
+      else if (b === a && m.locked && !cur.locked) byId[m.id] = m;
+    };
+    (prev.meetings || []).forEach(addMeeting);
+    (incoming.meetings || []).forEach(addMeeting);
+    out.meetings = order
+      .map((id) => byId[id])
+      .filter((m) => {
+        const t = tombstones[m.id];
+        return !t || String(m.updatedAt || '') > t;
+      });
+    out.deletedMeetings = Object.keys(tombstones).map((id) => ({ id: id, at: tombstones[id] }));
+    const auditById = {};
+    (prev.audit || []).concat(incoming.audit || []).forEach((a) => {
+      if (a && a.id) auditById[a.id] = a;
+    });
+    out.audit = Object.keys(auditById)
+      .map((k) => auditById[k])
+      .sort((x, y) => String(y.at || '').localeCompare(String(x.at || '')))
+      .slice(0, 300);
+    out.format = incoming.format || prev.format || 'resa-meeting-minutes';
+    return out;
+  }
+
   async function handle(req, res) {
     const url = new URL(req.url, 'http://localhost');
     const pathname = url.pathname;
@@ -1247,10 +1331,25 @@ function makeApp(cfg, db, tlsInfo) {
         if (!data || data.format !== 'resa-meeting-minutes' || !Array.isArray(data.meetings)) {
           return sendJson(res, 400, { error: 'ساختار داده نامعتبر است.' });
         }
-        const row = db.prepare('SELECT revision FROM workspaces WHERE user_id = ?').get(user.id);
+        const row = db.prepare('SELECT revision, payload FROM workspaces WHERE user_id = ?').get(user.id);
         const current = row ? row.revision : 0;
         if (current !== revision) {
           return sendJson(res, 409, { error: 'CONFLICT', revision: current });
+        }
+        /* حل اختلاف سمت سرور: تغییرات مدیر سیستم و حذف‌های ثبت‌شده حفظ می‌شوند. */
+        let previous = null;
+        if (row) {
+          try {
+            previous = JSON.parse(row.payload || 'null');
+          } catch {
+            previous = null;
+          }
+        }
+        let storeData = data;
+        let mergedByServer = false;
+        if (previous && Array.isArray(previous.meetings)) {
+          storeData = mergeWorkspacePayload(previous, data);
+          mergedByServer = JSON.stringify(storeData) !== JSON.stringify(data);
         }
         const next = revision + 1;
         const updatedAt = nowIso();
@@ -1262,8 +1361,8 @@ function makeApp(cfg, db, tlsInfo) {
             payload = excluded.payload,
             device_name = excluded.device_name,
             updated_at = excluded.updated_at
-        `).run(user.id, next, JSON.stringify(data), deviceName, updatedAt);
-        return sendJson(res, 200, { revision: next, updatedAt });
+        `).run(user.id, next, JSON.stringify(storeData), deviceName, updatedAt);
+        return sendJson(res, 200, { revision: next, updatedAt, merged: mergedByServer });
       }
       return sendJson(res, 405, { error: 'Method not allowed' });
     }
@@ -1392,6 +1491,79 @@ function makeApp(cfg, db, tlsInfo) {
           updatedAt: r.updated_at,
           data: JSON.parse(r.payload),
         })),
+      });
+    }
+
+    /* ---------------- admin: ویرایش/حذف/بازگشایی صورت‌جلسهٔ کاربران ---------------- */
+
+    const adminMeetingMatch = /^\/api\/admin\/workspaces\/(\d+)\/meetings\/([A-Za-z0-9_%.:-]+)(?:\/(reopen))?$/.exec(pathname);
+    if (adminMeetingMatch) {
+      const user = requireRole(req, res, ['admin']);
+      if (!user) return;
+      const targetUserId = Number(adminMeetingMatch[1]);
+      let meetingId = adminMeetingMatch[2];
+      try {
+        meetingId = decodeURIComponent(meetingId);
+      } catch {
+        /* keep raw id */
+      }
+      const isReopen = Boolean(adminMeetingMatch[3]);
+      const wsRow = db.prepare('SELECT revision, payload, device_name FROM workspaces WHERE user_id = ?').get(targetUserId);
+      if (!wsRow) return sendJson(res, 404, { error: 'این کاربر دادهٔ همگام‌شده روی سرور ندارد.' });
+      let data = null;
+      try {
+        data = JSON.parse(wsRow.payload || '{}');
+      } catch {
+        data = null;
+      }
+      if (!data || !Array.isArray(data.meetings)) {
+        return sendJson(res, 400, { error: 'دادهٔ این کاربر ساختار معتبری ندارد.' });
+      }
+      const idx = data.meetings.findIndex((m) => m && m.id === meetingId);
+      if (idx === -1) return sendJson(res, 404, { error: 'صورت‌جلسه در دادهٔ این کاربر پیدا نشد.' });
+      const meeting = data.meetings[idx];
+      const title = String(meeting.title || 'بدون عنوان');
+      const now = nowIso();
+      const actor = user.display_name || user.username;
+
+      if (method === 'DELETE' && !isReopen) {
+        data.meetings.splice(idx, 1);
+        data.deletedMeetings = Array.isArray(data.deletedMeetings) ? data.deletedMeetings : [];
+        data.deletedMeetings.push({ id: meetingId, at: now, by: actor });
+        if (data.deletedMeetings.length > 500) data.deletedMeetings = data.deletedMeetings.slice(-500);
+        pushWorkspaceAudit(data, 'delete', 'حذف صورت‌جلسه توسط مدیر سیستم: ' + title, meetingId, actor, now);
+      } else if (isReopen && method === 'POST') {
+        meeting.locked = false;
+        meeting.lockedAt = null;
+        meeting.lockedBy = null;
+        meeting.reopenedBy = actor;
+        meeting.reopenedAt = now;
+        meeting.updatedAt = now;
+        pushWorkspaceAudit(data, 'reopen', 'بازگشایی صورت‌جلسه برای ویرایش توسط مدیر سیستم: ' + title, meetingId, actor, now);
+      } else if (method === 'PATCH' && !isReopen) {
+        if (meeting.locked) {
+          return sendJson(res, 409, { error: 'این صورت‌جلسه نهایی و ابلاغ شده است؛ برای ویرایش ابتدا «بازگشایی» را بزنید.' });
+        }
+        const body = await readJson(req, maxBody);
+        const patch = (body && body.patch) ? body.patch : (body || {});
+        const changed = applyAdminMeetingPatch(meeting, patch, actor, now);
+        if (!changed.length) return sendJson(res, 400, { error: 'تغییری برای ثبت ارسال نشد.' });
+        pushWorkspaceAudit(data, 'admin-edit', 'ویرایش صورت‌جلسه توسط مدیر سیستم (' + changed.join('، ') + '): ' + title, meetingId, actor, now);
+      } else {
+        return sendJson(res, 405, { error: 'Method not allowed' });
+      }
+
+      const nextRevision = Number(wsRow.revision || 0) + 1;
+      db.prepare('UPDATE workspaces SET revision = ?, payload = ?, updated_at = ?, device_name = ? WHERE user_id = ?')
+        .run(nextRevision, JSON.stringify(data), now, wsRow.device_name || '', targetUserId);
+      return sendJson(res, 200, {
+        ok: true,
+        revision: nextRevision,
+        updatedAt: now,
+        userId: targetUserId,
+        meetingId,
+        deleted: method === 'DELETE',
+        meeting: data.meetings.find((m) => m && m.id === meetingId) || null,
       });
     }
 

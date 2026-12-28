@@ -63,6 +63,13 @@
   .table-wrap{overflow-x:auto}
   .stat.click{cursor:pointer}
   .stat.click:hover{border-color:var(--accent);background:#fafaff}
+  .mini{padding:3px 8px;font-size:11px;border-radius:7px;margin:0 3px 0 0;line-height:1.6}
+  .mini.bad{color:var(--bad);border-color:#f3cdd0}
+  .mini.bad:hover{background:var(--bad-soft)}
+  .mm-modal-backdrop{position:fixed;inset:0;background:rgba(31,41,55,.35);display:flex;align-items:center;justify-content:center;padding:20px;z-index:50}
+  .mm-modal{background:#fff;border-radius:14px;padding:20px;max-width:680px;width:100%;max-height:85vh;overflow:auto;box-shadow:0 25px 60px rgba(31,41,55,.18)}
+  .mm-modal h2{font-size:15px;margin:0 0 4px}
+  textarea{font-family:inherit;font-size:13px;padding:9px 11px;border:1px solid var(--line);border-radius:9px;width:100%;resize:vertical}
   .empty{color:var(--muted);padding:18px 4px}
   .err{color:var(--bad);font-size:12.5px;min-height:20px}
   .login{max-width:380px;margin:8vh auto 0}
@@ -109,13 +116,7 @@
   <div id="meetings-card" class="card hidden">
     <h2>جلسات ثبت‌شدهٔ کاربران</h2>
     <div id="meetings-summary" class="muted" style="margin-bottom:10px"></div>
-    <div class="table-wrap"><table id="meetings-table">
-      <thead><tr>
-        <th>کاربر</th><th>#</th><th>عنوان جلسه</th><th>نوع</th><th>تاریخ</th>
-        <th>حاضران</th><th>دستور</th><th>مصوبات</th><th>وضعیت</th>
-      </tr></thead>
-      <tbody></tbody>
-    </table></div>
+    <div class="table-wrap"><table id="meetings-table"></table></div>
     <div id="meetings-empty" class="empty hidden">جلسه‌ای مطابق این فیلتر نیست.</div>
     <div id="meetings-detail-note" class="muted" style="font-size:11.5px;margin-top:8px">برای دیدن حاضران، دستور جلسه، متن صورت‌جلسه و مصوبات، روی هر سطر کلیک کنید.</div>
   </div>
@@ -162,6 +163,7 @@
     </table></div>
   </div>
 </div>
+<div id="meeting-edit" class="hidden"></div>
 
 <script>
 (function(){
@@ -271,6 +273,7 @@ function fmtDateTime(iso){
 var token = localStorage.getItem(TOKEN_KEY) || '';
 var me = null;
 var state = { users: [], workspaces: [], showMeetings: false };
+var lastMeetingRows = [];
 var filters = { user:'', person:'', status:'', late:false, q:'' };
 var serverInfo = null;
 var serverUpdateBusy = false;
@@ -527,9 +530,15 @@ function renderMeetingsCard(){
     : 'جلسه‌ای ثبت نشده است.';
   $('#meetings-empty').classList.toggle('hidden', rows.length > 0);
   $('#meetings-detail-note').classList.toggle('hidden', rows.length === 0);
-  $('#meetings-table tbody').innerHTML = rows.map(function(x){
+  lastMeetingRows = rows;
+  var isAdmin = isAdminUser();
+  var headers = ['کاربر','#','عنوان جلسه','نوع','تاریخ','حاضران','دستور','مصوبات','وضعیت'];
+  if(isAdmin) headers.push('عملیات');
+  var table = $('#meetings-table');
+  table.innerHTML = '<thead><tr>' + headers.map(function(h){ return '<th>' + esc(h) + '</th>'; }).join('') + '</tr></thead><tbody></tbody>';
+  table.querySelector('tbody').innerHTML = rows.map(function(x, i){
     var m = x.m;
-    return '<tr class="m-row" style="cursor:pointer" title="برای دیدن جزئیات جلسه کلیک کنید">' +
+    return '<tr class="m-row" data-mid="' + esc(m.id) + '" data-muid="' + esc(x.ws.userId) + '" style="cursor:pointer" title="برای دیدن جزئیات جلسه کلیک کنید">' +
       '<td>' + esc(x.userName || '—') + '</td>' +
       '<td>' + esc(m.number ? ('#' + m.number) : '—') + '</td>' +
       '<td><div style="font-weight:700">' + esc(m.title || 'بدون عنوان') + '</div>' +
@@ -541,9 +550,115 @@ function renderMeetingsCard(){
       '<td><span class="pill ' + (x.resTotal ? ((x.resDone === x.resTotal) ? 'done' : 'in_progress') : 'open') + '">' + x.resTotal + ' مصوبه</span>' +
         (x.resLate ? ' <span class="pill late">' + x.resLate + ' از مهلت</span>' : '') + '</td>' +
       '<td><span class="pill ' + meetingStatusPill(m.status) + '">' + esc(labelOf(MEETING_STATUS, m.status || 'planned')) + '</span></td>' +
+      (isAdmin
+        ? '<td style="white-space:nowrap">' +
+            (m.locked
+              ? '<button type="button" class="mini" data-mact="reopen" data-mi="' + i + '" title="بازگشایی برای ویرایش">🔓 بازگشایی</button>'
+              : '<button type="button" class="mini" data-mact="edit" data-mi="' + i + '" title="ویرایش صورت‌جلسه روی سرور">✏️ ویرایش</button>') +
+            '<button type="button" class="mini bad" data-mact="delete" data-mi="' + i + '" title="حذف صورت‌جلسه روی سرور">🗑 حذف</button>' +
+          '</td>'
+        : '') +
       '</tr>' +
-      '<tr class="m-detail hidden"><td colspan="9" style="background:#f8f9fc">' + meetingDetailHtml(x) + '</td></tr>';
+      '<tr class="m-detail hidden"><td colspan="' + headers.length + '" style="background:#f8f9fc">' + meetingDetailHtml(x) + '</td></tr>';
   }).join('');
+}
+
+/* ---- اقدامات مدیر سیستم روی صورت‌جلسه‌های کاربران ---- */
+function isAdminUser(){ return !!(me && me.role === 'admin'); }
+
+function reloadWorkspaces(message){
+  state.showMeetings = true;
+  return loadAll().then(function(){
+    if(message) alert(message);
+  }).catch(function(err){
+    alert('بارگیری دوبارهٔ داده‌ها ناموفق بود: ' + err.message);
+  });
+}
+
+function adminMeetingDelete(row){
+  var m = row.m;
+  if(!confirm('صورت‌جلسه «' + (m.title || 'بدون عنوان') + '» از حساب ' + row.userName + ' روی سرور حذف شود؟\nاین کار قابل بازگشت نیست.')) return;
+  api('/api/admin/workspaces/' + row.ws.userId + '/meetings/' + encodeURIComponent(m.id), { method:'DELETE' })
+    .then(function(){ return reloadWorkspaces('صورت‌جلسه روی سرور حذف شد.'); })
+    .catch(function(err){ alert('حذف صورت‌جلسه ناموفق بود: ' + err.message); });
+}
+
+function adminMeetingReopen(row){
+  if(!confirm('صورت‌جلسه «' + (row.m.title || 'بدون عنوان') + '» برای ویرایش بازگشایی شود؟\nاین رویداد در گزارش مدیر ثبت می‌شود.')) return;
+  api('/api/admin/workspaces/' + row.ws.userId + '/meetings/' + encodeURIComponent(row.m.id) + '/reopen', { method:'POST', body:{} })
+    .then(function(){ return reloadWorkspaces('صورت‌جلسه برای ویرایش بازگشایی شد.'); })
+    .catch(function(err){ alert('بازگشایی صورت‌جلسه ناموفق بود: ' + err.message); });
+}
+
+function editFieldHtml(label, id, value){
+  return '<label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)">' + esc(label) +
+    '<input id="' + id + '" type="text" value="' + esc(value || '') + '"></label>';
+}
+
+function editSelectHtml(label, id, pairs, value){
+  return '<label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)">' + esc(label) +
+    '<select id="' + id + '">' + pairs.map(function(p){
+      return '<option value="' + esc(p[0]) + '"' + (String(value || '') === String(p[0]) ? ' selected' : '') + '>' + esc(p[1]) + '</option>';
+    }).join('') + '</select></label>';
+}
+
+function closeMeetingEdit(){
+  var box = $('#meeting-edit');
+  box.classList.add('hidden');
+  box.innerHTML = '';
+}
+
+function openMeetingEdit(row){
+  var m = row.m;
+  var types = ((row.ws.data && row.ws.data.meetingTypes) || []).map(function(t){ return [t.id, t.name || 'بدون نام']; });
+  var box = $('#meeting-edit');
+  box.innerHTML = '<div class="mm-modal-backdrop"><div class="mm-modal" role="dialog" aria-modal="true">' +
+    '<h2>ویرایش صورت‌جلسه (مدیر سیستم)</h2>' +
+    '<div class="muted" style="margin-bottom:10px">' + esc(row.userName || '') + ' — ' + esc(m.title || 'بدون عنوان') +
+      (m.locked ? ' • نهایی و ابلاغ‌شده (برای ویرایش ابتدا بازگشایی کنید)' : '') + '</div>' +
+    '<div class="filters" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">' +
+      editFieldHtml('عنوان جلسه', 'e-title', m.title) +
+      editFieldHtml('شماره', 'e-number', m.number) +
+      editFieldHtml('تاریخ', 'e-date', m.date) +
+      editFieldHtml('ساعت شروع', 'e-start', m.startTime) +
+      editFieldHtml('ساعت پایان', 'e-end', m.endTime) +
+      editFieldHtml('محل برگزاری', 'e-loc', m.location) +
+      editFieldHtml('دبیر جلسه', 'e-secretary', m.secretary) +
+    '</div>' +
+    '<div class="filters" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin-top:8px">' +
+      editSelectHtml('وضعیت جلسه', 'e-status', MEETING_STATUS, m.status || 'planned') +
+      editSelectHtml('نوع جلسه', 'e-type', [['', 'بدون نوع']].concat(types), m.meetingTypeId) +
+    '</div>' +
+    '<label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);margin-top:8px">متن صورت‌جلسه' +
+      '<textarea id="e-minutes" rows="5">' + esc(m.minutes || '') + '</textarea></label>' +
+    '<div style="margin-top:12px;display:flex;gap:8px">' +
+      '<button class="primary" id="e-save" type="button">ذخیره روی سرور</button>' +
+      '<button id="e-close" type="button">بستن</button>' +
+    '</div>' +
+    '<div id="e-msg" class="muted" style="font-size:12px;margin-top:8px">تغییرات فقط روی سرور ثبت می‌شود و در همگام‌سازی بعدی روی سیستم کاربر هم اعمال می‌شود؛ رویداد در گزارش مدیر ثبت می‌گردد.</div>' +
+    '</div></div>';
+  box.classList.remove('hidden');
+  var msg = $('#e-msg');
+  $('#e-close').addEventListener('click', closeMeetingEdit);
+  $('#e-save').addEventListener('click', function(){
+    var patch = {
+      title: $('#e-title').value, number: $('#e-number').value, date: $('#e-date').value,
+      startTime: $('#e-start').value, endTime: $('#e-end').value, location: $('#e-loc').value,
+      secretary: $('#e-secretary').value, status: $('#e-status').value,
+      meetingTypeId: $('#e-type').value, minutes: $('#e-minutes').value
+    };
+    msg.style.color = 'var(--muted)';
+    msg.textContent = 'در حال ذخیره…';
+    api('/api/admin/workspaces/' + row.ws.userId + '/meetings/' + encodeURIComponent(m.id), { method:'PATCH', body:{ patch: patch } })
+      .then(function(){
+        closeMeetingEdit();
+        return reloadWorkspaces('صورت‌جلسه روی سرور ویرایش شد.');
+      })
+      .catch(function(err){
+        msg.style.color = 'var(--bad)';
+        msg.textContent = 'ذخیره ناموفق بود: ' + err.message;
+      });
+  });
 }
 
 function renderAll(){
@@ -739,6 +854,16 @@ $('#stats').addEventListener('click', function(e){
   if(state.showMeetings) scrollToMeetings();
 });
 $('#meetings-table').addEventListener('click', function(e){
+  var btn = e.target && e.target.closest ? e.target.closest('button[data-mact]') : null;
+  if(btn){
+    var row = lastMeetingRows[Number(btn.getAttribute('data-mi'))];
+    if(!row) return;
+    var act = btn.getAttribute('data-mact');
+    if(act === 'delete') adminMeetingDelete(row);
+    else if(act === 'reopen') adminMeetingReopen(row);
+    else if(act === 'edit') openMeetingEdit(row);
+    return;
+  }
   var tr = e.target && e.target.closest ? e.target.closest('tr.m-row') : null;
   if(!tr) return;
   var detail = tr.nextElementSibling;
