@@ -84,6 +84,41 @@ function writePeopleCache(people: any[], updatedAt: string | null): void {
   }
 }
 
+/* کش دفتر تلفن مشترک برای نمایش در حالت آفلاین */
+function phonebookCachePath(): string {
+  return path.join(getDataDir(), 'phonebook-cache.json');
+}
+
+function readPhonebookCache(): { entries: any[]; updatedAt: string | null } {
+  try {
+    const raw = JSON.parse(fs.readFileSync(phonebookCachePath(), 'utf-8'));
+    return {
+      entries: Array.isArray(raw.entries) ? raw.entries : [],
+      updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : null,
+    };
+  } catch {
+    return { entries: [], updatedAt: null };
+  }
+}
+
+function writePhonebookCache(entries: any[], updatedAt: string | null): void {
+  try {
+    fs.writeFileSync(phonebookCachePath(), JSON.stringify({ entries, updatedAt }, null, 2), 'utf-8');
+  } catch {
+    /* ignore */
+  }
+}
+
+/* پس از هر تغییر، فهرست کامل را از سرور می‌گیریم و کش را تازه می‌کنیم. */
+async function reloadPhonebook(): Promise<{ entries: any[]; updatedAt: string | null }> {
+  const resp = await serverRequest('GET', '/api/phonebook');
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  const entries = resp.data.entries || [];
+  const updatedAt = resp.data.updatedAt || null;
+  writePhonebookCache(entries, updatedAt);
+  return { entries, updatedAt };
+}
+
 function getSqlJsDir(): string {
   if (app.isPackaged) {
     return path.join(process.resourcesPath, 'app.asar.unpacked', 'node_modules', 'sql.js');
@@ -1128,6 +1163,53 @@ ipcMain.handle('people-request', async (_event, payload: any) => {
   const resp = await serverRequest('POST', '/api/people-requests', payload);
   if (!resp.ok) throw new Error(serverErrorText(resp));
   return resp.data;
+});
+
+/* ---------------- دفتر تلفن مشترک (phonebook) ---------------- */
+
+/* پاسخ ۴۰۹ یعنی شماره تکراری است؛ به‌جای خطا، اطلاعات مخاطب موجود را برمی‌گردانیم
+   تا رابط کاربری بتواند پیشنهاد «افزودن اطلاعات به همین مخاطب» را نشان دهد. */
+function phonebookMutationResult(resp: ServerResponse): any {
+  if (resp.status === 409 && resp.data && resp.data.conflict) {
+    return { conflict: true, conflictInfo: resp.data.conflict, message: resp.data.error };
+  }
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  return { conflict: false, entry: resp.data ? resp.data.entry : null };
+}
+
+ipcMain.handle('phonebook-get', () => readPhonebookCache());
+
+ipcMain.handle('phonebook-refresh', () => reloadPhonebook());
+
+ipcMain.handle('phonebook-create', async (_event, payload: any) => {
+  const resp = await serverRequest('POST', '/api/phonebook', payload);
+  const result = phonebookMutationResult(resp);
+  if (result.conflict) return result;
+  const list = await reloadPhonebook();
+  return { ...result, ...list };
+});
+
+ipcMain.handle('phonebook-update', async (_event, { id, patch }: { id: number; patch: any }) => {
+  const resp = await serverRequest('PATCH', '/api/phonebook/' + id, patch);
+  const result = phonebookMutationResult(resp);
+  if (result.conflict) return result;
+  const list = await reloadPhonebook();
+  return { ...result, ...list };
+});
+
+ipcMain.handle('phonebook-merge', async (_event, { id, payload }: { id: number; payload: any }) => {
+  const resp = await serverRequest('POST', '/api/phonebook/' + id + '/merge', payload);
+  const result = phonebookMutationResult(resp);
+  if (result.conflict) return result;
+  const list = await reloadPhonebook();
+  return { ...result, ...list };
+});
+
+ipcMain.handle('phonebook-delete', async (_event, { id }: { id: number }) => {
+  const resp = await serverRequest('DELETE', '/api/phonebook/' + id);
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  const list = await reloadPhonebook();
+  return { ok: true, ...list };
 });
 
 ipcMain.handle('admin-people', async () => {

@@ -169,6 +169,33 @@ function openDb(cfg) {
       value TEXT NOT NULL,
       updated_at TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS phonebook (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      org TEXT NOT NULL DEFAULT '',
+      position TEXT NOT NULL DEFAULT '',
+      kind TEXT NOT NULL DEFAULT 'internal' CHECK(kind IN ('internal','external')),
+      email TEXT NOT NULL DEFAULT '',
+      address TEXT NOT NULL DEFAULT '',
+      notes TEXT NOT NULL DEFAULT '',
+      tags TEXT NOT NULL DEFAULT '[]',
+      created_by INTEGER,
+      updated_by INTEGER,
+      created_by_name TEXT NOT NULL DEFAULT '',
+      updated_by_name TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS phonebook_numbers (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      entry_id INTEGER NOT NULL REFERENCES phonebook(id) ON DELETE CASCADE,
+      label TEXT NOT NULL DEFAULT '',
+      number TEXT NOT NULL,
+      normalized TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_phonebook_numbers_norm ON phonebook_numbers(normalized);
+    CREATE INDEX IF NOT EXISTS idx_phonebook_numbers_entry ON phonebook_numbers(entry_id);
   `);
   ensureColumn(db, 'people', 'unit_id', 'unit_id INTEGER');
   ensureColumn(db, 'people', 'position_id', 'position_id INTEGER');
@@ -695,6 +722,109 @@ function cleanAliases(value) {
     out.push(alias);
   }
   return out;
+}
+
+/* ---------------- دفتر تلفن مشترک (phonebook) ----------------
+   شماره‌ها به شکل نرمال‌شده (فقط رقم، با یکسان‌سازی پیش‌شمارهٔ +98/0098) ذخیره می‌شوند
+   تا بتوان جلوی ثبت تکراری یک شماره برای دو مخاطب مختلف را گرفت. */
+
+function normalizePhoneNumber(raw) {
+  let s = String(raw == null ? '' : raw).trim();
+  s = s
+    .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+  s = s.replace(/[^\d+]/g, '');
+  if (s.startsWith('+98')) s = '0' + s.slice(3);
+  else if (s.startsWith('0098')) s = '0' + s.slice(4);
+  else if (s.startsWith('98') && s.length === 12) s = '0' + s.slice(2);
+  return s.replace(/^\+/, '');
+}
+
+function isValidPhoneNormalized(normalized) {
+  return /^\d{3,15}$/.test(normalized);
+}
+
+function cleanPhones(value) {
+  const list = Array.isArray(value) ? value : [];
+  const seen = new Set();
+  const out = [];
+  for (const item of list) {
+    const raw = typeof item === 'string' ? { number: item } : (item || {});
+    const number = String(raw.number == null ? '' : raw.number).trim().slice(0, 40);
+    const normalized = normalizePhoneNumber(number);
+    if (!number || !isValidPhoneNormalized(normalized)) continue;
+    if (seen.has(normalized)) continue;
+    seen.add(normalized);
+    const label = String(raw.label || '').trim().slice(0, 30) || 'سایر';
+    out.push({ label, number, normalized });
+  }
+  return out;
+}
+
+function cleanTags(value) {
+  const list = Array.isArray(value) ? value : String(value || '').split(/[,،]/);
+  const seen = new Set();
+  const out = [];
+  for (const item of list) {
+    const tag = String(item || '').trim().slice(0, 30);
+    const key = normalizeName(tag);
+    if (!tag || !key || seen.has(key)) continue;
+    seen.add(key);
+    out.push(tag);
+    if (out.length >= 20) break;
+  }
+  return out;
+}
+
+function publicPhonebookEntry(db, row) {
+  const phones = db.prepare('SELECT id, label, number FROM phonebook_numbers WHERE entry_id = ? ORDER BY id').all(row.id)
+    .map((p) => ({ id: p.id, label: p.label, number: p.number }));
+  let tags = [];
+  try { tags = JSON.parse(row.tags || '[]'); } catch { tags = []; }
+  return {
+    id: row.id,
+    name: row.name,
+    org: row.org,
+    position: row.position,
+    kind: row.kind,
+    email: row.email,
+    address: row.address,
+    notes: row.notes,
+    tags: Array.isArray(tags) ? tags : [],
+    phones,
+    createdBy: row.created_by_name || '',
+    updatedBy: row.updated_by_name || '',
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function phonebookEntryById(db, id) {
+  const row = db.prepare('SELECT * FROM phonebook WHERE id = ?').get(id);
+  return row ? publicPhonebookEntry(db, row) : null;
+}
+
+/* مالک یک شمارهٔ نرمال‌شده را برمی‌گرداند (با امکان نادیده‌گرفتن یک مخاطب خاص هنگام ویرایش). */
+function findPhoneOwner(db, normalized, excludeEntryId) {
+  const row = db.prepare(`
+    SELECT n.entry_id AS entryId, n.number AS number, e.name AS name
+    FROM phonebook_numbers n JOIN phonebook e ON e.id = n.entry_id
+    WHERE n.normalized = ? LIMIT 1
+  `).get(normalized);
+  if (!row) return null;
+  if (excludeEntryId && Number(row.entryId) === Number(excludeEntryId)) return null;
+  return row;
+}
+
+function phoneConflictPayload(db, owner, attemptedNumber) {
+  return {
+    error: 'این شماره قبلاً در دفتر تلفن ثبت شده است: ' + owner.number + ' — ' + owner.name,
+    conflict: {
+      number: attemptedNumber || owner.number,
+      normalized: normalizePhoneNumber(attemptedNumber || owner.number),
+      entry: phonebookEntryById(db, owner.entryId),
+    },
+  };
 }
 
 /* ---------------- server self-update (GitHub) ---------------- */
@@ -1270,6 +1400,164 @@ function makeApp(cfg, db, tlsInfo) {
         String(body.note || '').trim().slice(0, 300), nowIso());
       const row = db.prepare('SELECT * FROM people_requests WHERE id = ?').get(info.lastInsertRowid);
       return sendJson(res, 201, { request: publicPersonRequest(row) });
+    }
+
+    /* ---------------- دفتر تلفن مشترک (phonebook) ---------------- */
+
+    if (method === 'GET' && pathname === '/api/phonebook') {
+      const user = requireRoleOrModule(req, res, [], 'phonebook');
+      if (!user) return;
+      const rows = db.prepare('SELECT * FROM phonebook ORDER BY name COLLATE NOCASE').all();
+      let updatedAt = null;
+      for (const r of rows) if (!updatedAt || r.updated_at > updatedAt) updatedAt = r.updated_at;
+      return sendJson(res, 200, { entries: rows.map((r) => publicPhonebookEntry(db, r)), updatedAt });
+    }
+
+    if (method === 'POST' && pathname === '/api/phonebook') {
+      const user = requireRoleOrModule(req, res, [], 'phonebook');
+      if (!user) return;
+      const body = await readJson(req, maxBody);
+      const name = String(body.name || '').trim().slice(0, 120);
+      if (!name) return sendJson(res, 400, { error: 'نام مخاطب یا سازمان لازم است.' });
+      const phones = cleanPhones(body.phones);
+      if (!phones.length) return sendJson(res, 400, { error: 'حداقل یک شمارهٔ تماس معتبر وارد کنید.' });
+      /* جلوگیری از ثبت تکراری: اگر شماره از قبل برای مخاطب دیگری ثبت شده باشد،
+         به‌جای ساخت رکورد جدید، همان مخاطب را برمی‌گردانیم تا اطلاعات به آن اضافه شود. */
+      for (const p of phones) {
+        const owner = findPhoneOwner(db, p.normalized);
+        if (owner) return sendJson(res, 409, phoneConflictPayload(db, owner, p.number));
+      }
+      const ts = nowIso();
+      const actorName = user.displayName || user.username || '';
+      const info = db.prepare(`
+        INSERT INTO phonebook (name, org, position, kind, email, address, notes, tags,
+          created_by, updated_by, created_by_name, updated_by_name, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        name,
+        String(body.org || '').trim().slice(0, 120),
+        String(body.position || '').trim().slice(0, 120),
+        body.kind === 'external' ? 'external' : 'internal',
+        String(body.email || '').trim().slice(0, 120),
+        String(body.address || '').trim().slice(0, 200),
+        String(body.notes || '').trim().slice(0, 1000),
+        JSON.stringify(cleanTags(body.tags)),
+        user.id, user.id, actorName, actorName, ts, ts,
+      );
+      const entryId = Number(info.lastInsertRowid);
+      const ins = db.prepare('INSERT INTO phonebook_numbers (entry_id, label, number, normalized, created_at) VALUES (?, ?, ?, ?, ?)');
+      for (const p of phones) ins.run(entryId, p.label, p.number, p.normalized, ts);
+      return sendJson(res, 201, { entry: phonebookEntryById(db, entryId) });
+    }
+
+    const pbMergeMatch = /^\/api\/phonebook\/(\d+)\/merge$/.exec(pathname);
+    if (pbMergeMatch && method === 'POST') {
+      const user = requireRoleOrModule(req, res, [], 'phonebook');
+      if (!user) return;
+      const entryId = Number(pbMergeMatch[1]);
+      const row = db.prepare('SELECT * FROM phonebook WHERE id = ?').get(entryId);
+      if (!row) return sendJson(res, 404, { error: 'مخاطب پیدا نشد.' });
+      const body = await readJson(req, maxBody);
+      const phones = cleanPhones(body.phones);
+      for (const p of phones) {
+        const owner = findPhoneOwner(db, p.normalized, entryId);
+        if (owner) return sendJson(res, 409, phoneConflictPayload(db, owner, p.number));
+      }
+      const ts = nowIso();
+      const existingNorm = new Set(
+        db.prepare('SELECT normalized FROM phonebook_numbers WHERE entry_id = ?').all(entryId).map((r) => r.normalized),
+      );
+      const ins = db.prepare('INSERT INTO phonebook_numbers (entry_id, label, number, normalized, created_at) VALUES (?, ?, ?, ?, ?)');
+      let addedPhones = 0;
+      for (const p of phones) {
+        if (existingNorm.has(p.normalized)) continue;
+        ins.run(entryId, p.label, p.number, p.normalized, ts);
+        existingNorm.add(p.normalized);
+        addedPhones += 1;
+      }
+      /* فقط فیلدهای خالی را پر می‌کنیم تا اطلاعات موجود از بین نرود. */
+      const updates = [];
+      const params = [];
+      const fillIfEmpty = (col, value) => {
+        const val = String(value || '').trim();
+        if (val && !String(row[col] || '').trim()) { updates.push(col + ' = ?'); params.push(val); }
+      };
+      fillIfEmpty('org', String(body.org || '').slice(0, 120));
+      fillIfEmpty('position', String(body.position || '').slice(0, 120));
+      fillIfEmpty('email', String(body.email || '').slice(0, 120));
+      fillIfEmpty('address', String(body.address || '').slice(0, 200));
+      let notes = String(row.notes || '');
+      const incomingNotes = String(body.notes || '').trim().slice(0, 1000);
+      if (incomingNotes && notes.indexOf(incomingNotes) === -1) notes = notes ? (notes + '\n' + incomingNotes) : incomingNotes;
+      const incomingName = String(body.name || '').trim().slice(0, 120);
+      if (incomingName && normalizeName(incomingName) !== normalizeName(row.name)) {
+        const aliasNote = 'نام دیگر: ' + incomingName;
+        if (notes.indexOf(aliasNote) === -1) notes = notes ? (notes + '\n' + aliasNote) : aliasNote;
+      }
+      updates.push('notes = ?');
+      params.push(notes.slice(0, 1000));
+      let tags = [];
+      try { tags = JSON.parse(row.tags || '[]'); } catch { tags = []; }
+      const mergedTags = cleanTags(tags.concat(Array.isArray(body.tags) ? body.tags : []));
+      updates.push('tags = ?');
+      params.push(JSON.stringify(mergedTags));
+      updates.push('updated_at = ?', 'updated_by = ?', 'updated_by_name = ?');
+      params.push(ts, user.id, user.displayName || user.username || '', entryId);
+      db.prepare('UPDATE phonebook SET ' + updates.join(', ') + ' WHERE id = ?').run(...params);
+      return sendJson(res, 200, { entry: phonebookEntryById(db, entryId), addedPhones });
+    }
+
+    const pbEntryMatch = /^\/api\/phonebook\/(\d+)$/.exec(pathname);
+    if (pbEntryMatch) {
+      const user = requireRoleOrModule(req, res, [], 'phonebook');
+      if (!user) return;
+      const entryId = Number(pbEntryMatch[1]);
+      const row = db.prepare('SELECT * FROM phonebook WHERE id = ?').get(entryId);
+      if (!row) return sendJson(res, 404, { error: 'مخاطب پیدا نشد.' });
+      if (method === 'PATCH') {
+        const body = await readJson(req, maxBody);
+        const updates = [];
+        const params = [];
+        if (typeof body.name === 'string') {
+          const name = body.name.trim().slice(0, 120);
+          if (!name) return sendJson(res, 400, { error: 'نام مخاطب یا سازمان لازم است.' });
+          updates.push('name = ?'); params.push(name);
+        }
+        if (typeof body.org === 'string') { updates.push('org = ?'); params.push(body.org.trim().slice(0, 120)); }
+        if (typeof body.position === 'string') { updates.push('position = ?'); params.push(body.position.trim().slice(0, 120)); }
+        if (body.kind !== undefined) { updates.push('kind = ?'); params.push(body.kind === 'external' ? 'external' : 'internal'); }
+        if (typeof body.email === 'string') { updates.push('email = ?'); params.push(body.email.trim().slice(0, 120)); }
+        if (typeof body.address === 'string') { updates.push('address = ?'); params.push(body.address.trim().slice(0, 200)); }
+        if (typeof body.notes === 'string') { updates.push('notes = ?'); params.push(body.notes.trim().slice(0, 1000)); }
+        if (body.tags !== undefined) { updates.push('tags = ?'); params.push(JSON.stringify(cleanTags(body.tags))); }
+        let phonesToSet = null;
+        if (body.phones !== undefined) {
+          phonesToSet = cleanPhones(body.phones);
+          if (!phonesToSet.length) return sendJson(res, 400, { error: 'حداقل یک شمارهٔ تماس معتبر وارد کنید.' });
+          for (const p of phonesToSet) {
+            const owner = findPhoneOwner(db, p.normalized, entryId);
+            if (owner) return sendJson(res, 409, phoneConflictPayload(db, owner, p.number));
+          }
+        }
+        const ts = nowIso();
+        updates.push('updated_at = ?', 'updated_by = ?', 'updated_by_name = ?');
+        params.push(ts, user.id, user.displayName || user.username || '', entryId);
+        db.prepare('UPDATE phonebook SET ' + updates.join(', ') + ' WHERE id = ?').run(...params);
+        if (phonesToSet) {
+          db.prepare('DELETE FROM phonebook_numbers WHERE entry_id = ?').run(entryId);
+          const ins = db.prepare('INSERT INTO phonebook_numbers (entry_id, label, number, normalized, created_at) VALUES (?, ?, ?, ?, ?)');
+          for (const p of phonesToSet) ins.run(entryId, p.label, p.number, p.normalized, ts);
+        }
+        return sendJson(res, 200, { entry: phonebookEntryById(db, entryId) });
+      }
+      if (method === 'DELETE') {
+        if (user.role !== 'admin' && user.role !== 'manager' && Number(row.created_by || 0) !== Number(user.id)) {
+          return sendJson(res, 403, { error: 'حذف این مخاطب فقط توسط ثبت‌کننده یا مدیر امکان‌پذیر است.' });
+        }
+        db.prepare('DELETE FROM phonebook WHERE id = ?').run(entryId);
+        return sendJson(res, 200, { ok: true });
+      }
+      return sendJson(res, 405, { error: 'Method not allowed' });
     }
 
     if (method === 'GET' && pathname === '/api/admin/people') {

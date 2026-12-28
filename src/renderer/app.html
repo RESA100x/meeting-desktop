@@ -827,6 +827,42 @@
   .data-table tbody tr:hover td{background:var(--hover)}
   .card-pad{padding:16px 18px}
 
+  /* ===== v2.9: ماژول دفتر تلفن ===== */
+  .pb-banner{background:var(--warn-soft);border:1px solid #F0D9AE;color:var(--warn-ink);border-radius:12px;padding:9px 14px;font-size:12px;margin-bottom:12px;line-height:1.9}
+  .pb-toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+  .pb-search{flex:1;min-width:220px}
+  .pb-search input{width:100%;padding:9px 12px;border:1px solid var(--line);border-radius:11px;font-family:inherit;font-size:13px;background:var(--card);color:var(--ink)}
+  .pb-search input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--soft)}
+  .pb-chips{display:flex;gap:6px;flex-wrap:wrap}
+  .pb-chip{border:1px solid var(--line);background:var(--card);color:var(--muted);border-radius:99px;padding:5px 13px;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit}
+  .pb-chip:hover{background:var(--hover);color:var(--ink)}
+  .pb-chip.active{background:var(--soft);border-color:var(--soft-line);color:var(--accent)}
+  .pb-sort{font-family:inherit;font-size:12px;padding:6px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
+  .pb-list{display:flex;flex-direction:column;gap:10px}
+  .pb-card{border:1px solid var(--line);border-radius:14px;background:var(--card);padding:13px 15px;display:flex;gap:12px;align-items:flex-start;transition:border-color .15s,box-shadow .15s}
+  .pb-card:hover{border-color:var(--soft-line);box-shadow:0 4px 16px rgba(38,59,53,.06)}
+  .pb-avatar{width:40px;height:40px;border-radius:12px;background:var(--soft);color:var(--accent);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:16px;flex:0 0 auto}
+  .pb-main{flex:1;min-width:0}
+  .pb-title{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .pb-name{font-size:14px;font-weight:800}
+  .pb-sub{font-size:11.5px;color:var(--muted);margin-top:2px}
+  .pb-phones{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+  .pb-phone{display:inline-flex;align-items:center;gap:6px;background:var(--card2);border:1px solid var(--line);border-radius:9px;padding:3px 9px;font-size:12px;cursor:pointer}
+  .pb-phone:hover{border-color:var(--accent);background:var(--soft)}
+  .pb-phone .pb-phone-lbl{font-size:10px;font-weight:700;color:var(--muted)}
+  .pb-phone b{font-weight:700;direction:ltr;letter-spacing:.2px}
+  .pb-extra{font-size:11.5px;color:var(--muted);margin-top:7px;line-height:1.9;word-break:break-word}
+  .pb-tag{font-size:10.5px;font-weight:700;border-radius:99px;padding:1px 9px;background:var(--soft);color:var(--accent);border:1px solid var(--soft-line)}
+  .pb-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px}
+  .pb-actions button{padding:4px 10px;font-size:11.5px}
+  .pb-phone-row{display:flex;gap:8px;align-items:center;margin-bottom:7px}
+  .pb-phone-row select{flex:0 0 120px}
+  .pb-phone-row input{flex:1;min-width:0}
+  .pb-phone-row .icon-btn{flex:0 0 auto}
+  .pb-hint{font-size:11px;color:var(--warn-ink);margin:-3px 0 8px;line-height:1.8}
+  .pb-hint.ok{color:var(--ok-ink)}
+  .pb-conflict{background:var(--warn-soft);border:1px solid #F0D9AE;border-radius:12px;padding:11px 13px;font-size:12.5px;color:var(--warn-ink);line-height:1.9;margin-top:10px}
+
   @media (max-width:820px){
     .filter-bar{grid-template-columns:1fr !important}
     .app{flex-direction:column;height:auto}
@@ -882,9 +918,18 @@
         </div>
       </div>
       <div id="module-menu-phonebook" class="module-menu hidden">
-        <div class="nav-label">دفتر تلفن</div>
-        <p class="module-soon">مخاطبین سازمان، شماره‌های تماس و گروه‌های تماس — به‌زودی.</p>
-        <button type="button" class="nav-btn" data-module-open="phonebook"><span class="nav-ico">📞</span><span>مشاهدهٔ ماژول</span></button>
+        <div class="nav-group">
+          <div class="nav-label">دفتر تلفن</div>
+          <button type="button" class="nav-btn nav-new" data-pb-action="new"><span class="nav-ico">➕</span><span>ثبت مخاطب جدید</span></button>
+          <button type="button" class="nav-btn" data-pb-filter="all"><span class="nav-ico">📇</span><span>همهٔ مخاطبین</span></button>
+          <button type="button" class="nav-btn" data-pb-filter="internal"><span class="nav-ico">🏢</span><span>داخلی</span></button>
+          <button type="button" class="nav-btn" data-pb-filter="external"><span class="nav-ico">🌐</span><span>خارج سازمان</span></button>
+          <button type="button" class="nav-btn" data-pb-action="refresh"><span class="nav-ico">🔄</span><span>به‌روزرسانی از سرور</span></button>
+        </div>
+        <div class="nav-group">
+          <div class="nav-label">راهنما</div>
+          <p class="module-soon">هر شماره فقط یک‌بار ثبت می‌شود؛ اگر شماره از قبل موجود باشد، اطلاعات شما به همان مخاطب اضافه می‌شود.</p>
+        </div>
       </div>
       <div id="module-menu-tools" class="module-menu hidden">
         <div class="nav-label">ابزارها</div>
@@ -1018,7 +1063,7 @@
 var PERSIAN_MONTHS = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور',
                      'مهر','آبان','آذر','دی','بهمن','اسفند'];
 var PERSIAN_WEEKDAYS = ['ش','ی','د','س','چ','پ','ج'];
-var APP_VERSION = '2.8.0';
+var APP_VERSION = '2.9.0';
 
 var MEETING_STATUS = [
   ['planned','برنامه‌ریزی‌شده'],
@@ -1214,8 +1259,8 @@ var state = {
 var MODULES = [
   { id:'meeting', title:'جلسه‌ساز', icon:'📋', access:'public', implemented:true,
     desc:'ثبت صورت‌جلسه، حاضران، دستور کار، مصوبات و پیگیری اقدامات.' },
-  { id:'phonebook', title:'دفتر تلفن', icon:'📞', access:'public', implemented:false,
-    desc:'مخاطبین سازمان، شماره‌های تماس و گروه‌های تماس — در نسخه‌های بعدی رضوان اضافه می‌شود.' },
+  { id:'phonebook', title:'دفتر تلفن', icon:'📞', access:'public', implemented:true,
+    desc:'دفتر تلفن مشترک سازمان — ثبت، ویرایش و جستجوی شماره‌ها و اطلاعات تماس، بدون ثبت تکراری.' },
   { id:'tools', title:'ابزارها', icon:'🧰', access:'public', implemented:false,
     desc:'ابزارهای کاربردی سازمان مانند تبدیل تاریخ، ماشین‌حساب و … — در نسخه‌های بعدی رضوان اضافه می‌شود.' },
   { id:'hr', title:'منابع انسانی', icon:'👤', access:'manager', implemented:true,
@@ -1315,6 +1360,7 @@ function setModule(id){
   else if(m.id === 'meeting')
     state.view = isManagerMode() ? 'manager' : (MEETING_VIEWS.indexOf(state.view) === -1 ? 'editor' : state.view);
   else state.view = 'module';
+  if(m.id === 'phonebook' && syncState.loggedIn && syncState.online) refreshPhonebook().catch(function(){});
   render();
 }
 
@@ -1770,6 +1816,16 @@ function renderContacts(){
     o.value = name;
     dl.appendChild(o);
   });
+  /* نام‌های دفتر تلفن هم در پیشنهادهای مخاطبین جلسه می‌آیند. */
+  (phonebookState.entries || []).forEach(function(e){
+    var key = normalizePersonName(e.name);
+    if(!key || seen[key]) return;
+    seen[key] = true;
+    var o = document.createElement('option');
+    o.value = e.name;
+    o.label = [e.position, e.org].filter(Boolean).join(' — ') || 'دفتر تلفن';
+    dl.appendChild(o);
+  });
 }
 
 function attachPersonPicker(input, onValue){
@@ -1847,6 +1903,486 @@ function openPersonRequestModal(name){
     msg
   ])]));
   modalLayer.classList.remove('hidden');
+}
+
+/* ============================================================
+   v2.9 — ماژول دفتر تلفن (مشترک)
+   شماره‌ها نرمال‌سازی می‌شوند تا یک شماره نتواند برای دو مخاطب ثبت شود؛
+   اگر شماره تکراری باشد، اطلاعات جدید به همان مخاطب اضافه می‌شود.
+   ============================================================ */
+var PHONE_LABELS = ['داخلی','تلفن دفتر','همراه','فکس','واتساپ','سایر'];
+var phonebookState = { entries: [], updatedAt: null, loaded: false, error: '', query: '', kind: 'all', sort: 'name' };
+
+function normalizePhoneDigits(raw){
+  var s = String(raw == null ? '' : raw).trim();
+  s = s.replace(/[۰-۹]/g, function(d){ return String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)); })
+       .replace(/[٠-٩]/g, function(d){ return String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)); });
+  s = s.replace(/[^\d+]/g, '');
+  if(s.indexOf('+98') === 0) s = '0' + s.slice(3);
+  else if(s.indexOf('0098') === 0) s = '0' + s.slice(4);
+  else if(s.indexOf('98') === 0 && s.length === 12) s = '0' + s.slice(2);
+  return s.replace(/^\+/, '');
+}
+function isValidPhoneDigits(n){ return /^\d{3,15}$/.test(n); }
+function phonebookKindLabel(kind){ return kind === 'external' ? 'خارج سازمان' : 'داخلی'; }
+function phonebookEntryById(id){
+  for(var i=0;i<phonebookState.entries.length;i++) if(phonebookState.entries[i].id === id) return phonebookState.entries[i];
+  return null;
+}
+/* اگر این شماره قبلاً برای مخاطب دیگری ثبت شده باشد، همان مخاطب را برمی‌گرداند. */
+function findPhonebookByNumber(raw, excludeId){
+  var norm = normalizePhoneDigits(raw);
+  if(!isValidPhoneDigits(norm)) return null;
+  for(var i=0;i<phonebookState.entries.length;i++){
+    var e = phonebookState.entries[i];
+    if(excludeId && e.id === excludeId) continue;
+    var ph = e.phones || [];
+    for(var j=0;j<ph.length;j++){
+      if(normalizePhoneDigits(ph[j].number) === norm) return { entry: e, phone: ph[j] };
+    }
+  }
+  return null;
+}
+function phonebookOnline(){ return !!(syncState.loggedIn && syncState.online); }
+function requirePhonebookOnline(){
+  if(phonebookOnline()) return true;
+  toast('برای ثبت یا ویرایش دفتر تلفن باید به سرور متصل باشید.', 'warn');
+  return false;
+}
+function applyPhonebookList(res){
+  if(res && Array.isArray(res.entries)){
+    phonebookState.entries = res.entries;
+    phonebookState.updatedAt = res.updatedAt || null;
+  }
+  phonebookState.loaded = true;
+  phonebookState.error = '';
+  renderContacts();
+  if(state.module === 'phonebook') render();
+}
+function loadPhonebookCache(){
+  if(!window.electronAPI.phonebookGet) return Promise.resolve();
+  return window.electronAPI.phonebookGet().then(function(res){
+    phonebookState.entries = (res && res.entries) || [];
+    phonebookState.updatedAt = (res && res.updatedAt) || null;
+    phonebookState.loaded = true;
+    renderContacts();
+    if(state.module === 'phonebook') render();
+  }).catch(function(){});
+}
+function refreshPhonebook(){
+  if(!window.electronAPI.phonebookRefresh) return Promise.resolve();
+  phonebookState.error = '';
+  return window.electronAPI.phonebookRefresh().then(function(res){
+    applyPhonebookList(res);
+    return res;
+  }).catch(function(e){
+    phonebookState.error = errText(e);
+    if(state.module === 'phonebook') render();
+    throw e;
+  });
+}
+function copyText(text, okMsg){
+  var done = function(){ toast(okMsg || 'کپی شد.', 'ok'); };
+  try{
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(String(text)).then(done).catch(function(){ fallbackCopy(text, okMsg); });
+      return;
+    }
+  }catch(e){}
+  fallbackCopy(text, okMsg);
+}
+function fallbackCopy(text, okMsg){
+  try{
+    var ta = document.createElement('textarea');
+    ta.value = String(text); ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select(); document.execCommand('copy');
+    document.body.removeChild(ta);
+    toast(okMsg || 'کپی شد.', 'ok');
+  }catch(e){ toast('کپی ناموفق بود.', 'bad'); }
+}
+function phonebookMatches(e, q){
+  if(!q) return true;
+  var hay = [e.name, e.org, e.position, e.email, e.address, e.notes, (e.tags || []).join(' ')].join(' ');
+  (e.phones || []).forEach(function(p){ hay += ' ' + p.number + ' ' + p.label + ' ' + normalizePhoneDigits(p.number); });
+  if(hay.toLowerCase().indexOf(String(q).toLowerCase()) !== -1) return true;
+  var nq = normalizePhoneDigits(q);
+  return !!(nq && hay.indexOf(nq) !== -1);
+}
+function phonebookFiltered(){
+  var q = phonebookState.query.trim();
+  var list = phonebookState.entries.filter(function(e){
+    if(phonebookState.kind !== 'all' && e.kind !== phonebookState.kind) return false;
+    return phonebookMatches(e, q);
+  });
+  if(phonebookState.sort === 'updated'){
+    list.sort(function(a,b){ return String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')); });
+  } else {
+    list.sort(function(a,b){ return String(a.name || '').localeCompare(String(b.name || ''), 'fa'); });
+  }
+  return list;
+}
+
+function renderPhonebookView(root){
+  root.replaceChildren();
+  var online = phonebookOnline();
+  if(online && !phonebookState.loaded) refreshPhonebook().catch(function(){});
+  root.appendChild(pageHead('دفتر تلفن', 'دفتر تلفن مشترک سازمان — همه می‌توانند شماره ثبت و جستجو کنند', [
+    el('button', { type:'button', text:'🔄 به‌روزرسانی', onclick: function(){
+      refreshPhonebook().then(function(){ toast('دفتر تلفن به‌روز شد.', 'ok'); })
+        .catch(function(e){ toast('به‌روزرسانی ناموفق بود: ' + errText(e), 'bad'); });
+    } }),
+    el('button', { type:'button', class:'primary', text:'➕ ثبت مخاطب جدید', onclick: function(){ openPhonebookEditor(null); } })
+  ]));
+
+  if(!online){
+    root.appendChild(el('div', { class:'pb-banner',
+      text: syncState.loggedIn
+        ? 'آفلاین هستید — فهرست ذخیره‌شده نمایش داده می‌شود. برای ثبت یا ویرایش، به سرور متصل شوید.'
+        : 'برای استفاده از دفتر تلفن مشترک، ابتدا با حساب کاربری خود وارد شوید.' }));
+  }
+  if(phonebookState.error){
+    root.appendChild(el('div', { class:'pb-banner', text:'آخرین به‌روزرسانی ناموفق بود: ' + phonebookState.error }));
+  }
+
+  var searchInput = el('input', { type:'text', placeholder:'جستجو: نام، شماره، واحد، سمت، ایمیل یا برچسب…', value: phonebookState.query || '' });
+  var chips = el('div', { class:'pb-chips' });
+  [['all','همه'],['internal','داخلی'],['external','خارج سازمان']].forEach(function(it){
+    chips.appendChild(el('button', { type:'button', class:'pb-chip' + (phonebookState.kind === it[0] ? ' active' : ''), text: it[1],
+      onclick: function(){ phonebookState.kind = it[0]; render(); } }));
+  });
+  var sortSel = el('select', { class:'pb-sort' });
+  fillSelect(sortSel, [['name','مرتب‌سازی: نام'],['updated','مرتب‌سازی: آخرین به‌روزرسانی']], phonebookState.sort);
+  sortSel.addEventListener('change', function(){ phonebookState.sort = sortSel.value; render(); });
+
+  root.appendChild(el('div', { class:'pb-toolbar' }, [
+    el('div', { class:'pb-search' }, [searchInput]), chips, sortSel
+  ]));
+
+  var countBox = el('div', { style:'font-size:12px;color:var(--muted);margin-bottom:10px' });
+  var listBox = el('div', { class:'pb-list' });
+
+  function renderList(){
+    var list = phonebookFiltered();
+    countBox.textContent = list.length === phonebookState.entries.length
+      ? (phonebookState.entries.length + ' مخاطب در دفتر تلفن')
+      : (list.length + ' نتیجه از ' + phonebookState.entries.length + ' مخاطب');
+    listBox.replaceChildren();
+    if(!list.length){
+      listBox.appendChild(emptyState(
+        phonebookState.entries.length ? 'مخاطبی با این جستجو پیدا نشد.' : 'هنوز مخاطبی ثبت نشده است. با «ثبت مخاطب جدید» شروع کنید.',
+        '📞'));
+      return;
+    }
+    list.forEach(function(e){ listBox.appendChild(phonebookCard(e)); });
+  }
+
+  searchInput.addEventListener('input', function(){ phonebookState.query = searchInput.value; renderList(); });
+  root.appendChild(countBox);
+  root.appendChild(listBox);
+  renderList();
+}
+
+function phonebookCard(e){
+  var phones = el('div', { class:'pb-phones' });
+  (e.phones || []).forEach(function(p){
+    phones.appendChild(el('button', { type:'button', class:'pb-phone', title:'کلیک برای کپی شماره',
+      onclick: function(){ copyText(p.number, 'شماره کپی شد: ' + p.number); } }, [
+        el('span', { class:'pb-phone-lbl', text: p.label || 'شماره' }),
+        el('b', { text: p.number })
+      ]));
+  });
+
+  var tags = el('div', { style:'display:flex;gap:5px;flex-wrap:wrap;margin-top:6px' });
+  (e.tags || []).forEach(function(t){ tags.appendChild(el('span', { class:'pb-tag', text: t })); });
+
+  var extra = el('div', { class:'pb-extra' });
+  if(e.email) extra.appendChild(el('div', { text:'✉ ' + e.email }));
+  if(e.address) extra.appendChild(el('div', { text:'📍 ' + e.address }));
+  if(e.notes) extra.appendChild(el('div', { text:'📝 ' + e.notes }));
+  if(e.updatedBy) extra.appendChild(el('div', { style:'margin-top:4px;font-size:11px',
+    text:'آخرین ویرایش: ' + e.updatedBy + (e.updatedAt ? ' — ' + fmtSyncDateTime(e.updatedAt) : '') }));
+
+  var actions = el('div', { class:'pb-actions' }, [
+    el('button', { type:'button', text:'✏ ویرایش', onclick: function(){ openPhonebookEditor(e); } }),
+    el('button', { type:'button', text:'➕ افزودن شماره', onclick: function(){ openAddPhoneModal(e); } }),
+    el('button', { type:'button', class:'danger', text:'🗑 حذف', onclick: function(){ deletePhonebookEntry(e); } })
+  ]);
+
+  return el('div', { class:'pb-card' }, [
+    el('div', { class:'pb-avatar', text: String(e.name || '؟').trim().charAt(0) || '؟' }),
+    el('div', { class:'pb-main' }, [
+      el('div', { class:'pb-title' }, [
+        el('span', { class:'pb-name', text: e.name }),
+        el('span', { class:'kind-badge' + (e.kind === 'external' ? ' external' : ''), text: phonebookKindLabel(e.kind) })
+      ]),
+      (e.position || e.org) ? el('div', { class:'pb-sub', text: [e.position, e.org].filter(Boolean).join(' · ') }) : null,
+      phones,
+      tags.childNodes.length ? tags : null,
+      (e.email || e.address || e.notes || e.updatedBy) ? extra : null,
+      actions
+    ])
+  ]);
+}
+
+/* یک ردیف ورودی شماره (نوع + شماره) با بررسی زندهٔ تکراری‌بودن. */
+function makePhoneRow(initial, excludeId){
+  var labelSel = el('select');
+  fillSelect(labelSel, PHONE_LABELS.map(function(l){ return [l, l]; }), (initial && initial.label) || 'همراه');
+  var numInput = el('input', { type:'text', placeholder:'شماره تماس یا داخلی', value: (initial && initial.number) || '', dir:'ltr' });
+  var hint = el('div', { class:'pb-hint', style:'display:none' });
+  var wrap = el('div');
+  var row = el('div', { class:'pb-phone-row' }, [
+    labelSel, numInput,
+    el('button', { type:'button', class:'icon-btn danger', title:'حذف این شماره', text:'✕',
+      onclick: function(){ if(wrap.parentNode) wrap.parentNode.removeChild(wrap); } })
+  ]);
+  wrap.appendChild(row);
+  wrap.appendChild(hint);
+  wrap._numInput = numInput;
+  wrap._labelSel = labelSel;
+
+  function check(){
+    var v = numInput.value.trim();
+    if(!v){ hint.style.display = 'none'; return; }
+    var norm = normalizePhoneDigits(v);
+    hint.style.display = '';
+    if(!isValidPhoneDigits(norm)){
+      hint.className = 'pb-hint';
+      hint.textContent = 'شماره معتبر نیست (حداقل ۳ رقم).';
+      return;
+    }
+    var hit = findPhonebookByNumber(v, excludeId);
+    if(hit){
+      hint.className = 'pb-hint';
+      hint.textContent = 'این شماره قبلاً برای «' + hit.entry.name + '» ثبت شده است؛ با ذخیره، اطلاعات به همان مخاطب اضافه می‌شود.';
+      return;
+    }
+    if(excludeId){
+      var self = phonebookEntryById(excludeId);
+      var own = self && (self.phones || []).some(function(p){ return normalizePhoneDigits(p.number) === norm; });
+      if(own){ hint.className = 'pb-hint ok'; hint.textContent = 'شمارهٔ فعلی این مخاطب.'; return; }
+    }
+    hint.className = 'pb-hint ok';
+    hint.textContent = 'این شماره جدید است.';
+  }
+  numInput.addEventListener('input', check);
+  numInput.addEventListener('blur', check);
+  if(initial && initial.number) check();
+  return wrap;
+}
+
+function openPhonebookEditor(entry, draft){
+  if(!requirePhonebookOnline()) return;
+  var editing = !!entry;
+  var src = draft || entry || {};
+  var nameInput = el('input', { type:'text', placeholder:'نام و نام خانوادگی یا نام سازمان', value: src.name || '' });
+  var kindSel = el('select');
+  fillSelect(kindSel, [['internal','داخلی (کارکنان سازمان)'],['external','خارج سازمان (شرکت، پیمانکار، مشتری، …)']], src.kind || 'internal');
+  var orgInput = el('input', { type:'text', placeholder:'واحد / سازمان', value: src.org || '' });
+  var posInput = el('input', { type:'text', placeholder:'سمت / عنوان', value: src.position || '' });
+  var emailInput = el('input', { type:'text', placeholder:'ایمیل', value: src.email || '', dir:'ltr' });
+  var addrInput = el('input', { type:'text', placeholder:'آدرس / اتاق / طبقه', value: src.address || '' });
+  var tagsInput = el('input', { type:'text', placeholder:'برچسب‌ها با ویرگول (مثلاً مالی، اورژانس)', value: (src.tags || []).join('، ') });
+  var notesInput = el('textarea', { placeholder:'توضیحات (اختیاری)' });
+  notesInput.value = src.notes || '';
+
+  var phonesBox = el('div');
+  var excludeId = editing ? entry.id : null;
+  function addPhoneRow(initial){ phonesBox.appendChild(makePhoneRow(initial, excludeId)); }
+  var initialPhones = (src.phones || []).slice();
+  if(initialPhones.length) initialPhones.forEach(function(p){ addPhoneRow(p); });
+  else addPhoneRow(null);
+
+  var msg = el('div', { style:'font-size:12px;margin-top:10px;color:var(--muted)' });
+  var saveBtn = el('button', { type:'button', class:'primary', text: editing ? 'ذخیره تغییرات' : 'ثبت در دفتر تلفن' });
+
+  function collect(){
+    var phones = [];
+    Array.prototype.forEach.call(phonesBox.children, function(w){
+      var num = w._numInput ? w._numInput.value.trim() : '';
+      if(!num) return;
+      phones.push({ label: w._labelSel ? w._labelSel.value : 'سایر', number: num });
+    });
+    return {
+      name: nameInput.value.trim(),
+      kind: kindSel.value,
+      org: orgInput.value.trim(),
+      position: posInput.value.trim(),
+      email: emailInput.value.trim(),
+      address: addrInput.value.trim(),
+      tags: tagsInput.value.split(/[,،]/).map(function(s){ return s.trim(); }).filter(Boolean),
+      notes: notesInput.value.trim(),
+      phones: phones
+    };
+  }
+
+  saveBtn.addEventListener('click', async function(){
+    var payload = collect();
+    if(!payload.name){ msg.style.color = 'var(--bad-ink)'; msg.textContent = 'نام مخاطب یا سازمان را وارد کنید.'; nameInput.focus(); return; }
+    if(!payload.phones.length){ msg.style.color = 'var(--bad-ink)'; msg.textContent = 'حداقل یک شمارهٔ تماس وارد کنید.'; return; }
+    for(var i=0;i<payload.phones.length;i++){
+      if(!isValidPhoneDigits(normalizePhoneDigits(payload.phones[i].number))){
+        msg.style.color = 'var(--bad-ink)';
+        msg.textContent = 'شمارهٔ «' + payload.phones[i].number + '» معتبر نیست.';
+        return;
+      }
+    }
+    saveBtn.disabled = true;
+    msg.style.color = 'var(--muted)';
+    msg.textContent = 'در حال ذخیره…';
+    try{
+      var res = editing
+        ? await window.electronAPI.phonebookUpdate(entry.id, payload)
+        : await window.electronAPI.phonebookCreate(payload);
+      if(res && res.conflict){
+        saveBtn.disabled = false;
+        msg.textContent = '';
+        showPhonebookConflict(res.conflictInfo, payload);
+        return;
+      }
+      applyPhonebookList(res);
+      closeModal();
+      toast(editing ? 'مخاطب ویرایش شد.' : 'مخاطب در دفتر تلفن ثبت شد.', 'ok');
+    }catch(e){
+      saveBtn.disabled = false;
+      msg.style.color = 'var(--bad-ink)';
+      msg.textContent = 'خطا: ' + errText(e);
+    }
+  });
+
+  modalLayer.replaceChildren(el('div', { class:'modal-backdrop' }, [el('div', { class:'modal', role:'dialog', 'aria-modal':'true', style:'max-width:660px;max-height:90vh;overflow:auto' }, [
+    el('h2', { text: editing ? 'ویرایش مخاطب' : 'ثبت مخاطب جدید' }),
+    el('p', { class:'sub', text:'اطلاعات تماس را کامل وارد کنید. اگر شماره از قبل در دفتر تلفن باشد، به همان مخاطب اضافه می‌شود.' }),
+    el('div', { class:'meta-grid' }, [
+      el('label', { class:'field' }, [el('span', { text:'نام مخاطب / سازمان *' }), nameInput]),
+      el('label', { class:'field' }, [el('span', { text:'نوع' }), kindSel]),
+      el('label', { class:'field' }, [el('span', { text:'واحد / سازمان' }), orgInput]),
+      el('label', { class:'field' }, [el('span', { text:'سمت / عنوان' }), posInput]),
+      el('label', { class:'field' }, [el('span', { text:'ایمیل' }), emailInput]),
+      el('label', { class:'field' }, [el('span', { text:'آدرس / اتاق' }), addrInput]),
+      el('label', { class:'field' }, [el('span', { text:'برچسب‌ها' }), tagsInput])
+    ]),
+    el('div', { style:'margin-top:12px' }, [
+      el('div', { style:'font-size:12px;font-weight:700;margin-bottom:6px', text:'شماره‌های تماس *' }),
+      phonesBox,
+      el('button', { type:'button', class:'ghost', text:'➕ افزودن شماره دیگر', onclick: function(){ addPhoneRow(null); } })
+    ]),
+    el('label', { class:'field', style:'margin-top:12px' }, [el('span', { text:'توضیحات' }), notesInput]),
+    msg,
+    el('div', { style:'margin-top:14px;display:flex;gap:8px;flex-wrap:wrap' }, [
+      saveBtn,
+      el('button', { type:'button', text:'بستن', onclick: closeModal })
+    ])
+  ])]));
+  modalLayer.classList.remove('hidden');
+  nameInput.focus();
+}
+
+/* وقتی شماره تکراری است: به‌جای ساخت رکورد جدید، اطلاعات را به همان مخاطب اضافه می‌کنیم. */
+function showPhonebookConflict(info, payload){
+  var existing = (info && info.entry) || null;
+  if(!existing){ toast('این شماره قبلاً در دفتر تلفن ثبت شده است.', 'warn'); return; }
+  var msg = el('div', { style:'font-size:12px;margin-top:10px;color:var(--muted)' });
+  var mergeBtn = el('button', { type:'button', class:'primary', text:'➕ افزودن اطلاعات به همین مخاطب' });
+  mergeBtn.addEventListener('click', async function(){
+    mergeBtn.disabled = true;
+    msg.style.color = 'var(--muted)';
+    msg.textContent = 'در حال افزودن اطلاعات…';
+    try{
+      var res = await window.electronAPI.phonebookMerge(existing.id, payload);
+      if(res && res.conflict){
+        mergeBtn.disabled = false;
+        msg.style.color = 'var(--bad-ink)';
+        msg.textContent = res.message || 'این شماره با مخاطب دیگری تداخل دارد.';
+        return;
+      }
+      applyPhonebookList(res);
+      closeModal();
+      toast('اطلاعات به مخاطب «' + existing.name + '» اضافه شد.', 'ok');
+    }catch(e){
+      mergeBtn.disabled = false;
+      msg.style.color = 'var(--bad-ink)';
+      msg.textContent = 'خطا: ' + errText(e);
+    }
+  });
+  var phoneList = (existing.phones || []).map(function(p){ return (p.label || 'شماره') + ': ' + p.number; }).join('  |  ');
+  modalLayer.replaceChildren(el('div', { class:'modal-backdrop' }, [el('div', { class:'modal', role:'dialog', 'aria-modal':'true', style:'max-width:560px' }, [
+    el('h2', { text:'این شماره قبلاً ثبت شده است' }),
+    el('p', { class:'sub', text:'شمارهٔ «' + ((info && info.number) || '') + '» از قبل برای مخاطب زیر در دفتر تلفن ثبت شده است:' }),
+    el('div', { class:'pb-conflict' }, [
+      el('b', { text: existing.name }),
+      (existing.position || existing.org) ? el('div', { text: [existing.position, existing.org].filter(Boolean).join(' · ') }) : null,
+      phoneList ? el('div', { text: phoneList }) : null
+    ]),
+    el('p', { style:'font-size:12px;color:var(--muted);margin-top:10px;line-height:1.9',
+      text:'می‌توانید اطلاعاتی که وارد کرده‌اید (شماره‌های جدید، واحد، سمت، ایمیل، آدرس، توضیحات و برچسب‌ها) را به همین مخاطب اضافه کنید تا رکورد تکراری ساخته نشود.' }),
+    msg,
+    el('div', { style:'margin-top:14px;display:flex;gap:8px;flex-wrap:wrap' }, [
+      mergeBtn,
+      el('button', { type:'button', text:'بازگشت و ویرایش', onclick: function(){ openPhonebookEditor(null, payload); } }),
+      el('button', { type:'button', text:'انصراف', onclick: closeModal })
+    ])
+  ])]));
+  modalLayer.classList.remove('hidden');
+}
+
+function openAddPhoneModal(entry){
+  if(!requirePhonebookOnline()) return;
+  var box = el('div');
+  function addRow(initial){ box.appendChild(makePhoneRow(initial, entry.id)); }
+  addRow(null);
+  var msg = el('div', { style:'font-size:12px;margin-top:10px;color:var(--muted)' });
+  var btn = el('button', { type:'button', class:'primary', text:'افزودن به این مخاطب' });
+  btn.addEventListener('click', async function(){
+    var phones = [];
+    Array.prototype.forEach.call(box.children, function(w){
+      var num = w._numInput ? w._numInput.value.trim() : '';
+      if(num) phones.push({ label: w._labelSel ? w._labelSel.value : 'سایر', number: num });
+    });
+    if(!phones.length){ msg.style.color = 'var(--bad-ink)'; msg.textContent = 'شماره‌ای وارد نشده است.'; return; }
+    btn.disabled = true;
+    msg.style.color = 'var(--muted)';
+    msg.textContent = 'در حال ذخیره…';
+    try{
+      var res = await window.electronAPI.phonebookMerge(entry.id, { phones: phones });
+      if(res && res.conflict){
+        btn.disabled = false;
+        msg.style.color = 'var(--bad-ink)';
+        msg.textContent = res.message || 'این شماره برای مخاطب دیگری ثبت شده است.';
+        return;
+      }
+      applyPhonebookList(res);
+      closeModal();
+      toast('شماره به «' + entry.name + '» اضافه شد.', 'ok');
+    }catch(e){
+      btn.disabled = false;
+      msg.style.color = 'var(--bad-ink)';
+      msg.textContent = 'خطا: ' + errText(e);
+    }
+  });
+  modalLayer.replaceChildren(el('div', { class:'modal-backdrop' }, [el('div', { class:'modal', role:'dialog', 'aria-modal':'true', style:'max-width:540px' }, [
+    el('h2', { text:'افزودن شماره به «' + entry.name + '»' }),
+    el('p', { class:'sub', text:'شماره‌های جدید به همین مخاطب اضافه می‌شوند؛ اگر شماره‌ای قبلاً برای مخاطب دیگری ثبت شده باشد، اضافه نمی‌شود.' }),
+    box,
+    el('button', { type:'button', class:'ghost', text:'➕ شماره دیگر', onclick: function(){ addRow(null); } }),
+    msg,
+    el('div', { style:'margin-top:14px;display:flex;gap:8px' }, [
+      btn,
+      el('button', { type:'button', text:'بستن', onclick: closeModal })
+    ])
+  ])]));
+  modalLayer.classList.remove('hidden');
+}
+
+function deletePhonebookEntry(entry){
+  if(!requirePhonebookOnline()) return;
+  if(!confirm('مخاطب «' + entry.name + '» از دفتر تلفن حذف شود؟ این کار برای همهٔ کاربران اعمال می‌شود.')) return;
+  window.electronAPI.phonebookDelete(entry.id).then(function(res){
+    applyPhonebookList(res);
+    toast('مخاطب حذف شد.', 'ok');
+  }).catch(function(e){
+    toast('حذف ناموفق بود: ' + errText(e), 'bad');
+  });
 }
 
 /* ============================================================
@@ -2149,6 +2685,9 @@ function updateNavUI(){
     var key = b.getAttribute('data-atab');
     b.classList.toggle('active', state.module === 'manage' && state.view === 'admin' && adminState.tab === key);
   });
+  Array.prototype.forEach.call(document.querySelectorAll('.sidebar .nav-btn[data-pb-filter]'), function(b){
+    b.classList.toggle('active', state.module === 'phonebook' && phonebookState.kind === b.getAttribute('data-pb-filter'));
+  });
   var importBtn = $('#btn-import');
   if(importBtn) importBtn.classList.toggle('hidden', logged);
   var fileGroup = $('#nav-group-file');
@@ -2256,8 +2795,9 @@ function render(){
 /* Placeholder view for modules that are not implemented yet. */
 function renderModuleView(){
   if(!viewModule) return;
-  viewModule.innerHTML = '';
   var mod = currentModule();
+  if(mod.id === 'phonebook'){ renderPhonebookView(viewModule); return; }
+  viewModule.innerHTML = '';
   viewModule.appendChild(el('div', { class:'module-hero' }, [
     el('div', { class:'mh-ico', text: mod.icon }),
     el('h2', { text: mod.title }),
@@ -4766,6 +5306,7 @@ async function doServerLogin(serverUrl, username, password, importOffline){
   renderContacts();
   render();
   await refreshPeople();
+  if(syncState.online) refreshPhonebook().catch(function(){});
   if(syncState.online){
     var remote = await window.electronAPI.syncPull();
     var localHasData = state.meetings.length > 0;
@@ -7074,6 +7615,25 @@ async function init(){
       if(!t || !t.closest) return;
       var open = t.closest('[data-module-open]');
       if(open){ setModule(open.getAttribute('data-module-open')); return; }
+      var pbAction = t.closest('[data-pb-action]');
+      if(pbAction){
+        var act = pbAction.getAttribute('data-pb-action');
+        state.module = 'phonebook'; state.view = 'module'; persistModule();
+        render();
+        if(act === 'new') openPhonebookEditor(null);
+        else if(act === 'refresh'){
+          refreshPhonebook().then(function(){ toast('دفتر تلفن به‌روز شد.', 'ok'); })
+            .catch(function(e){ toast('به‌روزرسانی ناموفق بود: ' + errText(e), 'bad'); });
+        }
+        return;
+      }
+      var pbFilter = t.closest('[data-pb-filter]');
+      if(pbFilter){
+        state.module = 'phonebook'; state.view = 'module'; persistModule();
+        phonebookState.kind = pbFilter.getAttribute('data-pb-filter');
+        render();
+        return;
+      }
       var atab = t.closest('[data-atab]');
       if(atab && canManageChart()){
         state.module = 'manage';
@@ -7193,6 +7753,7 @@ async function init(){
   try{ await refreshSyncStatus(); }catch(e){ /* ignore */ }
   if(isManagerMode()) state.view = 'manager';
   await loadPeopleCache();
+  await loadPhonebookCache();
   renderContacts();
   render();
   startSyncRetry();
@@ -7200,6 +7761,7 @@ async function init(){
   if(syncState.loggedIn){
     hideLoginOverlay();
     try{ await refreshPeople(); }catch(e){ /* ignore */ }
+    if(syncState.online) refreshPhonebook().catch(function(){});
     try{ await refreshModulePolicy(); }catch(e){ /* ignore */ }
     renderContacts();
     render();
