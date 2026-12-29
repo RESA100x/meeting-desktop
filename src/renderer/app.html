@@ -402,6 +402,28 @@
   }
 
   #popover-layer{position:fixed;inset:0;z-index:200}
+  /* دیالوگ داخلی تأیید/هشدار/ورودی (جایگزین confirm/alert/prompt بومی) */
+  #confirm-layer{position:fixed;inset:0;z-index:1000}
+  .confirm-backdrop{
+    position:absolute;inset:0;background:rgba(38,59,53,.38);
+    display:flex;align-items:center;justify-content:center;padding:20px;
+    animation:confirmFade .12s ease;
+  }
+  .confirm-box{
+    background:var(--card);border-radius:16px;padding:20px 22px;
+    max-width:440px;width:100%;max-height:85vh;overflow-y:auto;
+    box-shadow:0 25px 60px rgba(38,59,53,.22);
+    animation:confirmPop .14s ease;
+  }
+  .confirm-box h2{margin:0 0 8px;font-size:15.5px;color:var(--ink)}
+  .confirm-msg{font-size:13.5px;line-height:1.9;white-space:pre-line;color:var(--ink);margin:0 0 16px}
+  .confirm-actions{display:flex;gap:8px;flex-wrap:wrap}
+  .confirm-actions button{min-width:96px}
+  @keyframes confirmFade{from{opacity:0}to{opacity:1}}
+  @keyframes confirmPop{from{opacity:0;transform:translateY(6px) scale(.985)}to{opacity:1;transform:none}}
+  @media (prefers-reduced-motion: reduce){
+    .confirm-backdrop,.confirm-box{animation:none}
+  }
   .popover-backdrop{
     position:absolute;inset:0;background:rgba(38,59,53,.28);
     display:flex;align-items:center;justify-content:center;
@@ -1182,6 +1204,7 @@
 <div id="print"></div>
 <div id="modal-layer" class="hidden"></div>
 <div id="popover-layer" class="hidden"></div>
+<div id="confirm-layer" class="hidden"></div>
 <datalist id="contacts"></datalist>
 
 <!-- دادهٔ پیش‌فرض تعبیه‌شده در همین‌جا خالی است؛ عنوان سازمان و مخاطبین از «تنظیمات» و چارت افراد روی سرور خوانده می‌شوند. -->
@@ -1197,7 +1220,7 @@
 var PERSIAN_MONTHS = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور',
                      'مهر','آبان','آذر','دی','بهمن','اسفند'];
 var PERSIAN_WEEKDAYS = ['ش','ی','د','س','چ','پ','ج'];
-var APP_VERSION = '2.10.9';
+var APP_VERSION = '2.10.10';
 
 var MEETING_STATUS = [
   ['planned','برنامه‌ریزی‌شده'],
@@ -1369,23 +1392,141 @@ function debounce(fn,ms){
   };
 }
 
-/* دیالوگ‌های بومی confirm/alert در Electron روی ویندوز بعد از بسته‌شدن،
-   فوکوس کیبورد را به پنجره برنمی‌گردانند و کاربر تا کلیک دوباره روی پنجره
-   نمی‌تواند در هیچ فیلدی تایپ کند. این دو پوشش، بعد از بستن دیالوگ، از
-   فرآیند اصلی می‌خواهند پنجره را دوباره فوکوس کند. */
-function refocusWindow(){
-  try{
-    if(window.electronAPI && window.electronAPI.windowRefocus) window.electronAPI.windowRefocus();
-  }catch(e){ /* ignore */ }
+/* ============================================================
+   دیالوگ‌های داخلی (جایگزین confirm/alert/prompt بومی مرورگر)
+   در Electron روی ویندوز، دیالوگ بومی بعد از بسته‌شدن، فوکوس کیبورد را
+   به پنجره برنمی‌گرداند و کاربر تا کلیک دوباره روی پنجره نمی‌تواند در
+   هیچ فیلدی تایپ کند (باگ شناخته‌شدهٔ Electron). این پیاده‌سازی کاملاً
+   درون‌برنامه‌ای است: ظاهر هم‌خوان با برنامه دارد، با Enter/Escape کار
+   می‌کند و پس از بسته‌شدن، فوکوس را به عنصر قبلی برمی‌گرداند.
+   uiConfirm و uiPrompt «Promise» برمی‌گردانند (باید با await صدا زده شوند)؛
+   uiAlert هم Promise برمی‌گرداند ولی نیازی به await ندارد.
+   ============================================================ */
+var confirmLayer = null;
+var confirmState = null;
+
+function confirmLayerEl(){
+  if(!confirmLayer) confirmLayer = $('#confirm-layer');
+  return confirmLayer;
 }
-function uiConfirm(message){
-  var r = window.confirm(message);
-  refocusWindow();
-  return r;
+
+function closeConfirmDialog(result){
+  var st = confirmState;
+  confirmState = null;
+  var layer = confirmLayerEl();
+  if(layer){ layer.classList.add('hidden'); layer.replaceChildren(); }
+  if(!st) return;
+  if(st.resolve) st.resolve(result);
+  var pf = st.prevFocus;
+  if(pf && pf.isConnected && typeof pf.focus === 'function' && !pf.disabled){
+    try{ pf.focus(); }catch(e){ /* ignore */ }
+  }
 }
-function uiAlert(message){
-  window.alert(message);
-  refocusWindow();
+
+function confirmCancelValue(kind){
+  if(kind === 'alert') return undefined;
+  if(kind === 'prompt') return null;
+  return false;
+}
+
+function openConfirmDialog(opts){
+  return new Promise(function(resolve){
+    var layer = confirmLayerEl();
+    var kind = opts.prompt ? 'prompt' : (opts.alert ? 'alert' : 'confirm');
+    if(!layer){ resolve(confirmCancelValue(kind)); return; }
+    if(confirmState){
+      var prev = confirmState;
+      confirmState = null;
+      if(prev.resolve) prev.resolve(confirmCancelValue(prev.kind));
+    }
+    var prevFocus = document.activeElement;
+    confirmState = { resolve: resolve, prevFocus: prevFocus, kind: kind };
+
+    var input = null;
+    var boxChildren = [];
+    if(opts.title) boxChildren.push(el('h2', { text: opts.title }));
+    boxChildren.push(el('p', { class:'confirm-msg', text: opts.message }));
+    if(kind === 'prompt'){
+      input = el('input', {
+        type: opts.password ? 'password' : 'text',
+        dir: 'ltr',
+        value: opts.value || '',
+        placeholder: opts.placeholder || '',
+        autocomplete: 'off',
+        style: 'width:100%;margin-bottom:14px'
+      });
+      boxChildren.push(input);
+    }
+    var okBtn = el('button', {
+      type: 'button', class: 'confirm-ok ' + (opts.danger ? 'danger' : 'primary'),
+      text: opts.okText || (kind === 'alert' ? 'باشه' : 'تأیید'),
+      onclick: function(){ confirmAccept(input ? input.value : true); }
+    });
+    var cancelBtn = kind === 'alert' ? null : el('button', {
+      type: 'button', class: 'confirm-cancel',
+      text: opts.cancelText || 'انصراف',
+      onclick: function(){ closeConfirmDialog(confirmCancelValue(kind)); }
+    });
+    boxChildren.push(el('div', { class:'confirm-actions' }, [okBtn, cancelBtn]));
+
+    var box = el('div', { class:'confirm-box', role:'dialog', 'aria-modal':'true' }, boxChildren);
+    var backdrop = el('div', { class:'confirm-backdrop',
+      onclick: function(e){ if(e.target === e.currentTarget) closeConfirmDialog(confirmCancelValue(kind)); }
+    }, [box]);
+    layer.replaceChildren(backdrop);
+    layer.classList.remove('hidden');
+
+    function confirmAccept(value){
+      if(kind === 'prompt'){
+        var s = String(value == null ? '' : value).trim();
+        if(!s){ try{ input.focus(); }catch(e){} return; }
+        closeConfirmDialog(s);
+      } else {
+        closeConfirmDialog(true);
+      }
+    }
+
+    setTimeout(function(){
+      try{
+        if(input) input.focus();
+        else if(kind === 'alert') okBtn.focus();
+        else if(cancelBtn) cancelBtn.focus();
+      }catch(e){ /* ignore */ }
+    }, 0);
+  });
+}
+
+function uiConfirm(message, opts){
+  opts = opts || {};
+  return openConfirmDialog({
+    message: message,
+    title: opts.title || 'تأیید عملیات',
+    okText: opts.okText || 'تأیید',
+    cancelText: opts.cancelText || 'انصراف',
+    danger: !!opts.danger
+  });
+}
+function uiAlert(message, opts){
+  opts = opts || {};
+  return openConfirmDialog({
+    message: message,
+    title: opts.title || 'پیام',
+    alert: true,
+    okText: opts.okText || 'باشه'
+  });
+}
+function uiPrompt(message, opts){
+  opts = opts || {};
+  return openConfirmDialog({
+    message: message,
+    title: opts.title || '',
+    prompt: true,
+    okText: opts.okText || 'ذخیره',
+    cancelText: opts.cancelText || 'انصراف',
+    placeholder: opts.placeholder || '',
+    value: opts.value || '',
+    password: !!opts.password
+  });
 }
 
 /* ============================================================
@@ -2591,9 +2732,9 @@ function openAddPhoneModal(entry){
   modalLayer.classList.remove('hidden');
 }
 
-function deletePhonebookEntry(entry){
+async function deletePhonebookEntry(entry){
   if(!requirePhonebookOnline()) return;
-  if(!uiConfirm('مخاطب «' + entry.name + '» از دفتر تلفن حذف شود؟ این کار برای همهٔ کاربران اعمال می‌شود.')) return;
+  if(!(await uiConfirm('مخاطب «' + entry.name + '» از دفتر تلفن حذف شود؟ این کار برای همهٔ کاربران اعمال می‌شود.', { danger:true }))) return;
   window.electronAPI.phonebookDelete(entry.id).then(function(res){
     applyPhonebookList(res);
     toast('مخاطب حذف شد.', 'ok');
@@ -3501,8 +3642,8 @@ function buildEditor(m){
   }
   if(canDeleteMeeting(m)){
     toolbar.appendChild(el('button', { type:'button', class:'danger', text:'حذف',
-      onclick: function(){
-        if(!uiConfirm('این جلسه حذف شود؟')) return;
+      onclick: async function(){
+        if(!(await uiConfirm('این جلسه حذف شود؟', { danger:true }))) return;
         deleteMeetingById(m);
       } }));
   }
@@ -3885,8 +4026,8 @@ function buildResolutionItem(m, rs, idx, rerender){
   if(!locked){
     headChildren.push(el('button', {
       type:'button', class:'icon-btn danger', text:'×',
-      onclick: function(){
-        if(!uiConfirm('این مصوبه حذف شود؟')) return;
+      onclick: async function(){
+        if(!(await uiConfirm('این مصوبه حذف شود؟', { danger:true }))) return;
         m.resolutions.splice(idx, 1); saveToStorage(); rerender();
       }
     }));
@@ -4355,8 +4496,8 @@ function buildMeetingTypeEditor(type, idx, refresh){
   if(idx >= 0){
     titleRowChildren.push(el('button', {
       type:'button', class:'ghost danger', text:'حذف نوع',
-      onclick: function(){
-        if(!uiConfirm('این نوع جلسه حذف شود؟')) return;
+      onclick: async function(){
+        if(!(await uiConfirm('این نوع جلسه حذف شود؟', { danger:true }))) return;
         state.meetingTypes.splice(idx, 1);
         saveToStorage(); refresh();
       }
@@ -4541,8 +4682,8 @@ function buildDataCard(){
   if(!online){
     body.appendChild(el('div', { style:'margin-top:14px;padding-top:12px;border-top:1px dashed var(--line)' }, [
       el('button', { type:'button', class:'danger', text:'🗑 پاک کردن همه‌چیز',
-        onclick: function(){
-          if(!uiConfirm('همهٔ جلسات، مخاطبین و انواع جلسه حذف شوند؟')) return;
+        onclick: async function(){
+          if(!(await uiConfirm('همهٔ جلسات، مخاطبین و انواع جلسه حذف شوند؟', { danger:true }))) return;
           state.deletedMeetings = (state.deletedMeetings || []).concat(state.meetings.map(function(x){ return { id: x.id, at: new Date().toISOString() }; }));
           state.meetings = [];
           state.meetingTypes = [];
@@ -4575,7 +4716,7 @@ function restoreBackup(file){
     var msg = 'بازگردانی بکاپ، همهٔ داده‌های فعلی این سیستم را با محتوای بکاپ جایگزین می‌کند.';
     if(syncState.loggedIn) msg += '\n\nتوجه: به سرور متصل هستید؛ پس از بازگردانی، داده‌های workspace شما روی سرور هم جایگزین می‌شود.';
     msg += '\n\nادامه می‌دهید؟';
-    if(!uiConfirm(msg)) return;
+    if(!(await uiConfirm(msg, { danger:true }))) return;
     state.companyTitle = payload.companyTitle || state.companyTitle;
     state.contacts = Array.isArray(payload.contacts) ? payload.contacts : [];
     state.meetingTypes = Array.isArray(payload.meetingTypes) ? payload.meetingTypes : [];
@@ -5051,7 +5192,7 @@ function importFile(file){
       uiAlert('فایل پشتیبان معتبر رضوان نیست.'); return;
     }
     if(payload.meetings.some(function(m){return state.meetings.some(function(x){return x.id === m.id;});}) &&
-        !uiConfirm('برخی جلسات از قبل وجود دارند. با ورود فایل، اطلاعات آن جلسات جایگزین می‌شود. ادامه می‌دهید؟')) return;
+        !(await uiConfirm('برخی جلسات از قبل وجود دارند. با ورود فایل، اطلاعات آن جلسات جایگزین می‌شود. ادامه می‌دهید؟'))) return;
 
     if(typeof payload.companyTitle === 'string' && !state.meetings.length){
       state.companyTitle = payload.companyTitle;
@@ -5194,8 +5335,8 @@ function canEditMeeting(m){ return !isLockedMeeting(m); }
 /* پیش‌نویس (نهایی‌نشده) قابل حذف است؛ صورت‌جلسهٔ نهایی و ابلاغ‌شده فقط توسط مدیر سیستم. */
 function canDeleteMeeting(m){ return !!m && (!isLockedMeeting(m) || isAdminUser()); }
 
-function finalizeMeeting(m){
-  if(!uiConfirm('با «نهایی و ابلاغ»، این صورت‌جلسه بسته می‌شود و دیگر قابل ویرایش یا حذف نیست؛ فقط ثبت اقدام (تاریخچه) امکان‌پذیر خواهد بود. ادامه می‌دهید؟')) return;
+async function finalizeMeeting(m){
+  if(!(await uiConfirm('با «نهایی و ابلاغ»، این صورت‌جلسه بسته می‌شود و دیگر قابل ویرایش یا حذف نیست؛ فقط ثبت اقدام (تاریخچه) امکان‌پذیر خواهد بود. ادامه می‌دهید؟'))) return;
   m.locked = true;
   m.lockedAt = new Date().toISOString();
   m.lockedBy = currentActorName();
@@ -5207,9 +5348,9 @@ function finalizeMeeting(m){
   toast('صورت‌جلسه نهایی و ابلاغ شد و بسته شد. از «جلسات» می‌توانید آن را ببینید و اقدام ثبت کنید.', 'ok');
 }
 
-function reopenMeeting(m){
+async function reopenMeeting(m){
   if(!isAdminUser()){ uiAlert('بازگشایی صورت‌جلسه فقط توسط مدیر سیستم امکان‌پذیر است.'); return; }
-  if(!uiConfirm('این صورت‌جلسه برای ویرایش بازگشایی شود؟ این رویداد در گزارش مدیر ثبت می‌شود.')) return;
+  if(!(await uiConfirm('این صورت‌جلسه برای ویرایش بازگشایی شود؟ این رویداد در گزارش مدیر ثبت می‌شود.'))) return;
   m.locked = false;
   pushAudit('reopen', 'بازگشایی صورت‌جلسه برای ویرایش: ' + (m.title || 'بدون عنوان'), { meetingId: m.id });
   saveToStorage(); render();
@@ -6121,11 +6262,11 @@ async function reloadAdminWorkspaces(){
   renderAdminContent();
 }
 
-function adminDeleteMeetingRow(x){
+async function adminDeleteMeetingRow(x){
   if(!adminRequireOnline()) return;
   var who = x.ws.displayName || x.ws.username || '';
-  if(!uiConfirm('صورت‌جلسه «' + (x.m.title || 'بدون عنوان') + '» از حساب ' + who +
-    ' روی سرور حذف شود؟\nدادهٔ کاربر در همگام‌سازی بعدی هم حذف می‌شود. این کار قابل بازگشت نیست.')) return;
+  if(!(await uiConfirm('صورت‌جلسه «' + (x.m.title || 'بدون عنوان') + '» از حساب ' + who +
+    ' روی سرور حذف شود؟\nدادهٔ کاربر در همگام‌سازی بعدی هم حذف می‌شود. این کار قابل بازگشت نیست.', { danger:true }))) return;
   window.electronAPI.adminMeetingDelete(x.ws.userId, x.m.id).then(function(){
     toast('صورت‌جلسه روی سرور حذف شد.', 'bad');
     reloadAdminWorkspaces();
@@ -6134,9 +6275,9 @@ function adminDeleteMeetingRow(x){
   });
 }
 
-function adminReopenMeetingRow(x){
+async function adminReopenMeetingRow(x){
   if(!adminRequireOnline()) return;
-  if(!uiConfirm('صورت‌جلسه «' + (x.m.title || 'بدون عنوان') + '» برای ویرایش بازگشایی شود؟\nاین رویداد در گزارش مدیر ثبت می‌شود.')) return;
+  if(!(await uiConfirm('صورت‌جلسه «' + (x.m.title || 'بدون عنوان') + '» برای ویرایش بازگشایی شود؟\nاین رویداد در گزارش مدیر ثبت می‌شود.'))) return;
   window.electronAPI.adminMeetingReopen(x.ws.userId, x.m.id).then(function(){
     toast('صورت‌جلسه برای ویرایش بازگشایی شد.', 'warn');
     reloadAdminWorkspaces();
@@ -6411,7 +6552,7 @@ async function waitForServerRestart(timeoutMs){
 }
 
 async function applyServerUpdate(){
-  if(!uiConfirm('سرور به نسخهٔ جدید به‌روزرسانی و راه‌اندازی مجدد شود؟')) return;
+  if(!(await uiConfirm('سرور به نسخهٔ جدید به‌روزرسانی و راه‌اندازی مجدد شود؟'))) return;
   serverUpdateState.busy = true;
   serverUpdateState.error = '';
   serverUpdateState.message = 'در حال دریافت و نصب به‌روزرسانی سرور…';
@@ -7830,7 +7971,7 @@ function renderAdminPeople(){
         catch(e){ uiAlert('خطا: ' + (e && e.message ? e.message : String(e))); }
       } }));
       act.appendChild(el('button', { class:'ghost danger', text:'حذف', onclick: async function(){
-        if(!uiConfirm('فرد «' + p.fullName + '» از چارت حذف شود؟')) return;
+        if(!(await uiConfirm('فرد «' + p.fullName + '» از چارت حذف شود؟', { danger:true }))) return;
         try{ await window.electronAPI.adminPersonDelete(p.id); loadAdminData(); }
         catch(e){ uiAlert('خطا: ' + (e && e.message ? e.message : String(e))); }
       } }));
@@ -7899,7 +8040,7 @@ function buildAdminUnitsCard(){
       posWrap.appendChild(el('span', { class:'pill open', style:'display:inline-flex;align-items:center;gap:6px;padding:3px 10px' }, [
         el('span', { text: pos.title }),
         canEdit ? el('button', { type:'button', class:'ghost danger', text:'×', title:'حذف پست', style:'padding:0 4px;border:none;background:transparent;font-size:13px', onclick: async function(){
-          if(!uiConfirm('پست «' + pos.title + '» حذف شود؟')) return;
+          if(!(await uiConfirm('پست «' + pos.title + '» حذف شود؟', { danger:true }))) return;
           try{ await window.electronAPI.adminPositionDelete(pos.id); loadAdminData(); }
           catch(e){ uiAlert('خطا: ' + (e && e.message ? e.message : String(e))); }
         } }) : null
@@ -7923,7 +8064,7 @@ function buildAdminUnitsCard(){
         el('b', { style:'font-size:13.5px', text: u.name }),
         el('span', { class:'card-count', text: (u.positions || []).length + ' پست' }),
         canEdit ? el('button', { type:'button', class:'ghost danger', text:'حذف واحد', style:'margin-right:auto', onclick: async function(){
-          if(!uiConfirm('واحد «' + u.name + '» حذف شود؟ افراد این واحد بدون واحد می‌شوند.')) return;
+          if(!(await uiConfirm('واحد «' + u.name + '» حذف شود؟ افراد این واحد بدون واحد می‌شوند.', { danger:true }))) return;
           try{ await window.electronAPI.adminUnitDelete(u.id); loadAdminData(); }
           catch(e){ uiAlert('خطا: ' + (e && e.message ? e.message : String(e))); }
         } }) : null
@@ -8310,14 +8451,14 @@ function renderAdminManage(){
         catch(e){ uiAlert('خطا: ' + (e && e.message ? e.message : String(e))); }
       } }));
       actionsCell.appendChild(el('button', { class:'ghost', text:'تغییر رمز', onclick: async function(){
-        var pw = prompt('رمز جدید برای ' + u.username + ' (حداقل ۶ کاراکتر):');
+        var pw = await uiPrompt('رمز جدید برای ' + u.username + ' (حداقل ۶ کاراکتر):', { title:'تغییر رمز', password:true, placeholder:'رمز جدید' });
         if(!pw) return;
         try{ await window.electronAPI.adminUpdateUser(u.id, { password: pw }); uiAlert('رمز تغییر کرد.'); }
         catch(e){ uiAlert('خطا: ' + (e && e.message ? e.message : String(e))); }
       } }));
       if(!syncState.user || syncState.user.username !== u.username){
         actionsCell.appendChild(el('button', { class:'ghost danger', text:'حذف', onclick: async function(){
-          if(!uiConfirm('کاربر ' + u.username + ' و داده‌هایش حذف شود؟')) return;
+          if(!(await uiConfirm('کاربر ' + u.username + ' و داده‌هایش حذف شود؟', { danger:true }))) return;
           try{ await window.electronAPI.adminDeleteUser(u.id); loadAdminData(); }
           catch(e){ uiAlert('خطا: ' + (e && e.message ? e.message : String(e))); }
         } }));
@@ -8437,13 +8578,13 @@ function openMeetingById(id){
   saveToStorage();
   render();
 }
-function deleteMeetingById(m){
+async function deleteMeetingById(m){
   if(!m) return;
   if(isLockedMeeting(m) && !isAdminUser()){
     uiAlert('این صورت‌جلسه نهایی و ابلاغ شده است و قابل حذف نیست؛ حذف آن فقط با مدیر سیستم امکان‌پذیر است.');
     return;
   }
-  if(isLockedMeeting(m) && !uiConfirm('این صورت‌جلسه نهایی و ابلاغ شده است.\nبا حذف آن، صورت‌جلسه و مصوباتش از سیستم و سرور حذف می‌شود. ادامه می‌دهید؟')) return;
+  if(isLockedMeeting(m) && !(await uiConfirm('این صورت‌جلسه نهایی و ابلاغ شده است.\nبا حذف آن، صورت‌جلسه و مصوباتش از سیستم و سرور حذف می‌شود. ادامه می‌دهید؟', { danger:true }))) return;
   pushAudit('delete', 'حذف صورت‌جلسه: ' + (m.title || 'بدون عنوان'), { meetingId: m.id });
   state.deletedMeetings = state.deletedMeetings || [];
   state.deletedMeetings.push({ id: m.id, at: new Date().toISOString() });
@@ -8573,9 +8714,9 @@ function renderMeetingsList(root){
       var actions = el('td', { style:'white-space:nowrap' });
       actions.appendChild(el('button', { class:'ghost', text:'مشاهده', onclick: function(e){ if(e.stopPropagation) e.stopPropagation(); openMeetingById(m.id); } }));
       if(canDeleteMeeting(m)){
-        actions.appendChild(el('button', { class:'ghost danger', text:'حذف', onclick: function(e){
+        actions.appendChild(el('button', { class:'ghost danger', text:'حذف', onclick: async function(e){
           if(e.stopPropagation) e.stopPropagation();
-          if(!uiConfirm('این صورت‌جلسه حذف شود؟')) return;
+          if(!(await uiConfirm('این صورت‌جلسه حذف شود؟', { danger:true }))) return;
           deleteMeetingById(m);
         } }));
       }
@@ -9070,6 +9211,23 @@ async function init(){
   /* بستن پاپاور/مودال با Escape — پیش‌تر هیچ راه صفحه‌کلیدی برای بستن نبود و
      اگر کاربر متوجه نمی‌شد باید با ماوس بیرون را می‌زد. */
   document.addEventListener('keydown', function(e){
+    /* دیالوگ داخلی تأیید/هشدار/ورودی بالاتر از همه است: Escape = انصراف، Enter = تأیید. */
+    if(confirmState){
+      if(e.key === 'Escape'){
+        e.preventDefault(); e.stopPropagation();
+        closeConfirmDialog(confirmCancelValue(confirmState.kind));
+        return;
+      }
+      if(e.key === 'Enter'){
+        var ae = document.activeElement;
+        if(ae && ae.tagName === 'BUTTON' && ae.closest && ae.closest('#confirm-layer')) return;
+        e.preventDefault(); e.stopPropagation();
+        var ok = document.querySelector('#confirm-layer .confirm-ok');
+        if(ok) ok.click();
+        return;
+      }
+      return;
+    }
     if(e.key !== 'Escape') return;
     var pl = $('#popover-layer');
     if(pl && !pl.classList.contains('hidden')){ closePopover(); return; }

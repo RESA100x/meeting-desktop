@@ -354,12 +354,34 @@ ipcMain.handle('save-data', async (_event, { revision, data }: { revision: numbe
   }
 });
 
+/* بعد از بستن دیالوگ بومی (مثل انتخاب محل ذخیره)، ویندوز گاهی فوکوس کیبورد را
+   به پنجره برنمی‌گرداند؛ این تابع پنجره را دوباره فوکوس می‌دهد. چند تلاش کوتاه
+   لازم است چون ویندوز ممکن است بعد از بسته‌شدن دیالوگ، فعال‌سازی را بازنویسی کند. */
+function refocusMainWindow(): void {
+  const attempt = () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    try {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      if (!mainWindow.isVisible()) mainWindow.show();
+      if (!mainWindow.isFocused()) mainWindow.focus();
+      if (!mainWindow.webContents.isFocused()) mainWindow.webContents.focus();
+      if (!mainWindow.isFocused()) {
+        try { app.focus({ steal: true }); } catch { /* not fatal */ }
+      }
+    } catch { /* not fatal */ }
+  };
+  attempt();
+  setTimeout(attempt, 60);
+  setTimeout(attempt, 220);
+}
+
 ipcMain.handle('save-file', async (_event, { filename, html }: { filename: string; html: string }) => {
   const result = await dialog.showSaveDialog(mainWindow!, {
     title: 'ذخیره صورت‌جلسه',
     defaultPath: path.join(app.getPath('documents'), filename),
     filters: [{ name: 'صورت‌جلسه HTML', extensions: ['html'] }],
   });
+  refocusMainWindow();
   if (result.canceled || !result.filePath) {
     return { saved: false };
   }
@@ -373,6 +395,7 @@ ipcMain.handle('backup-json', async (_event, { payload }: { payload: any }) => {
     defaultPath: path.join(app.getPath('documents'), 'resa-backup.json'),
     filters: [{ name: 'JSON', extensions: ['json'] }],
   });
+  refocusMainWindow();
   if (result.canceled || !result.filePath) {
     return { saved: false };
   }
@@ -397,17 +420,9 @@ ipcMain.handle('window-close', () => {
   mainWindow?.close();
 });
 
-/* بعد از بستن دیالوگ بومی confirm/alert، ویندوز فوکوس کیبورد را به پنجره
-   برنمی‌گرداند؛ این هندلر پنجره را دوباره جلو می‌آورد و فوکوس را قفل می‌کند. */
+/* درخواست فوکوس مجدد از رندرر (پس از دیالوگ‌های بومی). */
 ipcMain.handle('window-refocus', () => {
-  if (!mainWindow || mainWindow.isDestroyed()) return false;
-  try {
-    if (mainWindow.isMinimized()) mainWindow.restore();
-    mainWindow.show();
-    mainWindow.focus();
-    mainWindow.webContents.focus();
-    try { app.focus({ steal: true }); } catch { /* not fatal */ }
-  } catch { /* not fatal */ }
+  refocusMainWindow();
   return true;
 });
 
