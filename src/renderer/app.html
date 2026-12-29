@@ -1260,7 +1260,7 @@
 var PERSIAN_MONTHS = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور',
                      'مهر','آبان','آذر','دی','بهمن','اسفند'];
 var PERSIAN_WEEKDAYS = ['ش','ی','د','س','چ','پ','ج'];
-var APP_VERSION = '2.11.1';
+var APP_VERSION = '2.11.2';
 
 var MEETING_STATUS = [
   ['planned','برنامه‌ریزی‌شده'],
@@ -4880,6 +4880,39 @@ function buildDataCard(){
   }
   body.appendChild(row);
 
+  /* دادهٔ قدیمی «بدون حساب کاربری» (نسخه‌های پیش از ورود): روی یک سیستم که چند نفر با
+     حساب‌های خودشان وارد می‌شوند، این داده هرگز خودکار با هیچ حسابی ترکیب نمی‌شود؛
+     فقط اگر خودِ کاربر تأیید کند، دستی به حساب جاری منتقل می‌گردد. */
+  var legacyBox = el('div', { style:'margin-top:14px;padding-top:12px;border-top:1px dashed var(--line);display:none' });
+  body.appendChild(legacyBox);
+  if(online && window.electronAPI.legacyOfflineInfo){
+    window.electronAPI.legacyOfflineInfo().then(function(info){
+      if(!info || !info.available || !info.meetings) return;
+      legacyBox.style.display = '';
+      legacyBox.replaceChildren(
+        el('p', { class:'settings-desc', style:'color:var(--warn-ink)',
+          text:'⚠️ روی این سیستم ' + info.meetings + ' جلسهٔ قدیمی «ثبت‌شده بدون حساب کاربری» وجود دارد. این داده به‌صورت خودکار با حساب شما ترکیب نمی‌شود؛ فقط اگر متعلق به خودتان است، آن را منتقل کنید.' }),
+        el('button', { type:'button', text:'📥 انتقال این جلسات به حساب من',
+          onclick: async function(){
+            var name = syncState.user ? (syncState.user.displayName || syncState.user.username) : '';
+            if(!(await uiConfirm('این جلسات به حساب «' + name + '» منتقل شوند؟ دادهٔ فعلی این حساب با آن ادغام می‌شود و چیزی پاک نمی‌شود.'))) return;
+            try{
+              var res = await window.electronAPI.legacyOfflineTake();
+              var payloads = (res && res.payloads) || [];
+              if(!payloads.length){ uiAlert('دادهٔ قدیمی برای انتقال پیدا نشد.'); renderSettings(); return; }
+              var merged = buildPayload();
+              payloads.forEach(function(p){ merged = mergeWorkspaceData(merged, p); });
+              applyServerData(merged);
+              var saved = await saveToStorage();
+              if(saved && syncState.online && !isManagerMode()){ try{ await pushToServer(); }catch(e){} }
+              toast(saved ? 'جلسات قدیمی به حساب شما منتقل شد.' : 'جلسات قدیمی منتقل شد ولی ذخیره نشد.', saved ? 'ok' : 'warn');
+              renderSettings();
+            }catch(e){ uiAlert('انتقال ناموفق بود: ' + errText(e)); }
+          } })
+      );
+    }).catch(function(){});
+  }
+
   if(!online){
     body.appendChild(el('div', { style:'margin-top:14px;padding-top:12px;border-top:1px dashed var(--line)' }, [
       el('button', { type:'button', class:'danger', text:'🗑 پاک کردن همه‌چیز',
@@ -5741,9 +5774,8 @@ async function reconnectToServer(){
   reconnectInFlight = true;
   try{
     var st = await withTlsConfirm(function(){
-      return window.electronAPI.syncLogin(syncState.serverUrl, syncState.user.username, pendingPassword, false);
+      return window.electronAPI.syncLogin(syncState.serverUrl, syncState.user.username, pendingPassword, true);
     });
-    if(st && st.needsOfflineChoice){ reconnectInFlight = false; return; }
     syncState = st;
     var hadLocalChanges = !!syncState.dirty;
     renderSyncStatusUI();
@@ -5875,42 +5907,10 @@ function showConflictModal(server){
   modalLayer.classList.remove('hidden');
 }
 
-/* ادامهٔ ورود از داخل دیالوگ (انتخاب دادهٔ آفلاین/ادغام). چون مسیر ورود از این‌جا
-   دیگر از try/catch دکمهٔ ورود رد نمی‌شود، خطاها را خودمان در همان کادر خطای
-   صفحهٔ ورود نشان می‌دهیم تا کاربر بی‌دلیل چشم به راه نماند. */
-function continueLoginFromModal(serverUrl, username, password, importOffline){
-  closeModal();
-  var err = $('#login-error');
-  if(err) err.textContent = '';
-  var rememberBox = $('#login-remember');
-  var remember = rememberBox ? rememberBox.checked : true;
-  Promise.resolve(doServerLogin(serverUrl, username, password, importOffline, remember)).catch(function(e){
-    var box = $('#login-error');
-    if(box) box.textContent = errText(e);
-  });
-}
-
-function showOfflineImportChoice(serverUrl, username, password, meetings){
-  modalLayer.replaceChildren(el('div', { class:'modal-backdrop' }, [el('div', { class:'modal', role:'dialog', 'aria-modal':'true' }, [
-    el('h2', { text:'دادهٔ آفلاین روی این سیستم' }),
-    el('p', { text:'این سیستم ' + meetings + ' جلسهٔ آفلاین (ثبت‌شده بدون حساب کاربری) دارد. آیا این داده‌ها متعلق به شماست و به حساب «' + username + '» منتقل شود؟ اگر این سیستم مال شما نیست، «شروع خالی» را بزنید تا داده‌های فرد قبلی با حساب شما ترکیب نشود.' }),
-    el('div', { style:'margin-top:14px;display:flex;gap:8px;flex-wrap:wrap' }, [
-      el('button', { class:'primary', text:'بله، به حساب من منتقل شود', onclick: function(){ continueLoginFromModal(serverUrl, username, password, true); } }),
-      el('button', { text:'نه، حساب را خالی شروع کن', onclick: function(){ continueLoginFromModal(serverUrl, username, password, false); } }),
-      el('button', { text:'انصراف', onclick: closeModal })
-    ])
-  ])]));
-  modalLayer.classList.remove('hidden');
-}
-
-async function doServerLogin(serverUrl, username, password, importOffline, remember){
+async function doServerLogin(serverUrl, username, password, remember){
   var st = await withTlsConfirm(function(){
-    return window.electronAPI.syncLogin(serverUrl, username, password, importOffline, remember);
+    return window.electronAPI.syncLogin(serverUrl, username, password, remember);
   });
-  if(st && st.needsOfflineChoice){
-    showOfflineImportChoice(serverUrl, username, password, st.meetings || 0);
-    return;
-  }
   syncState = st;
   pendingPassword = password || '';
   var hadLocalChanges = !!syncState.dirty;
@@ -6031,7 +6031,7 @@ function bindLoginOverlay(){
     btn.disabled = true;
     try{
       var remember = $('#login-remember') ? $('#login-remember').checked : true;
-      await doServerLogin($('#login-server').value.trim(), $('#login-username').value.trim(), $('#login-password').value, undefined, remember);
+      await doServerLogin($('#login-server').value.trim(), $('#login-username').value.trim(), $('#login-password').value, remember);
       $('#login-password').value = '';
     }catch(e){
       err.textContent = errText(e);
@@ -9956,9 +9956,13 @@ async function init(){
     state.activeId = state.meetings[0].id;
   }
 
-  if(!hadStoredData) saveToStorage();
-  else storageMessage('داده‌ها بارگیری شدند.');
+  /* وضعیت ورود را پیش از تصمیم‌های ذخیره‌سازی می‌دانیم (دیتابیس فعال به حساب کاربر وابسته است). */
   try{ await refreshSyncStatus(); }catch(e){ /* ignore */ }
+
+  /* وقتی کسی وارد نشده، دیتابیس «بدون حساب» قدیمی نوشته نمی‌شود تا دوباره ساخته نشود
+     و بین حساب‌های مختلف قاطی نشود؛ ورود به‌صورت خودکار/آفلاین کنار گذاشته شده است. */
+  if(!hadStoredData && syncState.loggedIn) saveToStorage();
+  else if(hadStoredData) storageMessage('داده‌ها بارگیری شدند.');
   /* اگر آفلاین وارد شده‌ایم و ورود ذخیره‌شده داریم، رمز را آماده نگه می‌داریم تا پس از
      برگشت سرور، اتصال و ارسال داده‌ها بدون ورود دستی انجام شود. */
   if(syncState.loggedIn && !syncState.online && window.electronAPI.loginGetSaved){

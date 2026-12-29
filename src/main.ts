@@ -327,6 +327,14 @@ if (!gotLock) {
       app.quit();
     });
     createWindow();
+    /* اگر کاربر از قبل وارد شده باشد، فایل «دادهٔ بدون حساب» همین حالا کنار گذاشته می‌شود. */
+    dbReady
+      .then(() => {
+        if (readSyncConfig().user) archiveLegacyOfflineDb();
+      })
+      .catch(() => {
+        /* ignore */
+      });
     if (app.isPackaged) {
       autoUpdater.checkForUpdates().catch(() => {
         /* silent startup check */
@@ -993,28 +1001,103 @@ ipcMain.handle('tls-clear-pin', () => {
   return syncStatus();
 });
 
-/* Shared "not logged in" database (used by offline mode). Returns how many meetings it holds
-   unless it was already migrated into some account on this machine. */
-async function readDefaultDbInfo(): Promise<{ exists: boolean; meetings: number }> {
-  const defaultDb = path.join(getDataDir(), 'meeting-data.sqlite3');
-  if (!fs.existsSync(defaultDb)) return { exists: false, meetings: 0 };
-  if (fs.existsSync(path.join(getDataDir(), 'offline-imported.json'))) return { exists: true, meetings: 0 };
+/* ---------------- دادهٔ قدیمی «بدون حساب کاربری» ----------------
+   نسخه‌های قدیمی برنامه جلسات را در یک دیتابیس مشترکِ بدون حساب ذخیره می‌کردند
+   (meeting-data.sqlite3). چون روی یک سیستم ممکن است چند نفر با حساب‌های خودشان
+   وارد شوند، این دادهٔ مشترک باعث قاطی‌شدن اطلاعات افراد می‌شد و ممکن بود داده‌ی
+   یک نفر با حساب نفر بعدی ترکیب شود. از این پس:
+   • هنگام ورود موفق، آن فایل یک‌بار به پوشهٔ «backups/legacy-offline» منتقل
+     می‌شود (پاک نمی‌شود) و هیچ‌وقت خودکار با هیچ حسابی ترکیب نمی‌گردد.
+   • انتقال دستی همان داده از «تنظیمات ← پشتیبان و داده‌ها» با تأیید کاربر
+     انجام می‌شود و فقط همان حساب گیرنده را تغییر می‌دهد. */
+
+function legacyOfflineDbPath(): string {
+  return path.join(getDataDir(), 'meeting-data.sqlite3');
+}
+
+function legacyArchiveDir(): string {
+  return path.join(getDataDir(), 'backups', 'legacy-offline');
+}
+
+/* فایل دیتابیس «بدون حساب» را از مسیر فعال برنامه کنار می‌گذارد (حذف نمی‌کند). */
+function archiveLegacyOfflineDb(): void {
+  const legacy = legacyOfflineDbPath();
+  if (!fs.existsSync(legacy)) return;
+  try {
+    const dir = legacyArchiveDir();
+    fs.mkdirSync(dir, { recursive: true });
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    fs.renameSync(legacy, path.join(dir, 'meeting-data-legacy-' + stamp + '.sqlite3'));
+  } catch {
+    /* ignore */
+  }
+}
+
+function legacyArchiveFiles(): string[] {
+  try {
+    return fs
+      .readdirSync(legacyArchiveDir())
+      .filter((name) => /^meeting-data-legacy-.*\.sqlite3$/.test(name))
+      .map((name) => path.join(legacyArchiveDir(), name))
+      .sort();
+  } catch {
+    return [];
+  }
+}
+
+async function readWorkspaceFromDb(dbFile: string): Promise<any | null> {
   try {
     const SQL = await initSqlJs({
       locateFile: (file: string) => path.join(getSqlJsDir(), 'dist', file),
     });
-    const db = new SQL.Database(fs.readFileSync(defaultDb));
+    const db = new SQL.Database(fs.readFileSync(dbFile));
     const rows: any[] = db.exec('SELECT payload FROM workspace WHERE id=1') as any[];
     db.close();
-    if (!rows || rows.length === 0 || rows[0].values.length === 0) return { exists: true, meetings: 0 };
-    const data = JSON.parse(rows[0].values[0][0]);
-    return { exists: true, meetings: Array.isArray(data.meetings) ? data.meetings.length : 0 };
+    if (!rows || rows.length === 0 || rows[0].values.length === 0) return null;
+    return JSON.parse(rows[0].values[0][0]);
   } catch {
-    return { exists: true, meetings: 0 };
+    return null;
   }
 }
 
-ipcMain.handle('sync-login', async (_event, { serverUrl, username, password, importOffline, remember }: { serverUrl: string; username: string; password: string; importOffline?: boolean; remember?: boolean }) => {
+/* دادهٔ قدیمی چه اندازه دارد؟ (برای نشان‌دادن گزینهٔ انتقال دستی در تنظیمات) */
+ipcMain.handle('legacy-offline-info', async () => {
+  const files = legacyArchiveFiles();
+  if (!files.length) return { available: false, meetings: 0 };
+  let meetings = 0;
+  for (const file of files) {
+    const data = await readWorkspaceFromDb(file);
+    if (data && Array.isArray(data.meetings)) meetings += data.meetings.length;
+  }
+  return { available: true, meetings };
+});
+
+/* انتقال دستی دادهٔ قدیمی به حساب کاربر جاری؛ پس از خواندن، فایل آرشیو به پوشهٔ
+   «used» منتقل می‌شود تا دوباره پیشنهاد نشود. */
+ipcMain.handle('legacy-offline-take', async () => {
+  if (!readSyncConfig().user) throw new Error('برای انتقال این داده، ابتدا وارد حساب خود شوید.');
+  const files = legacyArchiveFiles();
+  if (!files.length) return { payloads: [] };
+  const payloads: any[] = [];
+  const usedDir = path.join(legacyArchiveDir(), 'used');
+  try {
+    fs.mkdirSync(usedDir, { recursive: true });
+  } catch {
+    /* ignore */
+  }
+  for (const file of files) {
+    const data = await readWorkspaceFromDb(file);
+    if (data && Array.isArray(data.meetings)) payloads.push(data);
+    try {
+      fs.renameSync(file, path.join(usedDir, path.basename(file)));
+    } catch {
+      /* ignore */
+    }
+  }
+  return { payloads };
+});
+
+ipcMain.handle('sync-login', async (_event, { serverUrl, username, password, remember }: { serverUrl: string; username: string; password: string; remember?: boolean }) => {
   let url = normalizeServerUrl(serverUrl);
   const cfg = readSyncConfig();
   /* اگر همین سرور قبلاً با HTTPS ذخیره شده ولی کاربر آدرس را بدون https وارد کرده،
@@ -1022,15 +1105,6 @@ ipcMain.handle('sync-login', async (_event, { serverUrl, username, password, imp
   if (/^http:\/\//i.test(url) && /^https:\/\//i.test(cfg.serverUrl || '') &&
       cfg.serverUrl.replace(/^https:\/\//i, 'http://') === url) {
     url = cfg.serverUrl;
-  }
-  /* First login of this account on this machine: if the shared offline DB has data, ask the user
-     whether it belongs to them before copying it into their profile. */
-  const userDbPath = path.join(getDataDir(), 'meeting-data-' + safeProfileName(username) + '.sqlite3');
-  if (importOffline === undefined && !fs.existsSync(userDbPath)) {
-    const info = await readDefaultDbInfo();
-    if (info.meetings > 0) {
-      return { needsOfflineChoice: true, meetings: info.meetings };
-    }
   }
   cfg.serverUrl = url;
   writeSyncConfig(cfg);
@@ -1069,7 +1143,7 @@ ipcMain.handle('sync-login', async (_event, { serverUrl, username, password, imp
     };
     writeSyncConfig(offlineCfg);
     writeSavedLogin(username, password, offlineCfg.serverUrl, remember !== false);
-    await ensureUserDb(username, importOffline);
+    archiveLegacyOfflineDb();
     await reloadDatabase();
     persistDbIfMissing();
     return syncStatus();
@@ -1099,30 +1173,11 @@ ipcMain.handle('sync-login', async (_event, { serverUrl, username, password, imp
   /* «به خاطر سپردن» ورود: رمز به‌صورت رمزنگاری‌شده (DPAPI) ذخیره می‌شود تا صفحهٔ ورود
      از قبل پر باشد و پس از بروزرسانی هم ورود مجدد بی‌صدا انجام شود. */
   writeSavedLogin(next.user!.username, password, next.serverUrl, remember !== false);
-  await ensureUserDb(next.user!.username, importOffline);
+  archiveLegacyOfflineDb();
   await reloadDatabase();
   persistDbIfMissing();
   return syncStatus();
 });
-
-/* Switch local database to this user's profile. On first login, copy the shared offline DB only
-   when the user confirmed it belongs to them. */
-async function ensureUserDb(username: string, importOffline?: boolean): Promise<void> {
-  const userDb = path.join(getDataDir(), 'meeting-data-' + safeProfileName(username) + '.sqlite3');
-  const defaultDb = path.join(getDataDir(), 'meeting-data.sqlite3');
-  if (!fs.existsSync(userDb) && importOffline === true && fs.existsSync(defaultDb)) {
-    try {
-      fs.copyFileSync(defaultDb, userDb);
-      fs.writeFileSync(
-        path.join(getDataDir(), 'offline-imported.json'),
-        JSON.stringify({ username, at: new Date().toISOString() }),
-        'utf-8',
-      );
-    } catch {
-      /* ignore */
-    }
-  }
-}
 
 ipcMain.handle('sync-logout', async () => {
   const cfg = readSyncConfig();
