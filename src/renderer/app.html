@@ -1257,7 +1257,7 @@
 var PERSIAN_MONTHS = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور',
                      'مهر','آبان','آذر','دی','بهمن','اسفند'];
 var PERSIAN_WEEKDAYS = ['ش','ی','د','س','چ','پ','ج'];
-var APP_VERSION = '2.10.11';
+var APP_VERSION = '2.11.0';
 
 var MEETING_STATUS = [
   ['planned','برنامه‌ریزی‌شده'],
@@ -1698,6 +1698,34 @@ function setModule(id){
 /* ============================================================
    STORAGE
    ============================================================ */
+/* مسئولان یک مصوبه را به شکل استاندارد [{id, name}] برمی‌گرداند.
+   دادهٔ قدیمی که فقط owner/ownerId دارد هم به همین شکل مهاجرت می‌کند. */
+function normalizeResolutionOwners(r){
+  if(!r) return r;
+  var list = [], seen = {};
+  function push(id, name){
+    name = String(name || '').trim();
+    id = id || '';
+    if(!name && !id) return;
+    var key = id ? ('id:' + id) : ('n:' + normalizePersonName(name));
+    if(seen[key]) return;
+    seen[key] = true;
+    list.push({ id: id, name: name });
+  }
+  if(Array.isArray(r.owners)){
+    r.owners.forEach(function(o){
+      if(!o) return;
+      if(typeof o === 'string') push('', o);
+      else push(o.id || '', o.name || '');
+    });
+  }
+  if(!list.length && (r.owner || r.ownerId)) push(r.ownerId || '', r.owner || '');
+  r.owners = list;
+  r.owner = list.length ? (list[0].name || '') : '';
+  r.ownerId = list.length ? (list[0].id || '') : '';
+  return r;
+}
+
 function normalizeMeetings(payload){
   if(payload.meetings && payload.items){
     return payload.meetings.map(function(m){
@@ -1711,12 +1739,12 @@ function normalizeMeetings(payload){
             presenter:'', status: it.status||'open', note:''
           }; }),
         resolutions: items.filter(function(it){ return it.kind==='followup'; })
-          .map(function(it){ return {
+          .map(function(it){ return normalizeResolutionOwners({
             id: it.id||newId('rs'), title: it.title||'',
             owner: it.owner||'', due: it.due||'',
             status: it.status||'open', progress: Number(it.progress)||0,
             history:[]
-          }; }),
+          }); }),
         attendees: [],
         meetingTypeId: '',
         number: 0
@@ -1729,7 +1757,7 @@ function normalizeMeetings(payload){
       meetingTypeId:'', number: 0
     }, m, {
       agendas: m.agendas||[],
-      resolutions: m.resolutions||[],
+      resolutions: (m.resolutions||[]).map(normalizeResolutionOwners),
       attendees: m.attendees||[]
     });
   });
@@ -2122,6 +2150,64 @@ function personOptionLabel(p){
 function canonicalPersonName(name, id){
   var p = findPersonById(id) || findPersonByName(name);
   return p ? p.fullName : String(name || '').trim();
+}
+
+/* ---------- مسئولان چندگانهٔ مصوبه ----------
+   هر مصوبه می‌تواند چند مسئول داشته باشد: owners = [{id, name}].
+   اولین نفر «مسئول اصلی» است و برای سازگاری در owner/ownerId هم آینه می‌شود. */
+function resOwnersRaw(r){
+  var list = [], seen = {};
+  function push(id, name){
+    name = String(name || '').trim();
+    id = id || '';
+    if(!name && !id) return;
+    var key = id ? ('id:' + id) : ('n:' + normalizePersonName(name));
+    if(seen[key]) return;
+    seen[key] = true;
+    list.push({ id: id, name: name });
+  }
+  if(r && Array.isArray(r.owners)){
+    r.owners.forEach(function(o){
+      if(!o) return;
+      if(typeof o === 'string') push('', o);
+      else push(o.id || '', o.name || '');
+    });
+  }
+  if(r && !list.length && (r.owner || r.ownerId)) push(r.ownerId || '', r.owner || '');
+  return list;
+}
+function resOwners(r){
+  return resOwnersRaw(r).map(function(o){
+    var p = findPersonById(o.id) || findPersonByName(o.name);
+    return { id: (p && p.id) || o.id || '', name: p ? p.fullName : o.name };
+  }).filter(function(o){ return o.name || o.id; });
+}
+function resOwnerNames(r){
+  return resOwners(r).map(function(o){ return o.name; }).filter(Boolean);
+}
+function ownersLabelFromNames(names){
+  names = (names || []).filter(Boolean);
+  if(!names.length) return '';
+  if(names.length === 1) return names[0];
+  return names[0] + ' + ' + (names.length - 1) + ' نفر';
+}
+function resOwnersLabel(r){ return ownersLabelFromNames(resOwnerNames(r)); }
+function resOwnersFull(r){ return resOwnerNames(r).join('، '); }
+function resSetOwners(r, owners){
+  var list = [], seen = {};
+  (owners || []).forEach(function(o){
+    if(!o) return;
+    var name = String(o.name || '').trim(), id = o.id || '';
+    if(!name && !id) return;
+    var key = id ? ('id:' + id) : ('n:' + normalizePersonName(name));
+    if(seen[key]) return;
+    seen[key] = true;
+    list.push({ id: id, name: name });
+  });
+  r.owners = list;
+  r.owner = list.length ? list[0].name : '';
+  r.ownerId = list.length ? (list[0].id || '') : '';
+  return r;
 }
 function loadPeopleCache(){
   if(!window.electronAPI.peopleGet) return Promise.resolve();
@@ -3434,12 +3520,15 @@ function renderDashboard(root){
   state.meetings.forEach(function(m){
     (m.attendees || []).forEach(function(a){ var an = canonicalPersonName(a.name, a.personId); if(an) names.add(an); });
     (m.resolutions || []).forEach(function(r){
-      var owner = canonicalPersonName(r.owner, r.ownerId), hist = r.history || [], due = dateKey(r.due);
-      if(owner) names.add(owner);
+      var owners = resOwners(r).map(function(o){ return o.name; }).filter(Boolean);
+      owners.forEach(function(n){ names.add(n); });
+      var hist = r.history || [], due = dateKey(r.due);
       var actors = hist.map(function(h){ return canonicalPersonName(h.actor, h.actorId); }).filter(Boolean);
       actors.forEach(function(n){ names.add(n); });
       var pending = r.status !== 'done' && r.status !== 'cancelled';
-      rows.push({ m:m, r:r, owner:owner, actors:actors, hist:hist, due:due, late:!!(pending && due && due < today) });
+      rows.push({ m:m, r:r, owner: owners[0] || '', owners: owners,
+        ownerLabel: ownersLabelFromNames(owners), actors:actors, hist:hist, due:due,
+        late:!!(pending && due && due < today) });
     });
   });
 
@@ -3474,13 +3563,13 @@ function renderDashboard(root){
 
   var q = dashboardQ.trim().toLowerCase();
   var relevant = rows.filter(function(x){
-    if(dashboardPerson && x.owner !== dashboardPerson && x.actors.indexOf(dashboardPerson) === -1) return false;
+    if(dashboardPerson && x.owners.indexOf(dashboardPerson) === -1 && x.actors.indexOf(dashboardPerson) === -1) return false;
     if(dashboardFilter === 'late' && !x.late) return false;
     if(dashboardFilter === 'none' && x.hist.length) return false;
     if(dashboardFilter && dashboardFilter !== 'late' && dashboardFilter !== 'none' && (x.r.status || 'open') !== dashboardFilter) return false;
     if(dashboardLate && !x.late) return false;
     if(q){
-      var hay = [x.r.title, x.r.owner, x.m.title].concat(x.hist.map(function(h){ return (h.actor || '') + ' ' + (h.note || ''); })).join(' ').toLowerCase();
+      var hay = [x.r.title, x.owners.join(' '), x.m.title].concat(x.hist.map(function(h){ return (h.actor || '') + ' ' + (h.note || ''); })).join(' ').toLowerCase();
       if(hay.indexOf(q) === -1) return false;
     }
     return true;
@@ -3542,7 +3631,7 @@ function renderDashboard(root){
     tbody.appendChild(el('tr', {}, [
       el('td', { text: x.m.title || 'بدون عنوان' }),
       el('td', { text: x.r.title || 'بدون عنوان' }),
-      el('td', { text: x.r.owner || '—' }),
+      el('td', { text: x.ownerLabel || '—' }),
       el('td', {}, [
         el('span', { class:'pill ' + st, text: labelOf(RESOLUTION_STATUS, st) }),
         x.late ? el('span', { class:'pill late', text:'از مهلت گذشته', style:'margin-right:4px' }) : null
@@ -3565,7 +3654,7 @@ function renderDashboard(root){
   var people = {};
   relevant.forEach(function(x){
     var keys = {};
-    if(x.owner) keys[x.owner] = true;
+    x.owners.forEach(function(n){ if(n) keys[n] = true; });
     x.actors.forEach(function(a){ keys[a] = true; });
     Object.keys(keys).forEach(function(n){
       if(!people[n]) people[n] = { name:n, total:0, open:0, in_progress:0, done:0, late:0 };
@@ -3615,7 +3704,7 @@ function renderDashboard(root){
   var allRows = collectResolutionRows();
   if(dashboardPerson){
     allRows = allRows.filter(function(x){
-      return x.owner === dashboardPerson || x.hist.some(function(h){ return canonicalPersonName(h.actor, h.actorId) === dashboardPerson; });
+      return x.owners.indexOf(dashboardPerson) !== -1 || x.hist.some(function(h){ return canonicalPersonName(h.actor, h.actorId) === dashboardPerson; });
     });
   }
   root.appendChild(el('div', { class:'grid-2' }, [
@@ -3967,7 +4056,7 @@ function buildAgendasCard(m){
               m.resolutions.push({
                 id: newId('rs'),
                 title: ag.title || 'مصوبه',
-                owner:'', due:'', status:'open', progress:0, history:[]
+                owner:'', owners:[], due:'', status:'open', progress:0, history:[]
               });
               saveToStorage();
               render();
@@ -4021,7 +4110,7 @@ function buildResolutionsCard(m){
         type:'button', class:'add-row', text:'+ افزودن مصوبه',
         onclick: function(){
           m.resolutions.push({
-            id: newId('rs'), title:'', owner:'', due:'',
+            id: newId('rs'), title:'', owner:'', owners:[], due:'',
             status:'open', progress:0, history:[]
           });
           saveToStorage(); renderRows();
@@ -4071,13 +4160,85 @@ function buildResolutionItem(m, rs, idx, rerender){
   }
   var head = el('div', { class:'resolution-head' }, headChildren);
 
-  var ownerInput = el('input', {
-    type:'text', value: rs.owner || '',
-    placeholder:'مسئول اقدام'
-  });
-  attachPersonPicker(ownerInput, function(v, p){
-    rs.owner = v; rs.ownerId = p ? p.id : ''; saveToStorage();
-  });
+  /* ویرایشگر مسئولان چندگانه: چیپ برای هر مسئول + ورودی افزودن با پیشنهاد چارت. */
+  var owners = resOwners(rs);
+  var ownerChips = el('div', { class:'chip-wrap' });
+  var ownerInput = el('input', { type:'text', placeholder:'نام مسئول اقدام…' });
+  ownerInput.setAttribute('list', 'contacts');
+  var ownerAddBtn = el('button', { type:'button', class:'primary', text:'افزودن',
+    style:'padding:6px 12px;font-size:12px' });
+  var ownerHint = el('div', { style:'font-size:11px;margin-top:4px;color:var(--warn-ink);display:none' });
+  function syncOwnerFields(){
+    resSetOwners(rs, owners);
+    saveToStorage();
+  }
+  function refreshOwnerChips(){
+    ownerChips.replaceChildren();
+    if(!owners.length){
+      ownerChips.appendChild(el('span', { class:'chip-empty', text:'مسئولی انتخاب نشده.' }));
+      return;
+    }
+    owners.forEach(function(o, oi){
+      ownerChips.appendChild(el('span', { class:'chip' }, [
+        el('span', { text: o.name || ('#' + o.id) }),
+        locked ? null : el('button', { type:'button', text:'×', title:'حذف مسئول',
+          onclick: function(){
+            owners.splice(oi, 1); syncOwnerFields(); refreshOwnerChips();
+          } })
+      ]));
+    });
+  }
+  function addOwnerFromInput(){
+    var v = ownerInput.value.trim();
+    if(!v) return;
+    var p = findPersonByName(v);
+    var name = p ? p.fullName : v;
+    var id = p ? p.id : '';
+    var key = normalizePersonName(name);
+    var exists = owners.some(function(o){
+      if(id && o.id && o.id === id) return true;
+      return normalizePersonName(o.name) === key;
+    });
+    ownerInput.value = '';
+    ownerHint.style.display = 'none';
+    if(exists) return;
+    owners.push({ id: id, name: name });
+    syncOwnerFields();
+    refreshOwnerChips();
+  }
+  function refreshOwnerHint(){
+    var v = ownerInput.value.trim();
+    if(v && !findPersonByName(v)){
+      ownerHint.style.display = '';
+      ownerHint.replaceChildren(
+        document.createTextNode('در چارت افراد نیست. '),
+        el('button', { type:'button', class:'ghost', text:'درخواست افزودن',
+          style:'padding:2px 8px;font-size:11px',
+          onclick: function(){ openPersonRequestModal(v); } })
+      );
+    } else {
+      ownerHint.style.display = 'none';
+      ownerHint.replaceChildren();
+    }
+  }
+  if(!locked){
+    ownerAddBtn.onclick = addOwnerFromInput;
+    ownerInput.addEventListener('keydown', function(e){
+      if(e.key === 'Enter'){ e.preventDefault(); addOwnerFromInput(); }
+    });
+    ownerInput.addEventListener('blur', function(){
+      /* اگر کاربر نام را تایپ کرد و سراغ فیلد دیگری رفت، همان نام افزوده شود. */
+      setTimeout(function(){ if(ownerInput.value.trim()) addOwnerFromInput(); }, 120);
+    });
+    ownerInput.addEventListener('input', refreshOwnerHint);
+    ownerInput.addEventListener('focus', refreshOwnerHint);
+  }
+  refreshOwnerChips();
+  var ownerEditor = el('div', {}, [
+    ownerChips,
+    locked ? null : el('div', { class:'chip-add' }, [ownerInput, ownerAddBtn]),
+    locked ? null : ownerHint
+  ]);
 
   var dueInput = el('input', {
     type:'text', value: rs.due || '', placeholder:'1405/10/01'
@@ -4101,13 +4262,13 @@ function buildResolutionItem(m, rs, idx, rerender){
     rs.progress = Number(progressInput.value) || 0; saveToStorage();
   });
   if(locked){
-    titleInput.disabled = true; ownerInput.disabled = true;
+    titleInput.disabled = true;
     dueInput.disabled = true; statusSel.disabled = true; progressInput.disabled = true;
   }
 
   var fields = el('div', { class:'resolution-fields' }, [
-    el('label', { class:'field' },
-      [el('span', { text:'مسئول' }), ownerInput]),
+    el('div', { class:'field', style:'grid-column:1/-1' },
+      [el('span', { text:'مسئولان' }), ownerEditor]),
     el('label', { class:'field' },
       [el('span', { text:'مهلت' }), dueInput]),
     el('label', { class:'field' },
@@ -5069,7 +5230,7 @@ function buildMeetingPrintHtml(m, type, includeHistory){
       h += '<tr>' +
         '<td>' + (i+1) + '</td>' +
         '<td>' + esc(rs.title||'') + '</td>' +
-        '<td>' + esc(rs.owner||'—') + '</td>' +
+        '<td>' + esc(resOwnersFull(rs)||'—') + '</td>' +
         '<td>' + esc(rs.due||'—') + '</td>' +
         '<td><span class="status-badge s-' + esc(rs.status||'open') + '">' +
           esc(labelOf(RESOLUTION_STATUS, rs.status)) + '</span></td>' +
@@ -6178,6 +6339,17 @@ function adminPersonName(name, id){
   }
   return String(name || '').trim();
 }
+function adminResOwners(r){
+  return resOwnersRaw(r).map(function(o){
+    var name = adminPersonName(o.name, o.id);
+    var id = o.id || '';
+    if(!id && name){
+      var p = findAdminPersonByKey(normalizePersonName(name));
+      if(p) id = p.id;
+    }
+    return { id: id, name: name };
+  }).filter(function(o){ return o.name || o.id; });
+}
 
 function adminUserOptions(){
   var byId = {};
@@ -6199,11 +6371,12 @@ function adminCollectRows(){
     (data.meetings || []).forEach(function(m){
       (m.resolutions || []).forEach(function(r){
         var hist = r.history || [];
-        var owner = adminPersonName(r.owner, r.ownerId);
+        var owners = adminResOwners(r).map(function(o){ return o.name; }).filter(Boolean);
         var actors = hist.map(function(h){ return adminPersonName(h.actor, h.actorId); }).filter(Boolean);
         var due = dateKey(r.due);
         var pending = r.status !== 'done' && r.status !== 'cancelled';
-        rows.push({ ws: ws, m: m, r: r, owner: owner, actors: actors, hist: hist, due: due,
+        rows.push({ ws: ws, m: m, r: r, owner: owners[0] || '', owners: owners,
+          ownerLabel: ownersLabelFromNames(owners), actors: actors, hist: hist, due: due,
           late: !!(pending && due && due < today) });
       });
     });
@@ -6440,7 +6613,7 @@ function buildMeetingDetail(x){
             el('div', { style:'flex:1;min-width:0' }, [
               el('div', { text: r.title || 'بدون عنوان' }),
               el('div', { class:'muted', style:'font-size:11px;margin-top:2px',
-                text: [adminPersonName(r.owner, r.ownerId) || 'بدون مسئول',
+                text: [adminResOwners(r).map(function(o){ return o.name; }).filter(Boolean).join('، ') || 'بدون مسئول',
                        r.due ? ('مهلت: ' + r.due) : '',
                        (Number(r.progress) || 0) + '٪'].join('   •   ') })
             ]),
@@ -6690,7 +6863,7 @@ function renderAdminDashboard(){
 
   var persons = {};
   rows.forEach(function(x){
-    if(x.owner) persons[x.owner] = true;
+    x.owners.forEach(function(n){ if(n) persons[n] = true; });
     x.actors.forEach(function(a){ persons[a] = true; });
   });
   var personList = Object.keys(persons).sort(function(a,b){ return a.localeCompare(b,'fa'); });
@@ -6728,11 +6901,11 @@ function renderAdminDashboard(){
   var q = adminState.filterQ.trim().toLowerCase();
   var shown = rows.filter(function(x){
     if(adminState.filterUser && String(x.ws.userId) !== adminState.filterUser) return false;
-    if(adminState.filterPerson && x.owner !== adminState.filterPerson && x.actors.indexOf(adminState.filterPerson) === -1) return false;
+    if(adminState.filterPerson && x.owners.indexOf(adminState.filterPerson) === -1 && x.actors.indexOf(adminState.filterPerson) === -1) return false;
     if(adminState.filterStatus && (x.r.status || 'open') !== adminState.filterStatus) return false;
     if(adminState.filterLate && !x.late) return false;
     if(q){
-      var hay = [x.r.title, x.r.owner, x.m.title, x.ws.displayName, x.ws.username].join(' ').toLowerCase();
+      var hay = [x.r.title, x.owners.join(' '), x.m.title, x.ws.displayName, x.ws.username].join(' ').toLowerCase();
       if(hay.indexOf(q) === -1) return false;
     }
     return true;
@@ -6782,7 +6955,7 @@ function renderAdminDashboard(){
       el('td', { text: x.ws.displayName || x.ws.username }),
       el('td', { text: x.m.title || 'بدون عنوان' }),
       el('td', { text: x.r.title || 'بدون عنوان' }),
-      el('td', { text: x.r.owner || '—' }),
+      el('td', { text: x.ownerLabel || '—' }),
       el('td', {}, [
         el('span', { class:'pill ' + st, text: labelOf(RESOLUTION_STATUS, st) }),
         x.late ? el('span', { class:'pill late', text:'از مهلت گذشته', style:'margin-right:4px' }) : null
@@ -6816,6 +6989,7 @@ function renderAdminDashboard(){
     : a === 'reopen' ? 'بازگشایی برای ویرایش'
     : a === 'delete' ? 'حذف صورت‌جلسه'
     : a === 'admin-edit' ? 'ویرایش توسط مدیر سیستم'
+    : a === 'transfer' ? 'انتقال مسئولیت'
     : a;
   };
   var atable = el('table', { class:'admin-table' });
@@ -7276,7 +7450,7 @@ function buildManagerCtx(rerender){
 
   var persons = {};
   rows.forEach(function(x){
-    if(x.owner) persons[x.owner] = true;
+    x.owners.forEach(function(n){ if(n) persons[n] = true; });
     x.actors.forEach(function(a){ persons[a] = true; });
   });
   var personList = Object.keys(persons).sort(function(a,b){ return a.localeCompare(b,'fa'); });
@@ -7284,11 +7458,11 @@ function buildManagerCtx(rerender){
   var q = managerState.filterQ.trim().toLowerCase();
   var shown = rows.filter(function(x){
     if(managerState.filterUser && String(x.ws.userId) !== managerState.filterUser) return false;
-    if(managerState.filterPerson && x.owner !== managerState.filterPerson && x.actors.indexOf(managerState.filterPerson) === -1) return false;
+    if(managerState.filterPerson && x.owners.indexOf(managerState.filterPerson) === -1 && x.actors.indexOf(managerState.filterPerson) === -1) return false;
     if(managerState.filterStatus && (x.r.status || 'open') !== managerState.filterStatus) return false;
     if(managerState.filterLate && !x.late) return false;
     if(q){
-      var hay = [x.r.title, x.r.owner, x.m.title, x.ws.displayName, x.ws.username].join(' ').toLowerCase();
+      var hay = [x.r.title, x.owners.join(' '), x.m.title, x.ws.displayName, x.ws.username].join(' ').toLowerCase();
       if(hay.indexOf(q) === -1) return false;
     }
     return true;
@@ -7324,7 +7498,7 @@ function buildManagerCtx(rerender){
   var peopleMap = {};
   shown.forEach(function(x){
     var keys = {};
-    if(x.owner) keys[x.owner] = true;
+    x.owners.forEach(function(n){ if(n) keys[n] = true; });
     x.actors.forEach(function(a){ keys[a] = true; });
     Object.keys(keys).forEach(function(n){
       if(!peopleMap[n]) peopleMap[n] = { name:n, total:0, done:0, inprog:0, late:0 };
@@ -7350,7 +7524,7 @@ function buildManagerCtx(rerender){
   shown.forEach(function(x){
     (x.hist || []).forEach(function(h){
       tlItems.push({ date: h.date || '', actor: h.actor || 'بدون نام', note: h.note || '',
-        title: x.r.title || 'بدون عنوان', ws: x.ws.displayName || x.ws.username || '', owner: x.owner || '' });
+        title: x.r.title || 'بدون عنوان', ws: x.ws.displayName || x.ws.username || '', owner: x.ownerLabel || '' });
     });
   });
   tlItems.sort(function(a,b){ return String(b.date).localeCompare(String(a.date)); });
@@ -7687,7 +7861,7 @@ registerDashWidget({ id:'mgr-follow', title:'مصوبات نیازمند پیگ�
     return { cls:'person-row', hint:'برای جزئیات و تاریخچهٔ اقدامات کلیک کنید',
       onClick: function(){ ctx.openDetail(x); },
       cells: [
-        x.r.title || 'بدون عنوان', x.owner, el('div', {}, [
+        x.r.title || 'بدون عنوان', x.ownerLabel || '—', el('div', {}, [
           el('span', { class:'pill ' + st, text: labelOf(RESOLUTION_STATUS, st) }),
           x.late ? el('span', { class:'pill late', text:'از مهلت گذشته', style:'margin-right:4px' }) : null
         ]), pr + '٪', x.due || x.r.due, x.ws.displayName || x.ws.username
@@ -7868,7 +8042,7 @@ function openResolutionDetailModal(x){
       el('h2', { text: x.r.title || 'بدون عنوان' }),
       el('p', { class:'sub', text: 'جلسه: ' + (x.m.title || 'بدون عنوان') + (x.m.number ? ' (#' + x.m.number + ')' : '') + (x.m.date ? ' — ' + x.m.date : '') }),
       el('div', { class:'meta-grid', style:'margin-bottom:14px' }, [
-        box('مسئول مصوبه', x.owner),
+        box('مسئول مصوبه', (x.owners && x.owners.length) ? x.owners.join('، ') : x.owner),
         box('وضعیت', labelOf(RESOLUTION_STATUS, st) + (x.late ? ' — از مهلت گذشته' : '')),
         box('مهلت', x.due || x.r.due),
         box('پیشرفت', (Number(x.r.progress) || 0) + '٪'),
@@ -7943,7 +8117,7 @@ function renderAdminPeople(){
   var rows = adminCollectRows();
   var counts = {};
   rows.forEach(function(x){
-    [x.owner].concat(x.actors).forEach(function(n){
+    x.owners.concat(x.actors).forEach(function(n){
       if(!n) return;
       var key = normalizePersonName(n);
       if(!key || findAdminPersonByKey(key)) return;
@@ -8004,11 +8178,17 @@ function renderAdminPeople(){
       }
       act.appendChild(el('button', { class:'ghost', text:'ویرایش', onclick: function(){ openPersonFormModal(p); } }));
       act.appendChild(el('button', { class:'ghost', text:'ادغام', onclick: function(){ openPersonMergeModal(p); } }));
+      act.appendChild(el('button', { class:'ghost', text:'انتقال موارد', onclick: function(){ openPersonTransferModal(p, { mode:'transfer' }); } }));
       act.appendChild(el('button', { class:'ghost', text: p.active ? 'غیرفعال' : 'فعال', onclick: async function(){
         try{ await window.electronAPI.adminPersonUpdate(p.id, { active: !p.active }); loadAdminData(); }
         catch(e){ uiAlert('خطا: ' + (e && e.message ? e.message : String(e))); }
       } }));
       act.appendChild(el('button', { class:'ghost danger', text:'حذف', onclick: async function(){
+        var counts = countPersonAssignments(p);
+        if(counts.resolutions > 0){
+          openPersonTransferModal(p, { mode:'delete' });
+          return;
+        }
         if(!(await uiConfirm('فرد «' + p.fullName + '» از چارت حذف شود؟', { danger:true }))) return;
         try{ await window.electronAPI.adminPersonDelete(p.id); loadAdminData(); }
         catch(e){ uiAlert('خطا: ' + (e && e.message ? e.message : String(e))); }
@@ -8142,6 +8322,8 @@ function buildAdminUnitsCard(){
           loadAdminData();
         } }),
         canEdit ? el('button', { type:'button', class:'del', text:'×', title:'حذف پست', onclick: async function(){
+          var members = (adminState.people || []).filter(function(p){ return p.positionId === pos.id; });
+          if(members.length){ openPositionDeleteModal(pos); return; }
           if(!(await uiConfirm('پست «' + pos.title + '» حذف شود؟', { danger:true }))) return;
           try{ await window.electronAPI.adminPositionDelete(pos.id); loadAdminData(); }
           catch(e){ uiAlert('خطا: ' + (e && e.message ? e.message : String(e))); }
@@ -8382,6 +8564,135 @@ function openPersonAccountModal(person){
   modalLayer.classList.remove('hidden');
 }
 
+/* شمارش مصوبه‌ها و اقداماتی که به یک فرد نسبت داده شده‌اند (در همهٔ ورک‌اسپیس‌ها). */
+function countPersonAssignments(person){
+  var id = person && person.id;
+  var names = {};
+  if(person){
+    names[normalizePersonName(person.fullName)] = true;
+    (person.aliases || []).forEach(function(a){ names[normalizePersonName(a)] = true; });
+  }
+  var resCount = 0, actCount = 0, meetingIds = {};
+  (adminState.workspaces || []).forEach(function(ws){
+    ((ws.data || {}).meetings || []).forEach(function(m){
+      (m.resolutions || []).forEach(function(r){
+        var hit = resOwnersRaw(r).some(function(o){
+          if(o.id && id && Number(o.id) === Number(id)) return true;
+          return names[normalizePersonName(o.name)];
+        }) || (r.ownerId && id && Number(r.ownerId) === Number(id))
+          || names[normalizePersonName(r.owner || '')];
+        if(hit){ resCount++; meetingIds[m.id] = true; }
+        (r.history || []).forEach(function(h){
+          if((h.actorId && id && Number(h.actorId) === Number(id))
+            || names[normalizePersonName(h.actor || '')]) actCount++;
+        });
+      });
+    });
+  });
+  return { resolutions: resCount, actions: actCount, meetings: Object.keys(meetingIds).length };
+}
+
+/* دیالوگ انتقال موارد فرد (یا حذف فرد همراه با انتقال). */
+function openPersonTransferModal(person, opts){
+  opts = opts || {};
+  var mode = opts.mode === 'delete' ? 'delete' : 'transfer';
+  var counts = countPersonAssignments(person);
+  var others = (adminState.people || []).filter(function(p){ return p.id !== person.id; });
+  others.sort(function(a,b){ return String(a.fullName).localeCompare(String(b.fullName),'fa'); });
+  var sel = el('select');
+  var emptyLabel = mode === 'delete'
+    ? '— بدون انتقال (فقط حذف فرد) —'
+    : '— بدون مسئول (خالی کردن مسئولیت‌ها) —';
+  fillSelect(sel, [['', emptyLabel]].concat(others.map(function(p){
+    return [String(p.id), personOptionLabel(p) + (p.active ? '' : ' (غیرفعال)')];
+  })), '');
+  var msg = el('div', { style:'font-size:12px;margin-top:10px;color:var(--muted)' });
+  var confirmBtn = el('button', { class:'primary' + (mode === 'delete' ? ' danger' : ''), type:'button',
+    text: mode === 'delete' ? 'انتقال و حذف فرد' : 'انتقال موارد',
+    onclick: async function(){
+      msg.style.color = 'var(--muted)';
+      msg.textContent = 'در حال انجام…';
+      var toId = sel.value ? Number(sel.value) : null;
+      try{
+        var res = await window.electronAPI.adminPersonTransfer(person.id, toId);
+        if(mode === 'delete') await window.electronAPI.adminPersonDelete(person.id);
+        closeModal();
+        await loadAdminData();
+        var n = (res && res.transferred) || 0;
+        if(mode === 'delete'){
+          uiAlert('فرد «' + person.fullName + '» حذف شد' + (n ? ' و ' + n + ' مصوبه منتقل شد.' : '.'));
+        } else {
+          uiAlert(n ? (n + ' مصوبه به ' + (toId ? 'فرد انتخاب‌شده' : 'بدون مسئول') + ' منتقل شد.') : 'مصوبه‌ای برای انتقال پیدا نشد.');
+        }
+      }catch(e){
+        msg.style.color = 'var(--bad-ink)';
+        msg.textContent = 'خطا: ' + (e && e.message ? e.message : String(e));
+      }
+    } });
+  var summary = counts.resolutions
+    ? ('این فرد در ' + counts.resolutions + ' مصوبه (در ' + counts.meetings + ' جلسه) مسئول است' +
+       (counts.actions ? ' و ' + counts.actions + ' اقدام ثبت‌شده دارد' : '') + '.')
+    : ('این فرد مسئول هیچ مصوبه‌ای نیست' +
+       (counts.actions ? ' (ولی ' + counts.actions + ' اقدام ثبت‌شده دارد)' : '') + '.');
+  modalLayer.replaceChildren(el('div', { class:'modal-backdrop', onclick: function(e){ if(e.target === e.currentTarget) closeModal(); } }, [
+    el('div', { class:'modal', role:'dialog', 'aria-modal':'true' }, [
+      el('h2', { text: (mode === 'delete' ? 'حذف فرد — ' : 'انتقال موارد — ') + person.fullName }),
+      el('p', { class:'sub', text: summary + ' مسئولیت همهٔ این مصوبه‌ها به چه کسی منتقل شود؟ (تاریخچهٔ اقدامات دست‌نخورده می‌ماند.)' }),
+      el('div', { class:'meta-grid' }, [
+        el('label', { class:'field' }, [el('span', { text:'فرد مقصد' }), sel])
+      ]),
+      el('div', { style:'margin-top:14px;display:flex;gap:8px' }, [
+        confirmBtn,
+        el('button', { type:'button', text:'بستن', onclick: closeModal })
+      ]),
+      msg
+    ])
+  ]));
+  modalLayer.classList.remove('hidden');
+}
+
+/* دیالوگ حذف پستی که افراد دارد: انتقال افراد به پست دیگر یا «بدون پست». */
+function openPositionDeleteModal(pos){
+  var members = (adminState.people || []).filter(function(p){ return p.positionId === pos.id; });
+  var allPos = [];
+  (adminState.units || []).forEach(function(u){
+    (u.positions || []).forEach(function(pp){
+      if(pp.id !== pos.id) allPos.push({ id: pp.id, label: pp.title + ' — ' + u.name });
+    });
+  });
+  var sel = el('select');
+  fillSelect(sel, [['', '— بدون پست —']].concat(allPos.map(function(pp){ return [String(pp.id), pp.label]; })), '');
+  var msg = el('div', { style:'font-size:12px;margin-top:10px;color:var(--muted)' });
+  var btn = el('button', { class:'primary danger', type:'button', text:'انتقال و حذف پست', onclick: async function(){
+    msg.style.color = 'var(--muted)';
+    msg.textContent = 'در حال انجام…';
+    try{
+      var moveTo = sel.value ? Number(sel.value) : null;
+      await window.electronAPI.adminPositionDelete(pos.id, moveTo);
+      closeModal();
+      await loadAdminData();
+    }catch(e){
+      msg.style.color = 'var(--bad-ink)';
+      msg.textContent = 'خطا: ' + (e && e.message ? e.message : String(e));
+    }
+  } });
+  modalLayer.replaceChildren(el('div', { class:'modal-backdrop', onclick: function(e){ if(e.target === e.currentTarget) closeModal(); } }, [
+    el('div', { class:'modal', role:'dialog', 'aria-modal':'true' }, [
+      el('h2', { text:'حذف پست — ' + pos.title }),
+      el('p', { class:'sub', text: members.length + ' نفر در این پست هستند (' + members.map(function(p){ return p.fullName; }).join('، ') + '). آن‌ها به کدام پست منتقل شوند؟' }),
+      el('div', { class:'meta-grid' }, [
+        el('label', { class:'field' }, [el('span', { text:'پست مقصد' }), sel])
+      ]),
+      el('div', { style:'margin-top:14px;display:flex;gap:8px' }, [
+        btn,
+        el('button', { type:'button', text:'بستن', onclick: closeModal })
+      ]),
+      msg
+    ])
+  ]));
+  modalLayer.classList.remove('hidden');
+}
+
 function openPersonFormModal(person, presetName){
   var isEdit = !!person;
   var units = adminState.units || [];
@@ -8419,6 +8730,16 @@ function openPersonFormModal(person, presetName){
   var headBox = el('input', { type:'checkbox', style:'width:auto' });
   headBox.checked = !!(person && person.isHead);
   var aliasInput = el('input', { type:'text', value: person && person.aliases ? person.aliases.join('، ') : '', placeholder:'نام‌های دیگر با کاما جدا شوند' });
+  /* جانشین فرد قبلی: هنگام افزودن فرد جدید می‌توان مصوبه‌های فرد قبلی را به او منتقل کرد. */
+  var successorSel = el('select');
+  var successorHint = el('div', { style:'font-size:11px;color:var(--muted);margin-top:4px' });
+  if(!isEdit){
+    var successorChoices = (adminState.people || []).filter(function(p){ return p.active; });
+    fillSelect(successorSel, [['','— بدون جانشین —']].concat(successorChoices.map(function(p){
+      return [String(p.id), personOptionLabel(p)];
+    })), '');
+    successorHint.textContent = 'اگر انتخاب شود، همهٔ مصوبه‌های فرد قبلی به این فرد منتقل و فرد قبلی غیرفعال می‌شود.';
+  }
   var msg = el('div', { style:'font-size:12px;margin-top:10px;color:var(--muted)' });
   var saveBtn = el('button', { class:'primary', type:'button', text: isEdit ? 'ذخیره' : 'افزودن', onclick: async function(){
     msg.style.color = 'var(--muted)';
@@ -8448,7 +8769,14 @@ function openPersonFormModal(person, presetName){
     };
     try{
       if(isEdit) await window.electronAPI.adminPersonUpdate(person.id, payload);
-      else await window.electronAPI.adminPersonCreate(payload);
+      else {
+        var created = await window.electronAPI.adminPersonCreate(payload);
+        var succId = successorSel.value ? Number(successorSel.value) : null;
+        if(succId && created && created.id){
+          await window.electronAPI.adminPersonTransfer(succId, created.id);
+          await window.electronAPI.adminPersonUpdate(succId, { active: false });
+        }
+      }
       closeModal();
       loadAdminData();
     }catch(e){
@@ -8465,7 +8793,8 @@ function openPersonFormModal(person, presetName){
       el('label', { class:'field' }, [el('span', { text:'پست (وابسته به واحد)' }), posSel, posHint]),
       el('label', { class:'field' }, [el('span', { text:'واحد / سازمان (متن نمایشی)' }), orgInput]),
       el('label', { class:'field' }, [el('span', { text:'نام‌های جایگزین (با کاما)' }), aliasInput]),
-      el('label', { class:'field', style:'flex-direction:row;align-items:center;gap:6px' }, [headBox, el('span', { text:'این فرد مسئول این واحد است' })])
+      el('label', { class:'field', style:'flex-direction:row;align-items:center;gap:6px' }, [headBox, el('span', { text:'این فرد مسئول این واحد است' })]),
+      isEdit ? null : el('label', { class:'field' }, [el('span', { text:'جانشین فرد قبلی (اختیاری)' }), successorSel, successorHint])
     ]),
     el('div', { style:'margin-top:14px;display:flex;gap:8px' }, [
       saveBtn,
@@ -8823,10 +9152,11 @@ function collectResolutionRows(){
   state.meetings.forEach(function(m){
     (m.resolutions || []).forEach(function(r){
       var hist = r.history || [];
-      var owner = canonicalPersonName(r.owner, r.ownerId);
+      var owners = resOwners(r).map(function(o){ return o.name; }).filter(Boolean);
       var due = dateKey(r.due);
       var pending = r.status !== 'done' && r.status !== 'cancelled';
-      rows.push({ m:m, r:r, owner:owner, hist:hist, due:due,
+      rows.push({ m:m, r:r, owner: owners[0] || '', owners: owners,
+        ownerLabel: ownersLabelFromNames(owners), hist:hist, due:due,
         late:!!(pending && due && due < today),
         ws:{ displayName:(syncState.user && (syncState.user.displayName || syncState.user.username)) || 'کاربر',
              username:(syncState.user && syncState.user.username) || '',
@@ -8856,7 +9186,7 @@ function resolutionTable(rows, opts){
     var cells = [
       el('td', {}, [ el('b', { text: (x.m.number ? '#' + x.m.number + ' — ' : '') + (x.m.title || 'بدون عنوان'), style:'font-weight:600' }) ]),
       el('td', { text: x.r.title || 'بدون عنوان' }),
-      el('td', { text: x.owner || x.r.owner || '—' }),
+      el('td', { text: x.ownerLabel || x.owner || x.r.owner || '—' }),
       el('td', {}, [ el('span', { class:'pill ' + st, text: labelOf(RESOLUTION_STATUS, st) }),
         x.late ? el('span', { class:'pill late', text:'معوق', style:'margin-right:4px' }) : null ]),
       el('td', {}, [prog]),
@@ -8960,7 +9290,7 @@ function renderResolutionsView(root){
   root.replaceChildren();
   var rows = collectResolutionRows();
   var owners = {};
-  rows.forEach(function(x){ if(x.owner) owners[x.owner] = true; });
+  rows.forEach(function(x){ x.owners.forEach(function(n){ if(n) owners[n] = true; }); });
   var ownerList = Object.keys(owners).sort(function(a,b){ return a.localeCompare(b,'fa'); });
 
   root.appendChild(pageHead('مصوبات', 'پیگیری مصوبات همهٔ جلسات — وضعیت، مسئول، مهلت و پیشرفت'));
@@ -8993,12 +9323,12 @@ function renderResolutionsView(root){
     var relevant = rows.filter(function(x){
       var st = x.r.status || 'open';
       if(resState.status === 'late' ? !x.late : (resState.status && st !== resState.status)) return false;
-      if(resState.owner && x.owner !== resState.owner) return false;
+      if(resState.owner && x.owners.indexOf(resState.owner) === -1) return false;
       if(resState.due === 'late' && !x.late) return false;
       if(resState.due === 'has' && !x.due) return false;
       if(resState.due === 'none' && x.due) return false;
       if(q){
-        var hay = [x.r.title, x.owner, x.m.title, x.m.number, x.r.note].join(' ').toLowerCase();
+        var hay = [x.r.title, x.owners.join(' '), x.m.title, x.m.number, x.r.note].join(' ').toLowerCase();
         if(hay.indexOf(q) === -1) return false;
       }
       return true;
@@ -9040,7 +9370,7 @@ function renderActionsView(root){
   var rows = collectResolutionRows();
   var people = {};
   rows.forEach(function(x){
-    if(x.owner) people[x.owner] = true;
+    x.owners.forEach(function(n){ if(n) people[n] = true; });
     x.hist.forEach(function(h){ var n = canonicalPersonName(h.actor, h.actorId); if(n) people[n] = true; });
   });
   var personList = Object.keys(people).sort(function(a,b){ return a.localeCompare(b,'fa'); });
@@ -9070,9 +9400,9 @@ function renderActionsView(root){
     var needs = rows.filter(function(x){
       var st = x.r.status || 'open';
       if(st === 'done' || st === 'cancelled') return false;
-      if(actState.person && x.owner !== actState.person && x.hist.every(function(h){ return canonicalPersonName(h.actor, h.actorId) !== actState.person; })) return false;
+      if(actState.person && x.owners.indexOf(actState.person) === -1 && x.hist.every(function(h){ return canonicalPersonName(h.actor, h.actorId) !== actState.person; })) return false;
       if(q){
-        var hay = [x.r.title, x.owner, x.m.title].join(' ').toLowerCase();
+        var hay = [x.r.title, x.owners.join(' '), x.m.title].join(' ').toLowerCase();
         if(hay.indexOf(q) === -1) return false;
       }
       return x.late || (x.due && x.hist.length === 0) || st === 'open';
@@ -9230,18 +9560,23 @@ function renderReportsView(root){
   grid.appendChild(pageSection('جلسات بر اساس نوع', '🗂️', barRows(byType, meetings.length)));
 
   var perPerson = {};
+  function ensurePerPerson(n){
+    if(!perPerson[n]) perPerson[n] = { name:n, owner:0, actions:0, done:0, late:0 };
+    return perPerson[n];
+  }
   rows.forEach(function(x){
-    var keys = {};
-    if(x.owner) keys[x.owner] = 'owner';
-    x.hist.forEach(function(h){ var n = canonicalPersonName(h.actor, h.actorId); if(n) keys[n] = 'actor'; });
-    Object.keys(keys).forEach(function(n){
-      if(!perPerson[n]) perPerson[n] = { name:n, owner:0, actions:0, done:0, late:0 };
-      var p = perPerson[n];
-      if(keys[n] === 'owner') p.owner += 1;
-      else p.actions += x.hist.length;
-      if((x.r.status || 'open') === 'done' && keys[n] === 'owner') p.done += 1;
-      if(x.late && keys[n] === 'owner') p.late += 1;
+    x.owners.forEach(function(n){
+      var p = ensurePerPerson(n);
+      p.owner += 1;
+      if((x.r.status || 'open') === 'done') p.done += 1;
+      if(x.late) p.late += 1;
     });
+    var actorCounts = {};
+    x.hist.forEach(function(h){
+      var n = canonicalPersonName(h.actor, h.actorId);
+      if(n) actorCounts[n] = (actorCounts[n] || 0) + 1;
+    });
+    Object.keys(actorCounts).forEach(function(n){ ensurePerPerson(n).actions += actorCounts[n]; });
   });
   var pList = Object.keys(perPerson).map(function(k){ return perPerson[k]; }).sort(function(a,b){ return (b.owner + b.actions) - (a.owner + a.actions); }).slice(0, 12);
   var pTbody = el('tbody');
@@ -9301,7 +9636,7 @@ function pendingResolutionsList(rows, limit){
       el('div', { class:'tc-dot', style: x.late ? 'background:var(--bad)' : '' }),
       el('div', { class:'tc-body' }, [
         el('div', { class:'tc-title', text: (x.r.title || 'بدون عنوان') }),
-        el('div', { class:'tc-meta', text: (x.owner || 'بدون مسئول') + ' · ' + labelOf(RESOLUTION_STATUS, x.r.status || 'open') + (x.due ? ' · مهلت: ' + x.due : '') + (x.late ? ' · از مهلت گذشته' : '') + ' · جلسه: ' + (x.m.title || 'بدون عنوان') })
+        el('div', { class:'tc-meta', text: (x.ownerLabel || x.owner || 'بدون مسئول') + ' · ' + labelOf(RESOLUTION_STATUS, x.r.status || 'open') + (x.due ? ' · مهلت: ' + x.due : '') + (x.late ? ' · از مهلت گذشته' : '') + ' · جلسه: ' + (x.m.title || 'بدون عنوان') })
       ])
     ]));
   });

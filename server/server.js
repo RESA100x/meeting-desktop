@@ -89,6 +89,35 @@ function nowIso() {
   return new Date().toISOString();
 }
 
+/* تاریخ شمسی امروز به شکل YYYY/MM/DD (برای ثبت در تاریخچهٔ اقدامات). */
+function todayJalaliStr(date) {
+  const d = date instanceof Date ? date : new Date();
+  const gy = d.getFullYear(), gm = d.getMonth() + 1, gd = d.getDate();
+  const gdm = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
+  let jy = gy <= 1600 ? 0 : 979;
+  const gy2 = gy <= 1600 ? gy - 621 : gy - 1600;
+  let days = (365 * gy2) + Math.floor((gy2 + 3) / 4) - Math.floor((gy2 + 99) / 100)
+    + Math.floor((gy2 + 399) / 400) - 80 + gd + gdm[gm - 1];
+  jy += 33 * Math.floor(days / 12053);
+  days %= 12053;
+  jy += 4 * Math.floor(days / 1461);
+  days %= 1461;
+  if (days > 365) {
+    jy += Math.floor((days - 1) / 365);
+    days = (days - 1) % 365;
+  }
+  let jm, jd;
+  if (days < 186) {
+    jm = 1 + Math.floor(days / 31);
+    jd = 1 + (days % 31);
+  } else {
+    jm = 7 + Math.floor((days - 186) / 30);
+    jd = 1 + ((days - 186) % 30);
+  }
+  const pad = (n) => (n < 10 ? '0' + n : String(n));
+  return jy + '/' + pad(jm) + '/' + pad(jd);
+}
+
 function openDb(cfg) {
   const dbPath = path.resolve(SERVER_DIR, cfg.dbFile);
   fs.mkdirSync(path.dirname(dbPath), { recursive: true });
@@ -1199,6 +1228,22 @@ function makeApp(cfg, db, tlsInfo) {
         const t = tombstones[m.id];
         return !t || String(m.updatedAt || '') > t;
       });
+    /* سازگاری مسئولان چندگانه: اگر کلاینت قدیمی فقط owner/ownerId فرستاده، owners ساخته شود. */
+    out.meetings.forEach((m) => {
+      if (!m || !Array.isArray(m.resolutions)) return;
+      for (const r of m.resolutions) {
+        if (!r) continue;
+        if (!Array.isArray(r.owners) || !r.owners.length) {
+          r.owners = (r.owner || r.ownerId)
+            ? [{ id: r.ownerId || '', name: String(r.owner || '').trim() }]
+            : [];
+        }
+        if (r.owners.length) {
+          r.owner = r.owners[0].name || '';
+          r.ownerId = r.owners[0].id || '';
+        }
+      }
+    });
     out.deletedMeetings = Object.keys(tombstones).map((id) => ({ id: id, at: tombstones[id] }));
     const auditById = {};
     (prev.audit || []).concat(incoming.audit || []).forEach((a) => {
@@ -1858,9 +1903,116 @@ function makeApp(cfg, db, tlsInfo) {
         return sendJson(res, 200, { person: peopleWithRelations(db, [db.prepare('SELECT * FROM people WHERE id = ?').get(personId)])[0] });
       }
       if (method === 'DELETE') {
+        db.prepare('UPDATE units SET head_person_id = NULL, updated_at = ? WHERE head_person_id = ?').run(nowIso(), personId);
         db.prepare('DELETE FROM people WHERE id = ?').run(personId);
         return sendJson(res, 200, { ok: true });
       }
+    }
+
+    /* انتقال مسئولیت همهٔ مصوبه‌های یک فرد به فرد دیگر (در همهٔ ورک‌اسپیس‌های همگام‌شده).
+       اگر toPersonId نبود، فرد از فهرست مسئولان حذف می‌شود (بدون جانشین). */
+    const transferMatch = /^\/api\/admin\/people\/(\d+)\/transfer$/.exec(pathname);
+    if (transferMatch && method === 'POST') {
+      const actor = requireRoleOrModule(req, res, ['admin'], 'hr');
+      if (!actor) return;
+      const sourceId = Number(transferMatch[1]);
+      const source = db.prepare('SELECT * FROM people WHERE id = ?').get(sourceId);
+      if (!source) return sendJson(res, 404, { error: 'فرد پیدا نشد.' });
+      const body = await readJson(req, maxBody);
+      const toId = body && body.toPersonId ? Number(body.toPersonId) : null;
+      let target = null;
+      if (toId) {
+        target = db.prepare('SELECT * FROM people WHERE id = ?').get(toId);
+        if (!target) return sendJson(res, 404, { error: 'فرد مقصد پیدا نشد.' });
+        if (target.id === sourceId) return sendJson(res, 400, { error: 'نمی‌توان مسئولیت را به خود فرد منتقل کرد.' });
+      }
+      const sourceNames = new Set();
+      sourceNames.add(normalizeName(source.full_name));
+      try {
+        for (const a of JSON.parse(source.aliases || '[]')) sourceNames.add(normalizeName(a));
+      } catch { /* ignore */ }
+      const now = nowIso();
+      const todayJ = todayJalaliStr();
+      const actorName = actor.display_name || actor.username;
+      const targetOwner = target ? { id: target.id, name: target.full_name } : null;
+      let transferred = 0;
+      let workspacesChanged = 0;
+
+      const wsRows = db.prepare('SELECT user_id, revision, payload, device_name FROM workspaces').all();
+      const updateWs = db.prepare('UPDATE workspaces SET revision = ?, payload = ?, updated_at = ?, device_name = ? WHERE user_id = ?');
+      for (const wsRow of wsRows) {
+        let data = null;
+        try { data = JSON.parse(wsRow.payload || '{}'); } catch { data = null; }
+        if (!data || !Array.isArray(data.meetings)) continue;
+        let wsTransferred = 0;
+        for (const meeting of data.meetings) {
+          if (!meeting || !Array.isArray(meeting.resolutions)) continue;
+          let meetingTouched = false;
+          for (const r of meeting.resolutions) {
+            if (!r) continue;
+            let owners = [];
+            if (Array.isArray(r.owners) && r.owners.length) {
+              owners = r.owners.map((o) => (typeof o === 'string'
+                ? { id: '', name: String(o).trim() }
+                : { id: (o && o.id) || '', name: String((o && o.name) || '').trim() }))
+                .filter((o) => o.name || o.id);
+            } else if (r.owner || r.ownerId) {
+              owners = [{ id: r.ownerId || '', name: String(r.owner || '').trim() }];
+            }
+            const legacyMatch = r.ownerId && Number(r.ownerId) === sourceId;
+            const isSource = (o) => (o.id && Number(o.id) === sourceId)
+              || (!o.id && sourceNames.has(normalizeName(o.name)))
+              || (legacyMatch && normalizeName(o.name) === normalizeName(r.owner || ''));
+            if (!owners.some(isSource) && !legacyMatch) continue;
+            const before = owners.map((o) => (o.id || '') + '|' + o.name).join(';');
+            const next = [];
+            const seen = new Set();
+            for (const o of owners) {
+              const item = isSource(o) ? targetOwner : o;
+              if (!item) continue;
+              const key = item.id ? ('id:' + item.id) : ('n:' + normalizeName(item.name));
+              if (seen.has(key)) continue;
+              seen.add(key);
+              next.push({ id: item.id || '', name: item.name || '' });
+            }
+            const after = next.map((o) => (o.id || '') + '|' + o.name).join(';');
+            if (before === after) continue;
+            r.owners = next;
+            r.owner = next.length ? next[0].name : '';
+            r.ownerId = next.length ? (next[0].id || '') : '';
+            r.history = Array.isArray(r.history) ? r.history : [];
+            r.history.push({
+              actor: actorName,
+              actorId: '',
+              date: todayJ,
+              progress: Number(r.progress) || 0,
+              note: target
+                ? ('انتقال مسئولیت از ' + source.full_name + ' به ' + target.full_name + ' توسط ' + actorName)
+                : ('حذف مسئولیت ' + source.full_name + ' توسط ' + actorName),
+            });
+            wsTransferred += 1;
+            meetingTouched = true;
+          }
+          if (meetingTouched) meeting.updatedAt = now;
+        }
+        if (wsTransferred > 0) {
+          pushWorkspaceAudit(data, 'transfer',
+            'انتقال ' + wsTransferred + ' مورد از ' + source.full_name + (target ? ' به ' + target.full_name : '') + ' توسط مدیر سیستم',
+            null, actorName, now);
+          const nextRevision = Number(wsRow.revision || 0) + 1;
+          updateWs.run(nextRevision, JSON.stringify(data), now, wsRow.device_name || '', wsRow.user_id);
+          transferred += wsTransferred;
+          workspacesChanged += 1;
+        }
+      }
+
+      if (target) {
+        db.prepare('UPDATE units SET head_person_id = ?, updated_at = ? WHERE head_person_id = ?').run(target.id, now, sourceId);
+      } else {
+        db.prepare('UPDATE units SET head_person_id = NULL, updated_at = ? WHERE head_person_id = ?').run(now, sourceId);
+      }
+
+      return sendJson(res, 200, { ok: true, transferred, workspaces: workspacesChanged });
     }
 
     /* ---------------- units & positions (سلسله مراتب چارت) ---------------- */
@@ -1966,9 +2118,22 @@ function makeApp(cfg, db, tlsInfo) {
         return sendJson(res, 200, { units: listUnits(db) });
       }
       if (method === 'DELETE') {
-        db.prepare('UPDATE people SET position_id = NULL WHERE position_id = ?').run(posId);
+        const moveToRaw = url.searchParams.get('moveTo');
+        const moveTo = moveToRaw ? Number(moveToRaw) : null;
+        let moved = 0;
+        if (moveTo && moveTo !== posId) {
+          const dest = db.prepare('SELECT id FROM unit_positions WHERE id = ?').get(moveTo);
+          if (dest) {
+            const info = db.prepare('UPDATE people SET position_id = ?, updated_at = ? WHERE position_id = ?').run(moveTo, nowIso(), posId);
+            moved = Number(info.changes || 0);
+          } else {
+            db.prepare('UPDATE people SET position_id = NULL WHERE position_id = ?').run(posId);
+          }
+        } else {
+          db.prepare('UPDATE people SET position_id = NULL WHERE position_id = ?').run(posId);
+        }
         db.prepare('DELETE FROM unit_positions WHERE id = ?').run(posId);
-        return sendJson(res, 200, { ok: true, units: listUnits(db) });
+        return sendJson(res, 200, { ok: true, moved, units: listUnits(db) });
       }
     }
 

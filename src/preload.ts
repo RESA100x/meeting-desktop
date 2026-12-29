@@ -61,6 +61,8 @@ const api: Record<string, (...args: any[]) => any> = {
   adminPersonCreate: (payload: any) => ipcRenderer.invoke('admin-person-create', payload),
   adminPersonUpdate: (id: number, patch: any) => ipcRenderer.invoke('admin-person-update', { id, patch }),
   adminPersonDelete: (id: number) => ipcRenderer.invoke('admin-person-delete', { id }),
+  adminPersonTransfer: (id: number, toPersonId: number | null) =>
+    ipcRenderer.invoke('admin-person-transfer', { id, toPersonId }),
   adminPersonMerge: (id: number, payload: { sourceId?: number; alias?: string }) =>
     ipcRenderer.invoke('admin-person-merge', { id, ...payload }),
   adminRequestApprove: (id: number) => ipcRenderer.invoke('admin-request-approve', { id }),
@@ -70,7 +72,8 @@ const api: Record<string, (...args: any[]) => any> = {
   adminUnitDelete: (id: number) => ipcRenderer.invoke('admin-unit-delete', { id }),
   adminPositionCreate: (unitId: number, title: string) => ipcRenderer.invoke('admin-position-create', { unitId, title }),
   adminPositionUpdate: (id: number, patch: any) => ipcRenderer.invoke('admin-position-update', { id, patch }),
-  adminPositionDelete: (id: number) => ipcRenderer.invoke('admin-position-delete', { id }),
+  adminPositionDelete: (id: number, moveToPositionId?: number | null) =>
+    ipcRenderer.invoke('admin-position-delete', { id, moveToPositionId }),
   adminPersonAccount: (payload: { id: number; username: string; password: string; role: string }) =>
     ipcRenderer.invoke('admin-person-account', payload),
   onUpdateProgress: (func: (progress: { percent: number; transferred: number; total: number }) => void) => {

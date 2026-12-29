@@ -1465,6 +1465,13 @@ ipcMain.handle('admin-person-delete', async (_event, payload: { id: number }) =>
   return { ok: true };
 });
 
+ipcMain.handle('admin-person-transfer', async (_event, payload: { id: number; toPersonId?: number | null }) => {
+  const body: any = { toPersonId: payload.toPersonId ? Number(payload.toPersonId) : null };
+  const resp = await serverRequest('POST', '/api/admin/people/' + payload.id + '/transfer', body);
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  return resp.data;
+});
+
 ipcMain.handle('admin-person-merge', async (_event, payload: { id: number; sourceId?: number; alias?: string }) => {
   const body: any = {};
   if (payload.sourceId !== undefined) body.sourceId = payload.sourceId;
@@ -1516,8 +1523,9 @@ ipcMain.handle('admin-position-update', async (_event, payload: { id: number; pa
   return resp.data;
 });
 
-ipcMain.handle('admin-position-delete', async (_event, payload: { id: number }) => {
-  const resp = await serverRequest('DELETE', '/api/admin/positions/' + payload.id);
+ipcMain.handle('admin-position-delete', async (_event, payload: { id: number; moveToPositionId?: number | null }) => {
+  const query = payload.moveToPositionId ? ('?moveTo=' + Number(payload.moveToPositionId)) : '';
+  const resp = await serverRequest('DELETE', '/api/admin/positions/' + payload.id + query);
   if (!resp.ok) throw new Error(serverErrorText(resp));
   return resp.data;
 });
