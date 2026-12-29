@@ -1263,7 +1263,7 @@
 var PERSIAN_MONTHS = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور',
                      'مهر','آبان','آذر','دی','بهمن','اسفند'];
 var PERSIAN_WEEKDAYS = ['ش','ی','د','س','چ','پ','ج'];
-var APP_VERSION = '2.11.4';
+var APP_VERSION = '2.11.5';
 
 var MEETING_STATUS = [
   ['planned','برنامه‌ریزی‌شده'],
@@ -1904,6 +1904,29 @@ function canonicalAudit(list){
   return (list||[]).slice().sort(function(a,b){
     return cmpStr(b&&b.at, a&&a.at) || cmpStr(a&&a.id, b&&b.id);
   }).slice(0, 300);
+}
+
+/* ---- «اثر انگشت محتوایی» ورک‌اسپیس ----
+   تشخیص این‌که ادغام سرور واقعاً چیزی به نسخهٔ محلی اضافه/عوض کرده یا نه.
+   مقایسه بر پایهٔ محتواست و ترتیب آرایه‌ها و ترتیب کلیدهای اشیاء را نادیده
+   می‌گیرد؛ سرورهای قدیمی (۱٫۱۴) هنگام هر ارسال فقط ترتیب آرایه را عوض
+   می‌کردند و همین باعث تکرار بی‌پایان پیام «تغییرات مدیر سیستم …» می‌شد. */
+function stableJsonValue(v){
+  if(v === null || typeof v !== 'object') return JSON.stringify(v);
+  if(Array.isArray(v)) return '[' + v.map(stableJsonValue).join(',') + ']';
+  return '{' + Object.keys(v).sort().map(function(k){
+    return JSON.stringify(k) + ':' + stableJsonValue(v[k]);
+  }).join(',') + '}';
+}
+function payloadContentSignature(p){
+  p = p || {};
+  return stableJsonValue({
+    t: p.companyTitle == null ? '' : p.companyTitle,
+    n: (p.meetings || []).length,
+    m: (p.meetings || []).map(stableJsonValue).sort(),
+    d: (p.deletedMeetings || []).map(stableJsonValue).sort(),
+    a: (p.audit || []).map(stableJsonValue).sort()
+  });
 }
 
 function buildPayload(){
@@ -5819,9 +5842,17 @@ async function pushToServer(){
   }
   if(result && result.merged && result.server && result.server.data){
     /* سرور نسخهٔ خودش را با نسخهٔ ما ادغام کرده است (ویرایش/حذف/بازگشایی مدیر سیستم) */
+    var sigBefore = payloadContentSignature(buildPayload());
     applyServerData(mergeWorkspaceData(buildPayload(), result.server.data));
     await saveToStorage();
-    toast('تغییرات مدیر سیستم روی صورت‌جلسه‌های شما اعمال شد.', 'warn');
+    /* پیام فقط وقتی نشان داده می‌شود که محتوای محلی واقعاً عوض شده باشد؛ اگر سرور
+       فقط ترتیب آرایه را عوض کرده باشد (سرور قدیمی)، پیام تکرار نمی‌شود. */
+    if(payloadContentSignature(buildPayload()) !== sigBefore){
+      toast('تغییرات مدیر سیستم روی صورت‌جلسه‌های شما اعمال شد.', 'warn');
+    }
+    /* سرور همین الان دادهٔ ما را پذیرفته (revision بالا رفته) و نسخهٔ ادغام‌شده را
+       هم داریم؛ پس چیزی برای ارسال نمانده و نشان «در انتظار ارسال» پاک می‌شود. */
+    try{ await window.electronAPI.syncMarkClean(); }catch(e){}
     await refreshSyncStatus();
     return;
   }
