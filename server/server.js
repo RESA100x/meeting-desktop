@@ -200,6 +200,7 @@ function openDb(cfg) {
   ensureColumn(db, 'people', 'unit_id', 'unit_id INTEGER');
   ensureColumn(db, 'people', 'position_id', 'position_id INTEGER');
   ensureColumn(db, 'people', 'user_id', 'user_id INTEGER');
+  ensureColumn(db, 'units', 'parent_id', 'parent_id INTEGER');
   ensureColumn(db, 'phonebook', 'birth_date', "birth_date TEXT NOT NULL DEFAULT ''");
   ensureColumn(db, 'phonebook', 'dates', "dates TEXT NOT NULL DEFAULT '[]'");
   seedPeople(db);
@@ -652,6 +653,8 @@ function listUnits(db) {
     id: u.id,
     name: u.name,
     active: Boolean(u.active),
+    parentId: u.parent_id || null,
+    parentName: u.parent_id ? ((units.find((x) => x.id === u.parent_id) || {}).name || '') : '',
     headPersonId: u.head_person_id || null,
     headPersonName: u.head_person_id ? (nameById.get(u.head_person_id) || '') : '',
     positions: positions.filter((p) => p.unit_id === u.id).map((p) => ({
@@ -679,6 +682,18 @@ function peopleWithRelations(db, rows) {
     p.userRole = usr ? usr.role : '';
     return p;
   });
+}
+
+/* آیا unitId جدّ (بالادستی) candidateId است؟ برای جلوگیری از چرخه در سلسله‌مراتب واحدها. */
+function unitIsAncestorOf(db, unitId, candidateId) {
+  let cur = candidateId;
+  let guard = 0;
+  while (cur && guard++ < 200) {
+    if (cur === unitId) return true;
+    const row = db.prepare('SELECT parent_id FROM units WHERE id = ?').get(cur);
+    cur = row ? row.parent_id : null;
+  }
+  return false;
 }
 
 function publicPersonRequest(row) {
@@ -1858,9 +1873,14 @@ function makeApp(cfg, db, tlsInfo) {
       if (!name) return sendJson(res, 400, { error: 'نام واحد لازم است.' });
       const dup = db.prepare('SELECT id FROM units WHERE lower(name) = lower(?)').get(name);
       if (dup) return sendJson(res, 409, { error: 'واحدی با این نام وجود دارد.' });
+      let parentId = body.parentId ? Number(body.parentId) : null;
+      if (parentId) {
+        const parent = db.prepare('SELECT id FROM units WHERE id = ?').get(parentId);
+        if (!parent) parentId = null;
+      }
       const ts = nowIso();
-      const info = db.prepare('INSERT INTO units (name, head_person_id, active, created_at, updated_at) VALUES (?, ?, 1, ?, ?)')
-        .run(name, body.headPersonId ? Number(body.headPersonId) : null, ts, ts);
+      const info = db.prepare('INSERT INTO units (name, head_person_id, parent_id, active, created_at, updated_at) VALUES (?, ?, ?, 1, ?, ?)')
+        .run(name, body.headPersonId ? Number(body.headPersonId) : null, parentId, ts, ts);
       return sendJson(res, 201, { units: listUnits(db), unitId: info.lastInsertRowid });
     }
 
@@ -1881,6 +1901,18 @@ function makeApp(cfg, db, tlsInfo) {
           updates.push('name = ?'); params.push(name);
         }
         if (body.headPersonId !== undefined) { updates.push('head_person_id = ?'); params.push(body.headPersonId ? Number(body.headPersonId) : null); }
+        if (body.parentId !== undefined) {
+          const parentId = body.parentId ? Number(body.parentId) : null;
+          if (parentId) {
+            if (parentId === unitId) return sendJson(res, 400, { error: 'یک واحد نمی‌تواند واحد بالادستی خودش باشد.' });
+            const parent = db.prepare('SELECT id FROM units WHERE id = ?').get(parentId);
+            if (!parent) return sendJson(res, 404, { error: 'واحد بالادستی پیدا نشد.' });
+            if (unitIsAncestorOf(db, unitId, parentId)) {
+              return sendJson(res, 400, { error: 'این واحد در زیرمجموعهٔ همان واحد است؛ سلسله‌مراتب چرخه‌ای می‌شود.' });
+            }
+          }
+          updates.push('parent_id = ?'); params.push(parentId);
+        }
         if (body.active !== undefined) { updates.push('active = ?'); params.push(body.active ? 1 : 0); }
         if (!updates.length) return sendJson(res, 400, { error: 'چیزی برای تغییر ارسال نشد.' });
         updates.push('updated_at = ?'); params.push(nowIso(), unitId);
@@ -1888,6 +1920,7 @@ function makeApp(cfg, db, tlsInfo) {
         return sendJson(res, 200, { units: listUnits(db) });
       }
       if (method === 'DELETE') {
+        db.prepare('UPDATE units SET parent_id = NULL WHERE parent_id = ?').run(unitId);
         db.prepare('UPDATE people SET unit_id = NULL, position_id = NULL WHERE unit_id = ?').run(unitId);
         db.prepare('DELETE FROM unit_positions WHERE unit_id = ?').run(unitId);
         db.prepare('DELETE FROM units WHERE id = ?').run(unitId);
