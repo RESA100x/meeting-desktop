@@ -1394,13 +1394,20 @@ function makeApp(cfg, db, tlsInfo) {
       });
     }
 
-    /* فونت‌های پنل مدیریت (همراه سرور بسته‌بندی می‌شوند تا روی هر سیستمی درست دیده شود). */
+    /* دارایی‌های پنل مدیریت: فونت‌ها + قالب چاپ مشترک (همراه سرور بسته‌بندی می‌شوند
+       تا روی هر سیستمی و در همهٔ کاربران یکسان دیده شوند). */
     if (method === 'GET' && pathname.indexOf('/admin-assets/') === 0) {
       const assetName = pathname.slice('/admin-assets/'.length);
       if (!/^[A-Za-z0-9._-]+$/.test(assetName)) return sendText(res, 400, 'bad request');
+      const shared = { 'print-doc.js': 'application/javascript; charset=utf-8' };
+      const candidates = shared[assetName]
+        ? [path.join(SERVER_DIR, assetName)]
+        : [path.join(SERVER_DIR, 'fonts', assetName)];
       try {
-        const buf = fs.readFileSync(path.join(SERVER_DIR, 'fonts', assetName));
-        const type = /\.woff2$/i.test(assetName) ? 'font/woff2' : 'application/octet-stream';
+        const buf = fs.readFileSync(candidates[0]);
+        const type = shared[assetName]
+          ? shared[assetName]
+          : (/\.woff2$/i.test(assetName) ? 'font/woff2' : 'application/octet-stream');
         return sendBinary(res, 200, buf, type);
       } catch {
         return sendText(res, 404, 'not found');

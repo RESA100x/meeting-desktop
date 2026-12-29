@@ -165,6 +165,9 @@
 </div>
 <div id="meeting-edit" class="hidden"></div>
 
+<!-- قالب چاپ صورت‌جلسه (تک‌منبع مشترک با برنامهٔ دسکتاپ و فایل‌های خروجی) -->
+<script src="/admin-assets/print-doc.js"></script>
+
 <script>
 (function(){
 'use strict';
@@ -559,7 +562,11 @@ function renderMeetingsCard(){
           '</td>'
         : '') +
       '</tr>' +
-      '<tr class="m-detail hidden"><td colspan="' + headers.length + '" style="background:#f8f9fc">' + meetingDetailHtml(x) + '</td></tr>';
+      '<tr class="m-detail hidden"><td colspan="' + headers.length + '" style="background:#f8f9fc">' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">' +
+          '<button type="button" class="mini" data-mp="' + i + '" title="پیش‌نمایش و چاپ صورت‌جلسه">🖨 چاپ / پیش‌نمایش</button>' +
+          '<button type="button" class="mini" data-ms="' + i + '" title="ذخیرهٔ فایل صورت‌جلسه روی این سیستم">💾 ذخیرهٔ فایل صورت‌جلسه</button>' +
+        '</div>' + meetingDetailHtml(x) + '</td></tr>';
   }).join('');
 }
 
@@ -588,6 +595,50 @@ function adminMeetingReopen(row){
   api('/api/admin/workspaces/' + row.ws.userId + '/meetings/' + encodeURIComponent(row.m.id) + '/reopen', { method:'POST', body:{} })
     .then(function(){ return reloadWorkspaces('صورت‌جلسه برای ویرایش بازگشایی شد.'); })
     .catch(function(err){ alert('بازگشایی صورت‌جلسه ناموفق بود: ' + err.message); });
+}
+
+/* ---- چاپ و ذخیرهٔ فایل صورت‌جلسهٔ کاربران با قالب مشترک (server/print-doc.js) ---- */
+function meetingArchiveName(row){
+  var m = row.m;
+  var date = dateKey(m.date);
+  return [date ? date.replace(/\//g,'-') : 'بدون تاریخ',
+    'جلسه ' + (m.number || 'بدون شماره'), m.title || 'بدون عنوان'].join(' - ')
+    .replace(/[<>:"/\\|?*\x00-\x1f]/g,'-').slice(0,85).replace(/[.\s]+$/,'') + '.html';
+}
+
+function buildMeetingArchive(row){
+  if(typeof RezvanPrint === 'undefined' || !RezvanPrint) return '';
+  var m = row.m, data = row.ws.data || {};
+  var ws = { companyTitle: data.companyTitle || '', meetingTypes: data.meetingTypes || [] };
+  var type = null;
+  (ws.meetingTypes || []).forEach(function(t){ if(t && t.id === m.meetingTypeId) type = t; });
+  var payload = {
+    format: 'resa-meeting-minutes', version: 4, exportedAt: new Date().toISOString(),
+    companyTitle: ws.companyTitle, contacts: data.contacts || [],
+    meetingTypes: type ? [type] : [], meetings: [m]
+  };
+  return RezvanPrint.document(m, ws, { embeddedJson: JSON.stringify(payload) });
+}
+
+function adminMeetingPrint(row){
+  var html = buildMeetingArchive(row);
+  if(!html){ alert('قالب چاپ بارگیری نشد؛ صفحه را دوباره باز کنید.'); return; }
+  var url = URL.createObjectURL(new Blob([html], { type:'text/html;charset=utf-8' }));
+  var w = window.open(url, '_blank');
+  if(!w) alert('باز کردن پنجرهٔ پیش‌نمایش ناموفق بود (شاید مسدودکنندهٔ پنجرهٔ بازشو فعال است).');
+  setTimeout(function(){ try{ URL.revokeObjectURL(url); }catch(e){} }, 60000);
+}
+
+function adminMeetingSave(row){
+  var html = buildMeetingArchive(row);
+  if(!html){ alert('قالب چاپ بارگیری نشد؛ صفحه را دوباره باز کنید.'); return; }
+  var url = URL.createObjectURL(new Blob([html], { type:'text/html;charset=utf-8' }));
+  var a = document.createElement('a');
+  a.href = url; a.download = meetingArchiveName(row);
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(function(){ try{ URL.revokeObjectURL(url); }catch(e){} }, 4000);
 }
 
 function editFieldHtml(label, id, value){
@@ -862,6 +913,18 @@ $('#meetings-table').addEventListener('click', function(e){
     if(act === 'delete') adminMeetingDelete(row);
     else if(act === 'reopen') adminMeetingReopen(row);
     else if(act === 'edit') openMeetingEdit(row);
+    return;
+  }
+  var pr = e.target && e.target.closest ? e.target.closest('button[data-mp]') : null;
+  if(pr){
+    var rp = lastMeetingRows[Number(pr.getAttribute('data-mp'))];
+    if(rp) adminMeetingPrint(rp);
+    return;
+  }
+  var sv = e.target && e.target.closest ? e.target.closest('button[data-ms]') : null;
+  if(sv){
+    var rs = lastMeetingRows[Number(sv.getAttribute('data-ms'))];
+    if(rs) adminMeetingSave(rs);
     return;
   }
   var tr = e.target && e.target.closest ? e.target.closest('tr.m-row') : null;
