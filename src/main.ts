@@ -60,6 +60,19 @@ async function reloadDatabase(): Promise<void> {
   await dbReady;
 }
 
+/* پروفایل تازه (مثلاً نخستین ورود یک حساب روی این سیستم) تا زمانی که چیزی ذخیره
+   نشود فایل دیتابیس ندارد؛ در آن حالت در ورودهای بعدی همین حساب دوباره سؤال
+   «دادهٔ آفلاین این سیستم مال شماست؟» تکرار می‌شد. پس بلافاصله بعد از ورود، فایل
+   دیتابیسِ همان حساب را می‌سازیم تا تصمیم کاربر یک‌بار برای همیشه ثبت شود. */
+function persistDbIfMissing(): void {
+  try {
+    const dbPath = getDbPath();
+    if (!fs.existsSync(dbPath) && sqlDb) saveDbToFile();
+  } catch {
+    /* ignore */
+  }
+}
+
 function peopleCachePath(): string {
   return path.join(getDataDir(), 'people-cache.json');
 }
@@ -1058,6 +1071,7 @@ ipcMain.handle('sync-login', async (_event, { serverUrl, username, password, imp
     writeSavedLogin(username, password, offlineCfg.serverUrl, remember !== false);
     await ensureUserDb(username, importOffline);
     await reloadDatabase();
+    persistDbIfMissing();
     return syncStatus();
   }
   if (!resp.ok) {
@@ -1087,6 +1101,7 @@ ipcMain.handle('sync-login', async (_event, { serverUrl, username, password, imp
   writeSavedLogin(next.user!.username, password, next.serverUrl, remember !== false);
   await ensureUserDb(next.user!.username, importOffline);
   await reloadDatabase();
+  persistDbIfMissing();
   return syncStatus();
 });
 
