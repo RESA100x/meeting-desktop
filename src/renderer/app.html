@@ -1197,7 +1197,7 @@
 var PERSIAN_MONTHS = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور',
                      'مهر','آبان','آذر','دی','بهمن','اسفند'];
 var PERSIAN_WEEKDAYS = ['ش','ی','د','س','چ','پ','ج'];
-var APP_VERSION = '2.10.8';
+var APP_VERSION = '2.10.9';
 
 var MEETING_STATUS = [
   ['planned','برنامه‌ریزی‌شده'],
@@ -1367,6 +1367,25 @@ function debounce(fn,ms){
     clearTimeout(t);
     t = setTimeout(function(){ fn.apply(s,a); }, ms);
   };
+}
+
+/* دیالوگ‌های بومی confirm/alert در Electron روی ویندوز بعد از بسته‌شدن،
+   فوکوس کیبورد را به پنجره برنمی‌گردانند و کاربر تا کلیک دوباره روی پنجره
+   نمی‌تواند در هیچ فیلدی تایپ کند. این دو پوشش، بعد از بستن دیالوگ، از
+   فرآیند اصلی می‌خواهند پنجره را دوباره فوکوس کند. */
+function refocusWindow(){
+  try{
+    if(window.electronAPI && window.electronAPI.windowRefocus) window.electronAPI.windowRefocus();
+  }catch(e){ /* ignore */ }
+}
+function uiConfirm(message){
+  var r = window.confirm(message);
+  refocusWindow();
+  return r;
+}
+function uiAlert(message){
+  window.alert(message);
+  refocusWindow();
 }
 
 /* ============================================================
@@ -2574,7 +2593,7 @@ function openAddPhoneModal(entry){
 
 function deletePhonebookEntry(entry){
   if(!requirePhonebookOnline()) return;
-  if(!confirm('مخاطب «' + entry.name + '» از دفتر تلفن حذف شود؟ این کار برای همهٔ کاربران اعمال می‌شود.')) return;
+  if(!uiConfirm('مخاطب «' + entry.name + '» از دفتر تلفن حذف شود؟ این کار برای همهٔ کاربران اعمال می‌شود.')) return;
   window.electronAPI.phonebookDelete(entry.id).then(function(res){
     applyPhonebookList(res);
     toast('مخاطب حذف شد.', 'ok');
@@ -3483,7 +3502,7 @@ function buildEditor(m){
   if(canDeleteMeeting(m)){
     toolbar.appendChild(el('button', { type:'button', class:'danger', text:'حذف',
       onclick: function(){
-        if(!confirm('این جلسه حذف شود؟')) return;
+        if(!uiConfirm('این جلسه حذف شود؟')) return;
         deleteMeetingById(m);
       } }));
   }
@@ -3867,7 +3886,7 @@ function buildResolutionItem(m, rs, idx, rerender){
     headChildren.push(el('button', {
       type:'button', class:'icon-btn danger', text:'×',
       onclick: function(){
-        if(!confirm('این مصوبه حذف شود؟')) return;
+        if(!uiConfirm('این مصوبه حذف شود؟')) return;
         m.resolutions.splice(idx, 1); saveToStorage(); rerender();
       }
     }));
@@ -4007,7 +4026,7 @@ function buildResolutionItem(m, rs, idx, rerender){
     style:'padding:6px 12px;font-size:12px',
     onclick: function(){
       if(!newActor.value.trim() || !newNote.value.trim() || !dateKey(newDate.value)){
-        alert('تاریخ معتبر، نام انجام‌دهنده و شرح اقدام را وارد کنید.'); return;
+        uiAlert('تاریخ معتبر، نام انجام‌دهنده و شرح اقدام را وارد کنید.'); return;
       }
       openHistories.add(historyKey);
       rs.history.push({
@@ -4337,7 +4356,7 @@ function buildMeetingTypeEditor(type, idx, refresh){
     titleRowChildren.push(el('button', {
       type:'button', class:'ghost danger', text:'حذف نوع',
       onclick: function(){
-        if(!confirm('این نوع جلسه حذف شود؟')) return;
+        if(!uiConfirm('این نوع جلسه حذف شود؟')) return;
         state.meetingTypes.splice(idx, 1);
         saveToStorage(); refresh();
       }
@@ -4523,7 +4542,7 @@ function buildDataCard(){
     body.appendChild(el('div', { style:'margin-top:14px;padding-top:12px;border-top:1px dashed var(--line)' }, [
       el('button', { type:'button', class:'danger', text:'🗑 پاک کردن همه‌چیز',
         onclick: function(){
-          if(!confirm('همهٔ جلسات، مخاطبین و انواع جلسه حذف شوند؟')) return;
+          if(!uiConfirm('همهٔ جلسات، مخاطبین و انواع جلسه حذف شوند؟')) return;
           state.deletedMeetings = (state.deletedMeetings || []).concat(state.meetings.map(function(x){ return { id: x.id, at: new Date().toISOString() }; }));
           state.meetings = [];
           state.meetingTypes = [];
@@ -4551,12 +4570,12 @@ function restoreBackup(file){
     var payload = null;
     try{ payload = JSON.parse(String(reader.result || '')); }catch(e){ payload = null; }
     if(!payload || payload.format !== 'resa-meeting-minutes' || !Array.isArray(payload.meetings)){
-      alert('فایل بکاپ معتبر نیست.'); return;
+      uiAlert('فایل بکاپ معتبر نیست.'); return;
     }
     var msg = 'بازگردانی بکاپ، همهٔ داده‌های فعلی این سیستم را با محتوای بکاپ جایگزین می‌کند.';
     if(syncState.loggedIn) msg += '\n\nتوجه: به سرور متصل هستید؛ پس از بازگردانی، داده‌های workspace شما روی سرور هم جایگزین می‌شود.';
     msg += '\n\nادامه می‌دهید؟';
-    if(!confirm(msg)) return;
+    if(!uiConfirm(msg)) return;
     state.companyTitle = payload.companyTitle || state.companyTitle;
     state.contacts = Array.isArray(payload.contacts) ? payload.contacts : [];
     state.meetingTypes = Array.isArray(payload.meetingTypes) ? payload.meetingTypes : [];
@@ -4568,7 +4587,7 @@ function restoreBackup(file){
     renderContacts();
     var saved = await saveToStorage();
     render();
-    alert(saved ? '✅ بکاپ بازگردانی شد.' : 'بکاپ بارگذاری شد ولی ذخیره نشد.');
+    uiAlert(saved ? '✅ بکاپ بازگردانی شد.' : 'بکاپ بارگذاری شد ولی ذخیره نشد.');
     if(saved) toast('بکاپ بازگردانی شد.', 'ok');
   };
   reader.readAsText(file, 'utf-8');
@@ -4975,7 +4994,7 @@ function chooseHistory(buttonText, action){
 }
 function exportCurrent(){
   var m = currentMeeting();
-  if(!m){ alert('جلسه‌ای برای خروجی انتخاب نشده.'); return; }
+  if(!m){ uiAlert('جلسه‌ای برای خروجی انتخاب نشده.'); return; }
   chooseHistory('انتخاب محل ذخیره', async function(include){
     var date = dateKey(m.date);
     var filename = [date ? date.replace(/\//g,'-') : 'بدون تاریخ',
@@ -4985,7 +5004,7 @@ function exportCurrent(){
     try{
       var result = await window.electronAPI.saveFile(filename, html);
       if(!result.saved) return;
-    }catch(e){alert('فایل ذخیره نشد. ' + (e && e.message ? e.message : String(e)));}
+    }catch(e){uiAlert('فایل ذخیره نشد. ' + (e && e.message ? e.message : String(e)));}
   });
 }
 
@@ -5002,12 +5021,12 @@ function exportBackup(){
   };
   window.electronAPI.backupJson(payload).then(function(result){
     if(!result.saved){
-      alert('پشتیبان ذخیره نشد.');
+      uiAlert('پشتیبان ذخیره نشد.');
     } else {
       toast('پشتیبان با موفقیت ذخیره شد.', 'ok');
     }
   }).catch(function(e){
-    alert('خطا در ذخیره پشتیبان: ' + (e && e.message ? e.message : String(e)));
+    uiAlert('خطا در ذخیره پشتیبان: ' + (e && e.message ? e.message : String(e)));
   });
 }
 
@@ -5029,10 +5048,10 @@ function importFile(file){
     }catch(e){ payload = null; }
     if(!payload || payload.format !== 'resa-meeting-minutes' || !Array.isArray(payload.meetings) ||
         !payload.meetings.every(function(m){return m && typeof m.id === 'string';})){
-      alert('فایل پشتیبان معتبر رضوان نیست.'); return;
+      uiAlert('فایل پشتیبان معتبر رضوان نیست.'); return;
     }
     if(payload.meetings.some(function(m){return state.meetings.some(function(x){return x.id === m.id;});}) &&
-        !confirm('برخی جلسات از قبل وجود دارند. با ورود فایل، اطلاعات آن جلسات جایگزین می‌شود. ادامه می‌دهید؟')) return;
+        !uiConfirm('برخی جلسات از قبل وجود دارند. با ورود فایل، اطلاعات آن جلسات جایگزین می‌شود. ادامه می‌دهید؟')) return;
 
     if(typeof payload.companyTitle === 'string' && !state.meetings.length){
       state.companyTitle = payload.companyTitle;
@@ -5071,7 +5090,7 @@ function importFile(file){
 
     var saved = await saveToStorage();
     render();
-    if(saved) alert(added ? '✅ ' + added + ' جلسه اضافه شد.' : '✅ اطلاعات فایل وارد شد.');
+    if(saved) uiAlert(added ? '✅ ' + added + ' جلسه اضافه شد.' : '✅ اطلاعات فایل وارد شد.');
     if(saved) toast(added ? added + ' جلسه از فایل اضافه شد.' : 'اطلاعات فایل وارد شد.', 'ok');
   };
   reader.readAsText(file, 'utf-8');
@@ -5082,7 +5101,7 @@ function importFile(file){
    ============================================================ */
 function printCurrent(){
   var m = currentMeeting();
-  if(!m){ alert('جلسه‌ای برای چاپ انتخاب نشده.'); return; }
+  if(!m){ uiAlert('جلسه‌ای برای چاپ انتخاب نشده.'); return; }
   chooseHistory('ادامه به چاپ', function(include){ renderPrint(m, include); window.print(); });
 }
 function renderPrint(m, include){
@@ -5176,7 +5195,7 @@ function canEditMeeting(m){ return !isLockedMeeting(m); }
 function canDeleteMeeting(m){ return !!m && (!isLockedMeeting(m) || isAdminUser()); }
 
 function finalizeMeeting(m){
-  if(!confirm('با «نهایی و ابلاغ»، این صورت‌جلسه بسته می‌شود و دیگر قابل ویرایش یا حذف نیست؛ فقط ثبت اقدام (تاریخچه) امکان‌پذیر خواهد بود. ادامه می‌دهید؟')) return;
+  if(!uiConfirm('با «نهایی و ابلاغ»، این صورت‌جلسه بسته می‌شود و دیگر قابل ویرایش یا حذف نیست؛ فقط ثبت اقدام (تاریخچه) امکان‌پذیر خواهد بود. ادامه می‌دهید؟')) return;
   m.locked = true;
   m.lockedAt = new Date().toISOString();
   m.lockedBy = currentActorName();
@@ -5189,8 +5208,8 @@ function finalizeMeeting(m){
 }
 
 function reopenMeeting(m){
-  if(!isAdminUser()){ alert('بازگشایی صورت‌جلسه فقط توسط مدیر سیستم امکان‌پذیر است.'); return; }
-  if(!confirm('این صورت‌جلسه برای ویرایش بازگشایی شود؟ این رویداد در گزارش مدیر ثبت می‌شود.')) return;
+  if(!isAdminUser()){ uiAlert('بازگشایی صورت‌جلسه فقط توسط مدیر سیستم امکان‌پذیر است.'); return; }
+  if(!uiConfirm('این صورت‌جلسه برای ویرایش بازگشایی شود؟ این رویداد در گزارش مدیر ثبت می‌شود.')) return;
   m.locked = false;
   pushAudit('reopen', 'بازگشایی صورت‌جلسه برای ویرایش: ' + (m.title || 'بدون عنوان'), { meetingId: m.id });
   saveToStorage(); render();
@@ -5777,7 +5796,7 @@ function buildTlsSecurityCard(resolveUrl){
       await refreshSyncStatus();
       toast('پین گواهی حذف شد.', 'warn');
       renderSettings();
-    }catch(e){ alert('حذف پین ناموفق بود: ' + errText(e)); }
+    }catch(e){ uiAlert('حذف پین ناموفق بود: ' + errText(e)); }
   });
 
   body.appendChild(el('div', { style:'margin-bottom:4px' }, [probeBtn]));
@@ -5849,7 +5868,7 @@ function buildServerCard(){
             ])
           ])]));
           modalLayer.classList.remove('hidden');
-        }catch(e){ alert('دریافت ناموفق بود: ' + (e && e.message ? e.message : String(e))); }
+        }catch(e){ uiAlert('دریافت ناموفق بود: ' + (e && e.message ? e.message : String(e))); }
       } }),
       el('button', { type:'button', text:'تغییر رمز', onclick: function(){ openChangePasswordModal(); } }),
       el('button', { type:'button', class:'danger', text:'خروج از حساب', onclick: async function(){
@@ -6088,7 +6107,7 @@ function adminActionError(e){
 
 function adminRequireOnline(){
   if(syncState.online) return true;
-  alert('این عملیات روی دادهٔ کاربران روی سرور انجام می‌شود؛ ابتدا به سرور متصل شوید.');
+  uiAlert('این عملیات روی دادهٔ کاربران روی سرور انجام می‌شود؛ ابتدا به سرور متصل شوید.');
   return false;
 }
 
@@ -6105,24 +6124,24 @@ async function reloadAdminWorkspaces(){
 function adminDeleteMeetingRow(x){
   if(!adminRequireOnline()) return;
   var who = x.ws.displayName || x.ws.username || '';
-  if(!confirm('صورت‌جلسه «' + (x.m.title || 'بدون عنوان') + '» از حساب ' + who +
+  if(!uiConfirm('صورت‌جلسه «' + (x.m.title || 'بدون عنوان') + '» از حساب ' + who +
     ' روی سرور حذف شود؟\nدادهٔ کاربر در همگام‌سازی بعدی هم حذف می‌شود. این کار قابل بازگشت نیست.')) return;
   window.electronAPI.adminMeetingDelete(x.ws.userId, x.m.id).then(function(){
     toast('صورت‌جلسه روی سرور حذف شد.', 'bad');
     reloadAdminWorkspaces();
   }).catch(function(e){
-    alert('حذف صورت‌جلسه ناموفق بود: ' + adminActionError(e));
+    uiAlert('حذف صورت‌جلسه ناموفق بود: ' + adminActionError(e));
   });
 }
 
 function adminReopenMeetingRow(x){
   if(!adminRequireOnline()) return;
-  if(!confirm('صورت‌جلسه «' + (x.m.title || 'بدون عنوان') + '» برای ویرایش بازگشایی شود؟\nاین رویداد در گزارش مدیر ثبت می‌شود.')) return;
+  if(!uiConfirm('صورت‌جلسه «' + (x.m.title || 'بدون عنوان') + '» برای ویرایش بازگشایی شود؟\nاین رویداد در گزارش مدیر ثبت می‌شود.')) return;
   window.electronAPI.adminMeetingReopen(x.ws.userId, x.m.id).then(function(){
     toast('صورت‌جلسه برای ویرایش بازگشایی شد.', 'warn');
     reloadAdminWorkspaces();
   }).catch(function(e){
-    alert('بازگشایی صورت‌جلسه ناموفق بود: ' + adminActionError(e));
+    uiAlert('بازگشایی صورت‌جلسه ناموفق بود: ' + adminActionError(e));
   });
 }
 
@@ -6392,7 +6411,7 @@ async function waitForServerRestart(timeoutMs){
 }
 
 async function applyServerUpdate(){
-  if(!confirm('سرور به نسخهٔ جدید به‌روزرسانی و راه‌اندازی مجدد شود؟')) return;
+  if(!uiConfirm('سرور به نسخهٔ جدید به‌روزرسانی و راه‌اندازی مجدد شود؟')) return;
   serverUpdateState.busy = true;
   serverUpdateState.error = '';
   serverUpdateState.message = 'در حال دریافت و نصب به‌روزرسانی سرور…';
@@ -7723,11 +7742,11 @@ function renderAdminPeople(){
         var act = el('td', { style:'white-space:nowrap' });
         act.appendChild(el('button', { class:'ghost', text:'تأیید', onclick: async function(){
           try{ await window.electronAPI.adminRequestApprove(rq.id); loadAdminData(); }
-          catch(e){ alert('خطا: ' + (e && e.message ? e.message : String(e))); }
+          catch(e){ uiAlert('خطا: ' + (e && e.message ? e.message : String(e))); }
         } }));
         act.appendChild(el('button', { class:'ghost danger', text:'رد', onclick: async function(){
           try{ await window.electronAPI.adminRequestReject(rq.id); loadAdminData(); }
-          catch(e){ alert('خطا: ' + (e && e.message ? e.message : String(e))); }
+          catch(e){ uiAlert('خطا: ' + (e && e.message ? e.message : String(e))); }
         } }));
         cells.push(act);
       }
@@ -7808,12 +7827,12 @@ function renderAdminPeople(){
       act.appendChild(el('button', { class:'ghost', text:'ادغام', onclick: function(){ openPersonMergeModal(p); } }));
       act.appendChild(el('button', { class:'ghost', text: p.active ? 'غیرفعال' : 'فعال', onclick: async function(){
         try{ await window.electronAPI.adminPersonUpdate(p.id, { active: !p.active }); loadAdminData(); }
-        catch(e){ alert('خطا: ' + (e && e.message ? e.message : String(e))); }
+        catch(e){ uiAlert('خطا: ' + (e && e.message ? e.message : String(e))); }
       } }));
       act.appendChild(el('button', { class:'ghost danger', text:'حذف', onclick: async function(){
-        if(!confirm('فرد «' + p.fullName + '» از چارت حذف شود؟')) return;
+        if(!uiConfirm('فرد «' + p.fullName + '» از چارت حذف شود؟')) return;
         try{ await window.electronAPI.adminPersonDelete(p.id); loadAdminData(); }
-        catch(e){ alert('خطا: ' + (e && e.message ? e.message : String(e))); }
+        catch(e){ uiAlert('خطا: ' + (e && e.message ? e.message : String(e))); }
       } }));
       cells.push(act);
     }
@@ -7851,7 +7870,7 @@ function buildAdminUnitsCard(){
       var n = nameInp.value.trim();
       if(!n) return;
       try{ await window.electronAPI.adminUnitCreate({ name: n }); loadAdminData(); }
-      catch(e){ alert('خطا: ' + (e && e.message ? e.message : String(e))); }
+      catch(e){ uiAlert('خطا: ' + (e && e.message ? e.message : String(e))); }
     } });
     nameInp.addEventListener('keypress', function(e){ if(e.key === 'Enter') addBtn.click(); });
     body.appendChild(el('div', { style:'display:flex;gap:8px;margin-bottom:12px' }, [nameInp, addBtn]));
@@ -7869,7 +7888,7 @@ function buildAdminUnitsCard(){
     if(canEdit){
       headSel.onchange = async function(){
         try{ await window.electronAPI.adminUnitUpdate(u.id, { headPersonId: headSel.value ? Number(headSel.value) : null }); loadAdminData(); }
-        catch(e){ alert('خطا: ' + (e && e.message ? e.message : String(e))); }
+        catch(e){ uiAlert('خطا: ' + (e && e.message ? e.message : String(e))); }
       };
     } else {
       headSel.disabled = true;
@@ -7880,9 +7899,9 @@ function buildAdminUnitsCard(){
       posWrap.appendChild(el('span', { class:'pill open', style:'display:inline-flex;align-items:center;gap:6px;padding:3px 10px' }, [
         el('span', { text: pos.title }),
         canEdit ? el('button', { type:'button', class:'ghost danger', text:'×', title:'حذف پست', style:'padding:0 4px;border:none;background:transparent;font-size:13px', onclick: async function(){
-          if(!confirm('پست «' + pos.title + '» حذف شود؟')) return;
+          if(!uiConfirm('پست «' + pos.title + '» حذف شود؟')) return;
           try{ await window.electronAPI.adminPositionDelete(pos.id); loadAdminData(); }
-          catch(e){ alert('خطا: ' + (e && e.message ? e.message : String(e))); }
+          catch(e){ uiAlert('خطا: ' + (e && e.message ? e.message : String(e))); }
         } }) : null
       ]));
     });
@@ -7895,7 +7914,7 @@ function buildAdminUnitsCard(){
       var t = posInp.value.trim();
       if(!t) return;
       try{ await window.electronAPI.adminPositionCreate(u.id, t); loadAdminData(); }
-      catch(e){ alert('خطا: ' + (e && e.message ? e.message : String(e))); }
+      catch(e){ uiAlert('خطا: ' + (e && e.message ? e.message : String(e))); }
     } });
     posInp.addEventListener('keypress', function(e){ if(e.key === 'Enter') posBtn.click(); });
 
@@ -7904,9 +7923,9 @@ function buildAdminUnitsCard(){
         el('b', { style:'font-size:13.5px', text: u.name }),
         el('span', { class:'card-count', text: (u.positions || []).length + ' پست' }),
         canEdit ? el('button', { type:'button', class:'ghost danger', text:'حذف واحد', style:'margin-right:auto', onclick: async function(){
-          if(!confirm('واحد «' + u.name + '» حذف شود؟ افراد این واحد بدون واحد می‌شوند.')) return;
+          if(!uiConfirm('واحد «' + u.name + '» حذف شود؟ افراد این واحد بدون واحد می‌شوند.')) return;
           try{ await window.electronAPI.adminUnitDelete(u.id); loadAdminData(); }
-          catch(e){ alert('خطا: ' + (e && e.message ? e.message : String(e))); }
+          catch(e){ uiAlert('خطا: ' + (e && e.message ? e.message : String(e))); }
         } }) : null
       ]),
       el('div', { class:'meta-grid', style:'margin-top:8px' }, [
@@ -8288,19 +8307,19 @@ function renderAdminManage(){
       var actionsCell = el('td', { style:'white-space:nowrap' });
       actionsCell.appendChild(el('button', { class:'ghost', text: u.disabled ? 'فعال‌سازی' : 'غیرفعال‌سازی', onclick: async function(){
         try{ await window.electronAPI.adminUpdateUser(u.id, { disabled: !u.disabled }); loadAdminData(); }
-        catch(e){ alert('خطا: ' + (e && e.message ? e.message : String(e))); }
+        catch(e){ uiAlert('خطا: ' + (e && e.message ? e.message : String(e))); }
       } }));
       actionsCell.appendChild(el('button', { class:'ghost', text:'تغییر رمز', onclick: async function(){
         var pw = prompt('رمز جدید برای ' + u.username + ' (حداقل ۶ کاراکتر):');
         if(!pw) return;
-        try{ await window.electronAPI.adminUpdateUser(u.id, { password: pw }); alert('رمز تغییر کرد.'); }
-        catch(e){ alert('خطا: ' + (e && e.message ? e.message : String(e))); }
+        try{ await window.electronAPI.adminUpdateUser(u.id, { password: pw }); uiAlert('رمز تغییر کرد.'); }
+        catch(e){ uiAlert('خطا: ' + (e && e.message ? e.message : String(e))); }
       } }));
       if(!syncState.user || syncState.user.username !== u.username){
         actionsCell.appendChild(el('button', { class:'ghost danger', text:'حذف', onclick: async function(){
-          if(!confirm('کاربر ' + u.username + ' و داده‌هایش حذف شود؟')) return;
+          if(!uiConfirm('کاربر ' + u.username + ' و داده‌هایش حذف شود؟')) return;
           try{ await window.electronAPI.adminDeleteUser(u.id); loadAdminData(); }
-          catch(e){ alert('خطا: ' + (e && e.message ? e.message : String(e))); }
+          catch(e){ uiAlert('خطا: ' + (e && e.message ? e.message : String(e))); }
         } }));
       }
       cells.push(actionsCell);
@@ -8421,10 +8440,10 @@ function openMeetingById(id){
 function deleteMeetingById(m){
   if(!m) return;
   if(isLockedMeeting(m) && !isAdminUser()){
-    alert('این صورت‌جلسه نهایی و ابلاغ شده است و قابل حذف نیست؛ حذف آن فقط با مدیر سیستم امکان‌پذیر است.');
+    uiAlert('این صورت‌جلسه نهایی و ابلاغ شده است و قابل حذف نیست؛ حذف آن فقط با مدیر سیستم امکان‌پذیر است.');
     return;
   }
-  if(isLockedMeeting(m) && !confirm('این صورت‌جلسه نهایی و ابلاغ شده است.\nبا حذف آن، صورت‌جلسه و مصوباتش از سیستم و سرور حذف می‌شود. ادامه می‌دهید؟')) return;
+  if(isLockedMeeting(m) && !uiConfirm('این صورت‌جلسه نهایی و ابلاغ شده است.\nبا حذف آن، صورت‌جلسه و مصوباتش از سیستم و سرور حذف می‌شود. ادامه می‌دهید؟')) return;
   pushAudit('delete', 'حذف صورت‌جلسه: ' + (m.title || 'بدون عنوان'), { meetingId: m.id });
   state.deletedMeetings = state.deletedMeetings || [];
   state.deletedMeetings.push({ id: m.id, at: new Date().toISOString() });
@@ -8556,7 +8575,7 @@ function renderMeetingsList(root){
       if(canDeleteMeeting(m)){
         actions.appendChild(el('button', { class:'ghost danger', text:'حذف', onclick: function(e){
           if(e.stopPropagation) e.stopPropagation();
-          if(!confirm('این صورت‌جلسه حذف شود؟')) return;
+          if(!uiConfirm('این صورت‌جلسه حذف شود؟')) return;
           deleteMeetingById(m);
         } }));
       }

@@ -9,6 +9,7 @@ const api: Record<string, (...args: any[]) => any> = {
   windowMinimize: () => ipcRenderer.invoke('window-minimize'),
   windowToggleMaximize: () => ipcRenderer.invoke('window-toggle-maximize'),
   windowClose: () => ipcRenderer.invoke('window-close'),
+  windowRefocus: () => ipcRenderer.invoke('window-refocus'),
   onWindowMaximized: (func: (maximized: boolean) => void) => {
     const handler = (_event: any, maximized: boolean) => func(maximized);
     ipcRenderer.on('window-maximized', handler);

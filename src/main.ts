@@ -397,6 +397,20 @@ ipcMain.handle('window-close', () => {
   mainWindow?.close();
 });
 
+/* بعد از بستن دیالوگ بومی confirm/alert، ویندوز فوکوس کیبورد را به پنجره
+   برنمی‌گرداند؛ این هندلر پنجره را دوباره جلو می‌آورد و فوکوس را قفل می‌کند. */
+ipcMain.handle('window-refocus', () => {
+  if (!mainWindow || mainWindow.isDestroyed()) return false;
+  try {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+    mainWindow.webContents.focus();
+    try { app.focus({ steal: true }); } catch { /* not fatal */ }
+  } catch { /* not fatal */ }
+  return true;
+});
+
 ipcMain.handle('update-check', async () => {
   const current = app.getVersion();
   if (!app.isPackaged) {
