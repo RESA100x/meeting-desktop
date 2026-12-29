@@ -404,7 +404,10 @@
     margin-top:8px;width:100%;
   }
 
-  #popover-layer{position:fixed;inset:0;z-index:200}
+  /* انتخاب‌گر تاریخ/ساعت (و هر پاپاور) از داخل دیالوگ‌ها هم باز می‌شود؛ پس باید
+     بالاتر از لایهٔ دیالوگ (950) و پایین‌تر از لایهٔ تأیید (1000) باشد، وگرنه
+     انتخاب‌گر «زیر فرم اصلی» می‌افتد و دیده نمی‌شود. */
+  #popover-layer{position:fixed;inset:0;z-index:960}
   /* دیالوگ داخلی تأیید/هشدار/ورودی (جایگزین confirm/alert/prompt بومی) */
   #confirm-layer{position:fixed;inset:0;z-index:1000}
   .confirm-backdrop{
@@ -1260,7 +1263,7 @@
 var PERSIAN_MONTHS = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور',
                      'مهر','آبان','آذر','دی','بهمن','اسفند'];
 var PERSIAN_WEEKDAYS = ['ش','ی','د','س','چ','پ','ج'];
-var APP_VERSION = '2.11.2';
+var APP_VERSION = '2.11.3';
 
 var MEETING_STATUS = [
   ['planned','برنامه‌ریزی‌شده'],
