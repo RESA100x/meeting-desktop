@@ -1263,7 +1263,7 @@
 var PERSIAN_MONTHS = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور',
                      'مهر','آبان','آذر','دی','بهمن','اسفند'];
 var PERSIAN_WEEKDAYS = ['ش','ی','د','س','چ','پ','ج'];
-var APP_VERSION = '2.11.3';
+var APP_VERSION = '2.11.4';
 
 var MEETING_STATUS = [
   ['planned','برنامه‌ریزی‌شده'],
@@ -1836,11 +1836,11 @@ function mergeWorkspaceData(localData, remoteData){
   }
   normalizeMeetings(local).forEach(addMeeting);
   normalizeMeetings(remote).forEach(addMeeting);
-  var meetings = order.map(function(id){ return byId[id]; }).filter(function(m){
+  var meetings = canonicalMeetings(order.map(function(id){ return byId[id]; }).filter(function(m){
     var t = tombstones[m.id];
     if(!t) return true;
     return (m.updatedAt || '') > t;
-  });
+  }));
   var contacts = (local.contacts || []).slice();
   (remote.contacts || []).forEach(function(c){ if(contacts.indexOf(c) === -1) contacts.push(c); });
   var types = (local.meetingTypes || []).slice();
@@ -1851,10 +1851,8 @@ function mergeWorkspaceData(localData, remoteData){
   (local.audit || []).concat(remote.audit || []).forEach(function(a){
     if(a && a.id) auditById[a.id] = a;
   });
-  var audit = Object.keys(auditById).map(function(k){ return auditById[k]; }).sort(function(a,b){
-    return String(b.at || '').localeCompare(String(a.at || ''));
-  }).slice(0, 300);
-  var deletedMeetings = Object.keys(tombstones).map(function(id){ return { id: id, at: tombstones[id] }; });
+  var audit = canonicalAudit(Object.keys(auditById).map(function(k){ return auditById[k]; }));
+  var deletedMeetings = canonicalTombstones(Object.keys(tombstones).map(function(id){ return { id: id, at: tombstones[id] }; }));
   return {
     format: 'resa-meeting-minutes', version: 4,
     companyTitle: local.companyTitle || remote.companyTitle || state.companyTitle,
@@ -1888,14 +1886,65 @@ async function loadFromStorage(){
   return true;
 }
 
+/* ---- ترتیب قطعی آرایه‌های ادغام‌شونده (کلاینت و سرور باید یکی باشند) ----
+   سرور برای «صورت‌جلسه‌ها، حذف‌شده‌ها و رویدادها» آرایه را از نو می‌سازد و
+   تفاوت را با مقایسهٔ JSON تشخیص می‌دهد. مقایسهٔ JSON به ترتیب حساس است؛ اگر
+   ترتیب کلاینت با ترتیب سرور یکی نباشد، هر ارسال «ادغام‌شده» شمرده می‌شود و
+   پیام «تغییرات مدیر سیستم روی صورت‌جلسه‌های شما اعمال شد» بی‌پایان تکرار می‌شود. */
+function cmpStr(a,b){ a=String(a==null?'':a); b=String(b==null?'':b); return a<b?-1:(a>b?1:0); }
+function canonicalMeetings(list){
+  return (list||[]).slice().sort(function(a,b){
+    return cmpStr(b&&b.updatedAt, a&&a.updatedAt) || cmpStr(a&&a.id, b&&b.id);
+  });
+}
+function canonicalTombstones(list){
+  return (list||[]).slice().sort(function(a,b){ return cmpStr(a&&a.id, b&&b.id); });
+}
+function canonicalAudit(list){
+  return (list||[]).slice().sort(function(a,b){
+    return cmpStr(b&&b.at, a&&a.at) || cmpStr(a&&a.id, b&&b.id);
+  }).slice(0, 300);
+}
+
 function buildPayload(){
   return {format:'resa-meeting-minutes',version:4,companyTitle:state.companyTitle,
     contacts:state.contacts,meetingTypes:state.meetingTypes,
-    meetings:state.meetings,audit:state.audit||[],activeId:state.activeId,
-    deletedMeetings:state.deletedMeetings||[]};
+    meetings:canonicalMeetings(state.meetings),audit:canonicalAudit(state.audit||[]),
+    activeId:state.activeId,deletedMeetings:canonicalTombstones(state.deletedMeetings||[])};
 }
 
+/* ---- ذخیرهٔ محلی: سریالی و خودترمیم ----
+   • اگر ذخیره‌ای در جریان باشد، درخواست‌های بعدی در یک ذخیرهٔ جمع‌شده ادغام
+     می‌شوند. پیش از این دو فراخوانی پشت‌سرهم (مثل «ایجاد نوع جلسه» که بلافاصله
+     یک جلسه هم می‌سازد) هر دو با یک revision قدیمی می‌رفتند و دومی با خطای
+     «داده‌ها در جای دیگری تغییر کرده‌اند» رد می‌شد و از آن به بعد همهٔ ذخیره‌ها
+     تا بستن برنامه از کار می‌افتادند.
+   • اگر تداخل واقعی رخ داد، revision تازه خوانده و همان داده یک‌بار دیگر ذخیره
+     می‌شود تا کاربر مجبور نشود برنامه را ببندد. */
+var saveInFlight = false;
+var savePendingPromise = null;
+var savePendingResolve = null;
+
 async function saveToStorage(){
+  if(saveInFlight){
+    if(!savePendingPromise){
+      savePendingPromise = new Promise(function(resolve){ savePendingResolve = resolve; });
+    }
+    return savePendingPromise;
+  }
+  saveInFlight = true;
+  var ok = await runSave();
+  saveInFlight = false;
+  if(savePendingResolve){
+    var resolvePending = savePendingResolve;
+    savePendingResolve = null;
+    savePendingPromise = null;
+    saveToStorage().then(resolvePending, function(){ resolvePending(false); });
+  }
+  return ok;
+}
+
+async function runSave(){
   try{
     stampChangedMeetings();
     var resp = await apiPost(buildPayload(), revision);
@@ -1904,6 +1953,20 @@ async function saveToStorage(){
     scheduleSync();
     return true;
   }catch(e){
+    if(/جای دیگری تغییر/.test(e && e.message ? e.message : '')){
+      try{
+        var cur = await apiGet();
+        /* فقط وقتی دیتابیس همین حساب است (پروفایل عوض نشده) دوباره می‌نویسیم. */
+        if(cur && cur.data && Number.isInteger(cur.revision)){
+          revision = cur.revision;
+          var retry = await apiPost(buildPayload(), revision);
+          revision = retry.revision;
+          storageMessage('ذخیره شد');
+          scheduleSync();
+          return true;
+        }
+      }catch(e2){ /* همان پیام اصلی نمایش داده می‌شود */ }
+    }
     storageMessage('تغییرات ذخیره نشد. ' + e.message, true);
     return false;
   }
@@ -2147,9 +2210,22 @@ function findPersonById(id){
   return null;
 }
 function personKindLabel(kind){ return kind === 'external' ? 'خارج سازمان' : 'داخلی'; }
+/* یک فرد می‌تواند چند پست داشته باشد؛ این دو تابع همهٔ نمایش‌ها را یکسان می‌کنند. */
+function personPositionsLabel(p){
+  if(!p) return '';
+  if(Array.isArray(p.positionTitles) && p.positionTitles.length) return p.positionTitles.join(' · ');
+  return p.positionTitle || p.position || '';
+}
+function personHasPosition(p, posId){
+  if(!p) return false;
+  if(Array.isArray(p.positionIds) && p.positionIds.length)
+    return p.positionIds.indexOf(Number(posId)) >= 0;
+  return Number(p.positionId) === Number(posId);
+}
 function personOptionLabel(p){
   var parts = [p.fullName];
-  if(p.position) parts.push(p.position);
+  var pos = personPositionsLabel(p);
+  if(pos) parts.push(pos);
   if(p.kind === 'external') parts.push('خارج سازمان');
   return parts.join(' — ');
 }
@@ -3443,7 +3519,7 @@ function renderHrView(){
         el('span', { text: p.fullName }),
         p.isHead ? el('span', { class:'pill in_progress', style:'margin-right:6px', text:'مسئول واحد' }) : null
       ]),
-      el('td', { text: p.positionTitle || p.position || '—' }),
+      el('td', { text: personPositionsLabel(p) || '—' }),
       el('td', { text: p.unitName || p.org || '—' }),
       el('td', {}, [el('span', { class:'kind-badge' + (p.kind === 'external' ? ' external' : ''), text: personKindLabel(p.kind) })]),
       el('td', {}, [p.username ? el('span', { class:'pill done', text: p.username }) : el('span', { class:'muted', text:'—' })]),
@@ -4626,7 +4702,7 @@ function buildContactsCard(){
     list.slice().sort(function(a,b){ return String(a.fullName).localeCompare(String(b.fullName),'fa'); }).forEach(function(p){
       chartWrap.appendChild(el('div', { class:'chart-person-row' }, [
         el('span', { class:'cp-name', text: p.fullName }),
-        el('span', { class:'cp-meta', text: [p.position, p.org].filter(Boolean).join(' — ') || '—' }),
+        el('span', { class:'cp-meta', text: [personPositionsLabel(p), p.org].filter(Boolean).join(' — ') || '—' }),
         el('span', { class:'badge ' + (p.kind === 'external' ? 'deferred' : 'open'), text: personKindLabel(p.kind) })
       ]));
     });
@@ -8183,7 +8259,7 @@ function renderAdminPeople(){
         el('span', { text: p.fullName }),
         p.isHead ? el('span', { class:'pill in_progress', style:'margin-right:6px', text:'مسئول واحد' }) : null
       ]),
-      el('td', { text: p.positionTitle || p.position || '—' }),
+      el('td', { text: personPositionsLabel(p) || '—' }),
       el('td', { text: p.unitName || p.org || '—' }),
       el('td', { text: personKindLabel(p.kind) }),
       el('td', { text: (p.aliases && p.aliases.length) ? p.aliases.join('، ') : '—' }),
@@ -8309,7 +8385,7 @@ function buildAdminUnitsCard(){
   units.forEach(function(u){
     var headSel = el('select');
     fillSelect(headSel, [['','— بدون مسئول —']].concat(people.map(function(p){
-      return [String(p.id), p.fullName + (p.positionTitle || p.position ? ' (' + (p.positionTitle || p.position) + ')' : '')];
+      return [String(p.id), p.fullName + (personPositionsLabel(p) ? ' (' + personPositionsLabel(p) + ')' : '')];
     })), u.headPersonId ? String(u.headPersonId) : '');
     if(canEdit){
       headSel.onchange = async function(){
@@ -8343,7 +8419,7 @@ function buildAdminUnitsCard(){
           loadAdminData();
         } }),
         canEdit ? el('button', { type:'button', class:'del', text:'×', title:'حذف پست', onclick: async function(){
-          var members = (adminState.people || []).filter(function(p){ return p.positionId === pos.id; });
+          var members = (adminState.people || []).filter(function(p){ return personHasPosition(p, pos.id); });
           if(members.length){ openPositionDeleteModal(pos); return; }
           if(!(await uiConfirm('پست «' + pos.title + '» حذف شود؟', { danger:true }))) return;
           try{ await window.electronAPI.adminPositionDelete(pos.id); loadAdminData(); }
@@ -8443,13 +8519,16 @@ function buildOrgChartCard(){
 
     var posRows = [];
     (u.positions || []).forEach(function(pos){
-      var inPos = members.filter(function(p){ return p.positionId === pos.id; });
+      /* ممکن است فردی پستی در این واحد داشته باشد ولی «واحد اصلی»اش جای دیگری
+         باشد (مثلاً رئیس دفتر مدیرعامل که دبیر جلسات هیئت‌مدیره هم هست)، پس
+         از کل افراد چارت برای پرشدن هر پست استفاده می‌کنیم. */
+      var inPos = people.filter(function(p){ return personHasPosition(p, pos.id); });
       posRows.push(el('div', { class:'org-pos' }, [
         el('span', { class:'org-pos-title', text: pos.title }),
         el('span', { class:'org-pos-people', text: inPos.length ? inPos.map(function(p){ return p.fullName; }).join('، ') : '—' })
       ]));
     });
-    var withoutPos = members.filter(function(p){ return !p.positionId; });
+    var withoutPos = members.filter(function(p){ return !p.positionIds || !p.positionIds.length; });
     if(withoutPos.length){
       posRows.push(el('div', { class:'org-pos' }, [
         el('span', { class:'org-pos-title', text:'بدون پست' }),
@@ -8674,7 +8753,7 @@ function openPersonTransferModal(person, opts){
 
 /* دیالوگ حذف پستی که افراد دارد: انتقال افراد به پست دیگر یا «بدون پست». */
 function openPositionDeleteModal(pos){
-  var members = (adminState.people || []).filter(function(p){ return p.positionId === pos.id; });
+  var members = (adminState.people || []).filter(function(p){ return personHasPosition(p, pos.id); });
   var allPos = [];
   (adminState.units || []).forEach(function(u){
     (u.positions || []).forEach(function(pp){
@@ -8723,30 +8802,78 @@ function openPersonFormModal(person, presetName){
   var orgInput = el('input', { type:'text', value: person ? (person.unitName || person.org || '') : '', placeholder:'واحد / سازمان' });
   var unitSel = el('select');
   fillSelect(unitSel, [['','— بدون واحد —']].concat(units.map(function(u){ return [String(u.id), u.name]; })), person && person.unitId ? String(person.unitId) : '');
-  var posSel = el('select');
+  /* چند پستی: یک فرد می‌تواند هم‌زمان چند پست داشته باشد (مثلاً دبیر جلسات
+     هیئت‌مدیره و رئیس دفتر مدیرعامل) و پست‌ها می‌توانند از واحدهای مختلف باشند. */
   var posHint = el('div', { style:'font-size:11px;color:var(--muted);margin-top:4px' });
+  var allPositions = [];
+  units.forEach(function(u){
+    (u.positions || []).forEach(function(pp){
+      allPositions.push({ id: pp.id, title: pp.title, unitId: u.id, unitName: u.name });
+    });
+  });
+  var selectedPositions = [];
+  (function seedPositions(){
+    var ids = person && Array.isArray(person.positionIds) && person.positionIds.length
+      ? person.positionIds
+      : (person && person.positionId ? [person.positionId] : []);
+    ids.forEach(function(id){
+      var found = allPositions.filter(function(x){ return x.id === Number(id); })[0];
+      if(found) selectedPositions.push(found);
+    });
+    var freeText = person ? String(person.position || '').trim() : '';
+    if(freeText && !selectedPositions.some(function(x){ return x.title === freeText; })){
+      selectedPositions.push({ id:null, title:freeText, free:true });
+    }
+  })();
+  var posPick = el('select', { style:'flex:1;min-width:190px' });
+  var posChips = el('div', { style:'display:flex;flex-wrap:wrap;gap:6px;margin-top:6px' });
+  var freePosInput = el('input', { type:'text', placeholder:'سمت خارج از چارت (اختیاری)' });
+  function refreshPositions(){
+    fillSelect(posPick, [['','— انتخاب پست —']].concat(allPositions.filter(function(x){
+      return !selectedPositions.some(function(s){ return s.id === x.id; });
+    }).map(function(x){ return [String(x.id), x.title + ' — ' + x.unitName]; })), '');
+    posChips.replaceChildren();
+    if(!selectedPositions.length){
+      posChips.appendChild(el('span', { style:'font-size:11.5px;color:var(--muted)', text:'پستی انتخاب نشده است.' }));
+    }
+    selectedPositions.forEach(function(s, idx){
+      posChips.appendChild(el('span', { class:'pos-pill' }, [
+        el('span', { text: s.title + (s.unitName ? ' — ' + s.unitName : '') }),
+        el('button', { type:'button', class:'del', text:'×', title:'حذف این پست', onclick: function(){
+          selectedPositions.splice(idx, 1);
+          refreshPositions();
+        } })
+      ]));
+    });
+  }
+  refreshPositions();
+  var posAdd = el('button', { type:'button', text:'افزودن پست', onclick: function(){
+    var id = Number(posPick.value);
+    var found = allPositions.filter(function(x){ return x.id === id; })[0];
+    if(!found) return;
+    selectedPositions.push(found);
+    refreshPositions();
+  } });
+  var freePosAdd = el('button', { type:'button', text:'افزودن به‌صورت متن', onclick: function(){
+    var t = freePosInput.value.trim();
+    if(!t) return;
+    if(!selectedPositions.some(function(s){ return !s.id && s.title === t; })){
+      selectedPositions.push({ id:null, title:t, free:true });
+    }
+    freePosInput.value = '';
+    refreshPositions();
+  } });
   function currentUnit(){
     var id = Number(unitSel.value);
     for(var i=0;i<units.length;i++) if(units[i].id === id) return units[i];
     return null;
   }
-  function fillPositions(){
-    var u = currentUnit();
-    var opts = [['','— بدون پست —']];
-    if(u) (u.positions || []).forEach(function(p){ if(p.active !== false) opts.push([String(p.id), p.title]); });
-    var curId = person && person.positionId ? String(person.positionId) : '';
-    var curTitle = person ? (person.position || '') : '';
-    if(curTitle && !opts.some(function(o){ return o[1] === curTitle; })) opts.push(['legacy:' + curTitle, curTitle + ' (ثبت قبلی)']);
-    fillSelect(posSel, opts, curId);
-    if(!u) posHint.textContent = 'برای انتخاب پست، ابتدا واحد را انتخاب کنید.';
-    else if(!(u.positions || []).length) posHint.textContent = 'برای این واحد هنوز پستی تعریف نشده است؛ در بخش «واحدها، مسئول واحد و پست‌ها» پست اضافه کنید.';
-    else posHint.textContent = '';
-  }
-  fillPositions();
+  posHint.textContent = allPositions.length
+    ? 'می‌توانید چند پست انتخاب کنید (حتی از واحدهای مختلف). برای پستی که در چارت نیست، متن آزاد را وارد کنید.'
+    : 'هنوز پستی در چارت تعریف نشده است؛ در بخش «واحدها، مسئول واحد و پست‌ها» پست اضافه کنید.';
   unitSel.onchange = function(){
     var u = currentUnit();
     if(u) orgInput.value = u.name;
-    fillPositions();
   };
   var headBox = el('input', { type:'checkbox', style:'width:auto' });
   headBox.checked = !!(person && person.isHead);
@@ -8767,17 +8894,8 @@ function openPersonFormModal(person, presetName){
     msg.textContent = 'در حال ذخیره…';
     var aliases = aliasInput.value.split(/[،,]/).map(function(s){ return s.trim(); }).filter(Boolean);
     var unitId = unitSel.value ? Number(unitSel.value) : null;
-    var posVal = posSel.value;
-    var positionId = (posVal && posVal.indexOf('legacy:') !== 0) ? Number(posVal) : null;
-    var positionTitle = '';
-    if(posVal){
-      if(posVal.indexOf('legacy:') === 0) positionTitle = posVal.slice(7);
-      else {
-        var u = currentUnit();
-        var found = u ? (u.positions || []).filter(function(p){ return String(p.id) === posVal; })[0] : null;
-        positionTitle = found ? found.title : '';
-      }
-    }
+    var positionIds = selectedPositions.filter(function(s){ return !!s.id; }).map(function(s){ return s.id; });
+    var positionTitle = selectedPositions.map(function(s){ return s.title; }).join('، ');
     var payload = {
       fullName: nameInput.value.trim(),
       position: positionTitle,
@@ -8785,7 +8903,8 @@ function openPersonFormModal(person, presetName){
       kind: kindSel.value,
       aliases: aliases,
       unitId: unitId,
-      positionId: positionId,
+      positionId: positionIds.length ? positionIds[0] : null,
+      positionIds: positionIds,
       isHead: headBox.checked && !!unitId
     };
     try{
@@ -8811,7 +8930,13 @@ function openPersonFormModal(person, presetName){
       el('label', { class:'field' }, [el('span', { text:'نام و نام خانوادگی' }), nameInput]),
       el('label', { class:'field' }, [el('span', { text:'نوع' }), kindSel]),
       el('label', { class:'field' }, [el('span', { text:'واحد' }), unitSel]),
-      el('label', { class:'field' }, [el('span', { text:'پست (وابسته به واحد)' }), posSel, posHint]),
+      el('div', { class:'field' }, [
+        el('span', { text:'پست‌ها (چند پست روی یک فرد مجاز است)' }),
+        el('div', { style:'display:flex;gap:6px;flex-wrap:wrap' }, [posPick, posAdd]),
+        el('div', { style:'display:flex;gap:6px;flex-wrap:wrap;margin-top:6px' }, [freePosInput, freePosAdd]),
+        posChips,
+        posHint
+      ]),
       el('label', { class:'field' }, [el('span', { text:'واحد / سازمان (متن نمایشی)' }), orgInput]),
       el('label', { class:'field' }, [el('span', { text:'نام‌های جایگزین (با کاما)' }), aliasInput]),
       el('label', { class:'field', style:'flex-direction:row;align-items:center;gap:6px' }, [headBox, el('span', { text:'این فرد مسئول این واحد است' })]),
@@ -9515,7 +9640,7 @@ function renderContactsView(root){
               el('span', { text: p.fullName }),
               p.isHead ? el('span', { class:'head-flag', text:'مسئول واحد', style:'margin-right:8px' }) : null
             ]),
-            el('div', { class:'cp-meta', text: (p.position ? p.position + ' · ' : '') + personKindLabel(p.kind) })
+            el('div', { class:'cp-meta', text: (personPositionsLabel(p) ? personPositionsLabel(p) + ' · ' : '') + personKindLabel(p.kind) })
           ]);
         }))
       ]));

@@ -193,6 +193,17 @@ function openDb(cfg) {
       updated_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_unit_positions_unit ON unit_positions(unit_id);
+    /* یک فرد می‌تواند چند پست داشته باشد (مثلاً دبیر جلسات هیئت‌مدیره و رئیس دفتر
+       مدیرعامل). ستون قدیمی people.position_id فقط «پست اصلی» را نگه می‌دارد و
+       این جدول همهٔ پست‌های هر فرد را ثبت می‌کند. */
+    CREATE TABLE IF NOT EXISTS person_positions (
+      person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+      position_id INTEGER NOT NULL REFERENCES unit_positions(id) ON DELETE CASCADE,
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (person_id, position_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_person_positions_person ON person_positions(person_id);
+    CREATE INDEX IF NOT EXISTS idx_person_positions_position ON person_positions(position_id);
     CREATE TABLE IF NOT EXISTS settings (
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL,
@@ -232,6 +243,18 @@ function openDb(cfg) {
   ensureColumn(db, 'units', 'parent_id', 'parent_id INTEGER');
   ensureColumn(db, 'phonebook', 'birth_date', "birth_date TEXT NOT NULL DEFAULT ''");
   ensureColumn(db, 'phonebook', 'dates', "dates TEXT NOT NULL DEFAULT '[]'");
+  /* مهاجرت یک‌باره: پست‌های تکی قدیمی به جدول چندپستی منتقل می‌شوند. */
+  try {
+    const ts = nowIso();
+    db.prepare(`
+      INSERT OR IGNORE INTO person_positions (person_id, position_id, created_at)
+      SELECT p.id, p.position_id, ? FROM people p
+      LEFT JOIN unit_positions up ON up.id = p.position_id
+      WHERE p.position_id IS NOT NULL AND up.id IS NOT NULL
+    `).run(ts);
+  } catch {
+    /* ignore */
+  }
   seedPeople(db);
   return db;
 }
@@ -673,6 +696,50 @@ function publicPerson(row) {
   };
 }
 
+/* پست‌های یک فرد از جدول چندپستی. */
+function personPositionIds(db, personId) {
+  return db
+    .prepare('SELECT position_id FROM person_positions WHERE person_id = ? ORDER BY position_id')
+    .all(personId)
+    .map((r) => Number(r.position_id))
+    .filter((n) => Number.isFinite(n) && n > 0);
+}
+
+/* نقشهٔ personId → [positionId] برای همهٔ افراد (یک کوئری، بدون N+1). */
+function personPositionsMap(db) {
+  const rows = db.prepare('SELECT person_id, position_id FROM person_positions ORDER BY position_id').all();
+  const map = new Map();
+  for (const r of rows) {
+    const id = Number(r.person_id);
+    const pid = Number(r.position_id);
+    if (!Number.isFinite(id) || !Number.isFinite(pid)) continue;
+    if (!map.has(id)) map.set(id, []);
+    map.get(id).push(pid);
+  }
+  return map;
+}
+
+/* جایگزینی پست‌های یک فرد. ستون قدیمی position_id = «پست اصلی» (اولین پست) نگه داشته
+   می‌شود تا نسخه‌های قدیمی برنامه هم چیزی برای نمایش داشته باشند. */
+function setPersonPositions(db, personId, ids, ts) {
+  const clean = [];
+  const seen = new Set();
+  for (const raw of (ids || [])) {
+    const id = Number(raw);
+    if (!Number.isFinite(id) || id <= 0 || seen.has(id)) continue;
+    const exists = db.prepare('SELECT id FROM unit_positions WHERE id = ?').get(id);
+    if (!exists) continue;
+    seen.add(id);
+    clean.push(id);
+  }
+  db.prepare('DELETE FROM person_positions WHERE person_id = ?').run(personId);
+  for (const id of clean) {
+    db.prepare('INSERT OR IGNORE INTO person_positions (person_id, position_id, created_at) VALUES (?, ?, ?)').run(personId, id, ts);
+  }
+  db.prepare('UPDATE people SET position_id = ?, updated_at = ? WHERE id = ?').run(clean.length ? clean[0] : null, ts, personId);
+  return clean;
+}
+
 function listUnits(db) {
   const units = db.prepare('SELECT * FROM units ORDER BY name').all();
   const positions = db.prepare('SELECT * FROM unit_positions ORDER BY title').all();
@@ -699,13 +766,19 @@ function peopleWithRelations(db, rows) {
   const unitById = new Map(units.map((u) => [u.id, u]));
   const posById = new Map(db.prepare('SELECT * FROM unit_positions').all().map((p) => [p.id, p]));
   const userById = new Map(db.prepare('SELECT id, username, display_name, role, disabled FROM users').all().map((u) => [u.id, u]));
+  const posMap = personPositionsMap(db);
   return rows.map((row) => {
     const p = publicPerson(row);
     const unit = p.unitId ? unitById.get(p.unitId) : null;
-    const pos = p.positionId ? posById.get(p.positionId) : null;
     const usr = p.userId ? userById.get(p.userId) : null;
     p.unitName = unit ? unit.name : '';
-    p.positionTitle = pos ? pos.title : '';
+    /* پست‌ها: چندپستی از جدول پیوند، و اگر خالی بود همان ستون قدیمی. */
+    p.positionIds = posMap.get(p.id) || (p.positionId ? [Number(p.positionId)] : []);
+    p.positionTitles = p.positionIds.map((id) => (posById.get(id) || {}).title || '').filter(Boolean);
+    const primary = p.positionId ? posById.get(p.positionId) : (p.positionIds[0] ? posById.get(p.positionIds[0]) : null);
+    p.positionTitle = primary ? primary.title : '';
+    if (!p.positionId && p.positionIds.length) p.positionId = p.positionIds[0];
+    if (!p.positionTitles.length && p.position) p.positionTitles = [p.position];
     p.isHead = !!(unit && unit.head_person_id === p.id);
     p.username = usr ? usr.username : '';
     p.userRole = usr ? usr.role : '';
@@ -1197,6 +1270,52 @@ function makeApp(cfg, db, tlsInfo) {
   /* ادغام دادهٔ ذخیره‌شده روی سرور با دادهٔ ارسالی کلاینت.
      صورت‌جلسه‌ها بر اساس updatedAt و حذف‌ها بر اساس tombstone حل اختلاف می‌شوند تا
      ویرایش/حذف مدیر سیستم با ارسال نسخهٔ قدیمی از سمت کاربر از بین نرود. */
+  /* ترتیب آرایه‌های بازساخته‌شده باید دقیقاً مثل کلاینت باشد؛ وگرنه مقایسهٔ
+     JSON در همین تابع همیشه «متفاوت» می‌شود و پاسخ merged:true بی‌پایان تکرار
+     می‌گردد (پیام «تغییرات مدیر سیستم روی صورت‌جلسه‌های شما اعمال شد»). */
+  function cmpStr(a, b) {
+    a = String(a == null ? '' : a);
+    b = String(b == null ? '' : b);
+    return a < b ? -1 : a > b ? 1 : 0;
+  }
+  function canonicalMeetings(list) {
+    return (list || [])
+      .slice()
+      .sort((a, b) => cmpStr(b && b.updatedAt, a && a.updatedAt) || cmpStr(a && a.id, b && b.id));
+  }
+  function canonicalTombstones(list) {
+    return (list || []).slice().sort((a, b) => cmpStr(a && a.id, b && b.id));
+  }
+  function canonicalAudit(list) {
+    return (list || [])
+      .slice()
+      .sort((a, b) => cmpStr(b && b.at, a && a.at) || cmpStr(a && a.id, b && b.id))
+      .slice(0, 300);
+  }
+  /* مقایسهٔ محتوا با نادیده‌گرفتن «ترتیب کلیدهای شیء» (ترتیب آرایه مهم است).
+     ادغام سمت سرور بعضی اشیاء را بازنویسی می‌کند و ترتیب کلیدها را عوض می‌کند؛
+     چون تشخیص «ادغام» با JSON.stringify انجام می‌شود، همین تفاوت ظاهری باعث
+     می‌شد هر ارسال merged:true بگیرد و پیام «تغییرات مدیر سیستم روی صورت‌جلسه‌های
+     شما اعمال شد» بی‌پایان تکرار شود. */
+  function sameJsonContent(a, b) {
+    if (a === b) return true;
+    if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') return false;
+    if (Array.isArray(a) !== Array.isArray(b)) return false;
+    if (Array.isArray(a)) {
+      if (a.length !== b.length) return false;
+      for (let i = 0; i < a.length; i++) if (!sameJsonContent(a[i], b[i])) return false;
+      return true;
+    }
+    const ka = Object.keys(a);
+    const kb = Object.keys(b);
+    if (ka.length !== kb.length) return false;
+    for (const k of ka) {
+      if (!Object.prototype.hasOwnProperty.call(b, k)) return false;
+      if (!sameJsonContent(a[k], b[k])) return false;
+    }
+    return true;
+  }
+
   function mergeWorkspacePayload(prev, incoming) {
     const out = Object.assign({}, incoming);
     const tombstones = {};
@@ -1222,12 +1341,14 @@ function makeApp(cfg, db, tlsInfo) {
     };
     (prev.meetings || []).forEach(addMeeting);
     (incoming.meetings || []).forEach(addMeeting);
-    out.meetings = order
-      .map((id) => byId[id])
-      .filter((m) => {
-        const t = tombstones[m.id];
-        return !t || String(m.updatedAt || '') > t;
-      });
+    out.meetings = canonicalMeetings(
+      order
+        .map((id) => byId[id])
+        .filter((m) => {
+          const t = tombstones[m.id];
+          return !t || String(m.updatedAt || '') > t;
+        })
+    );
     /* سازگاری مسئولان چندگانه: اگر کلاینت قدیمی فقط owner/ownerId فرستاده، owners ساخته شود. */
     out.meetings.forEach((m) => {
       if (!m || !Array.isArray(m.resolutions)) return;
@@ -1244,15 +1365,14 @@ function makeApp(cfg, db, tlsInfo) {
         }
       }
     });
-    out.deletedMeetings = Object.keys(tombstones).map((id) => ({ id: id, at: tombstones[id] }));
+    out.deletedMeetings = canonicalTombstones(
+      Object.keys(tombstones).map((id) => ({ id: id, at: tombstones[id] }))
+    );
     const auditById = {};
     (prev.audit || []).concat(incoming.audit || []).forEach((a) => {
       if (a && a.id) auditById[a.id] = a;
     });
-    out.audit = Object.keys(auditById)
-      .map((k) => auditById[k])
-      .sort((x, y) => String(y.at || '').localeCompare(String(x.at || '')))
-      .slice(0, 300);
+    out.audit = canonicalAudit(Object.keys(auditById).map((k) => auditById[k]));
     out.format = incoming.format || prev.format || 'resa-meeting-minutes';
     return out;
   }
@@ -1409,6 +1529,9 @@ function makeApp(cfg, db, tlsInfo) {
         let mergedByServer = false;
         if (previous && Array.isArray(previous.meetings)) {
           storeData = mergeWorkspacePayload(previous, data);
+          /* اگر تفاوت ادغام فقط در ترتیب کلیدهای اشیاء است (نه در محتوا)، همان
+             دادهٔ ارسالی کلاینت را ذخیره می‌کنیم تا دو طرف JSON یکسان ببینند. */
+          if (sameJsonContent(storeData, data)) storeData = data;
           mergedByServer = JSON.stringify(storeData) !== JSON.stringify(data);
         }
         const next = revision + 1;
@@ -1849,13 +1972,19 @@ function makeApp(cfg, db, tlsInfo) {
       if (existing) return sendJson(res, 409, { error: 'این فرد از قبل در چارت هست: ' + existing.full_name, existing: publicPerson(existing) });
       const ts = nowIso();
       const unitId = body.unitId ? Number(body.unitId) : null;
-      const positionId = body.positionId ? Number(body.positionId) : null;
+      const wantedPositions = Array.isArray(body.positionIds)
+        ? body.positionIds
+        : body.positionId
+          ? [body.positionId]
+          : [];
+      const positionId = wantedPositions.length ? Number(wantedPositions[0]) : null;
       const info = db.prepare(`
         INSERT INTO people (full_name, position, org, kind, aliases, active, unit_id, position_id, created_at, updated_at)
         VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?)
       `).run(fullName, String(body.position || '').trim().slice(0, 120), String(body.org || '').trim().slice(0, 120),
         body.kind === 'external' ? 'external' : 'internal', JSON.stringify(cleanAliases(body.aliases)), unitId, positionId, ts, ts);
       const row = db.prepare('SELECT * FROM people WHERE id = ?').get(info.lastInsertRowid);
+      if (wantedPositions.length) setPersonPositions(db, row.id, wantedPositions, ts);
       if (body.isHead && unitId) db.prepare('UPDATE units SET head_person_id = ?, updated_at = ? WHERE id = ?').run(row.id, ts, unitId);
       return sendJson(res, 201, { person: peopleWithRelations(db, [row])[0] });
     }
@@ -1884,11 +2013,19 @@ function makeApp(cfg, db, tlsInfo) {
         if (body.aliases !== undefined) { updates.push('aliases = ?'); params.push(JSON.stringify(cleanAliases(body.aliases))); }
         if (body.active !== undefined) { updates.push('active = ?'); params.push(body.active ? 1 : 0); }
         if (body.unitId !== undefined) { updates.push('unit_id = ?'); params.push(body.unitId ? Number(body.unitId) : null); }
-        if (body.positionId !== undefined) { updates.push('position_id = ?'); params.push(body.positionId ? Number(body.positionId) : null); }
-        if (!updates.length && body.isHead === undefined) return sendJson(res, 400, { error: 'چیزی برای تغییر ارسال نشد.' });
+        const wantsPositions = body.positionIds !== undefined || body.positionId !== undefined;
+        if (!updates.length && body.isHead === undefined && !wantsPositions) return sendJson(res, 400, { error: 'چیزی برای تغییر ارسال نشد.' });
         if (updates.length) {
           updates.push('updated_at = ?'); params.push(nowIso(), personId);
           db.prepare('UPDATE people SET ' + updates.join(', ') + ' WHERE id = ?').run(...params);
+        }
+        if (wantsPositions) {
+          const list = Array.isArray(body.positionIds)
+            ? body.positionIds
+            : body.positionId
+              ? [body.positionId]
+              : [];
+          setPersonPositions(db, personId, list, nowIso());
         }
         if (body.unitId !== undefined && target.unit_id && Number(body.unitId || 0) !== target.unit_id) {
           db.prepare('UPDATE units SET head_person_id = NULL, updated_at = ? WHERE id = ? AND head_person_id = ?').run(nowIso(), target.unit_id, personId);
@@ -1904,6 +2041,7 @@ function makeApp(cfg, db, tlsInfo) {
       }
       if (method === 'DELETE') {
         db.prepare('UPDATE units SET head_person_id = NULL, updated_at = ? WHERE head_person_id = ?').run(nowIso(), personId);
+        db.prepare('DELETE FROM person_positions WHERE person_id = ?').run(personId);
         db.prepare('DELETE FROM people WHERE id = ?').run(personId);
         return sendJson(res, 200, { ok: true });
       }
@@ -2073,7 +2211,22 @@ function makeApp(cfg, db, tlsInfo) {
       }
       if (method === 'DELETE') {
         db.prepare('UPDATE units SET parent_id = NULL WHERE parent_id = ?').run(unitId);
+        /* پیوندهای پست‌های این واحد هم پاک می‌شوند (پست‌ها با CASCADE حذف می‌شوند). */
+        const affected = db
+          .prepare('SELECT DISTINCT person_id FROM person_positions WHERE position_id IN (SELECT id FROM unit_positions WHERE unit_id = ?)')
+          .all(unitId)
+          .map((r) => Number(r.person_id));
+        db.prepare(`
+          DELETE FROM person_positions
+          WHERE position_id IN (SELECT id FROM unit_positions WHERE unit_id = ?)
+        `).run(unitId);
         db.prepare('UPDATE people SET unit_id = NULL, position_id = NULL WHERE unit_id = ?').run(unitId);
+        /* «پست اصلی» هر فردِ آسیب‌دیده از پست‌های باقی‌مانده بازمحاسبه می‌شود. */
+        const tsU = nowIso();
+        for (const pid of affected) {
+          const rest = personPositionIds(db, pid);
+          db.prepare('UPDATE people SET position_id = ?, updated_at = ? WHERE id = ?').run(rest.length ? rest[0] : null, tsU, pid);
+        }
         db.prepare('DELETE FROM unit_positions WHERE unit_id = ?').run(unitId);
         db.prepare('DELETE FROM units WHERE id = ?').run(unitId);
         return sendJson(res, 200, { ok: true, units: listUnits(db) });
@@ -2121,17 +2274,25 @@ function makeApp(cfg, db, tlsInfo) {
         const moveToRaw = url.searchParams.get('moveTo');
         const moveTo = moveToRaw ? Number(moveToRaw) : null;
         let moved = 0;
-        if (moveTo && moveTo !== posId) {
-          const dest = db.prepare('SELECT id FROM unit_positions WHERE id = ?').get(moveTo);
-          if (dest) {
-            const info = db.prepare('UPDATE people SET position_id = ?, updated_at = ? WHERE position_id = ?').run(moveTo, nowIso(), posId);
-            moved = Number(info.changes || 0);
-          } else {
-            db.prepare('UPDATE people SET position_id = NULL WHERE position_id = ?').run(posId);
+        const ts = nowIso();
+        const linked = db.prepare('SELECT person_id FROM person_positions WHERE position_id = ?').all(posId).map((r) => Number(r.person_id));
+        const destOk = moveTo && moveTo !== posId && db.prepare('SELECT id FROM unit_positions WHERE id = ?').get(moveTo);
+        if (destOk) {
+          /* افراد این پست به پست مقصد منتقل می‌شوند (پیوند، نه فقط ستون قدیمی). */
+          for (const pid of linked) {
+            db.prepare('INSERT OR IGNORE INTO person_positions (person_id, position_id, created_at) VALUES (?, ?, ?)').run(pid, moveTo, ts);
           }
-        } else {
-          db.prepare('UPDATE people SET position_id = NULL WHERE position_id = ?').run(posId);
+          moved = linked.length;
         }
+        /* پست حذف‌شده از پیوند همهٔ افراد جدا می‌شود. */
+        db.prepare('DELETE FROM person_positions WHERE position_id = ?').run(posId);
+        /* ستون «پست اصلی» برای همهٔ افرادی که این پست را داشتند بازمحاسبه می‌شود. */
+        for (const pid of linked) {
+          const rest = personPositionIds(db, pid);
+          const next = (destOk && rest.indexOf(Number(moveTo)) !== -1) ? Number(moveTo) : (rest.length ? rest[0] : null);
+          db.prepare('UPDATE people SET position_id = ?, updated_at = ? WHERE id = ?').run(next, ts, pid);
+        }
+        db.prepare('UPDATE people SET position_id = NULL WHERE position_id = ?').run(posId);
         db.prepare('DELETE FROM unit_positions WHERE id = ?').run(posId);
         return sendJson(res, 200, { ok: true, moved, units: listUnits(db) });
       }
@@ -2197,6 +2358,13 @@ function makeApp(cfg, db, tlsInfo) {
         let srcAliases = [];
         try { srcAliases = JSON.parse(source.aliases || '[]'); } catch { srcAliases = []; }
         for (const a of srcAliases) addAlias(a);
+        /* پست‌های فرد مبدأ به مقصد اضافه می‌شوند (قبل از حذف و CASCADE). */
+        const tsMerge = nowIso();
+        for (const pos of personPositionIds(db, source.id)) {
+          db.prepare('INSERT OR IGNORE INTO person_positions (person_id, position_id, created_at) VALUES (?, ?, ?)').run(targetId, pos, tsMerge);
+        }
+        const merged = personPositionIds(db, targetId);
+        db.prepare('UPDATE people SET position_id = ?, updated_at = ? WHERE id = ?').run(merged.length ? merged[0] : null, tsMerge, targetId);
         db.prepare('DELETE FROM people WHERE id = ?').run(source.id);
       }
       if (body.alias !== undefined) addAlias(body.alias);
