@@ -78,6 +78,15 @@ const api: Record<string, (...args: any[]) => any> = {
     ipcRenderer.invoke('admin-position-delete', { id, moveToPositionId }),
   adminPersonAccount: (payload: { id: number; username: string; password: string; role: string }) =>
     ipcRenderer.invoke('admin-person-account', payload),
+  attachmentUpload: (payload: any) => ipcRenderer.invoke('attachment-upload', payload),
+  attachmentGet: (id: string) => ipcRenderer.invoke('attachment-get', { id }),
+  attachmentDelete: (id: string) => ipcRenderer.invoke('attachment-delete', { id }),
+  saveBinary: (filename: string, base64: string, mime?: string) =>
+    ipcRenderer.invoke('save-binary', { filename, base64, mime }),
+  feedbackSubmit: (payload: any) => ipcRenderer.invoke('feedback-submit', payload),
+  adminFeedbackList: () => ipcRenderer.invoke('admin-feedback-list'),
+  adminFeedbackUpdate: (id: number, patch: any) => ipcRenderer.invoke('admin-feedback-update', { id, patch }),
+  adminFeedbackDelete: (id: number) => ipcRenderer.invoke('admin-feedback-delete', { id }),
   onUpdateProgress: (func: (progress: { percent: number; transferred: number; total: number }) => void) => {
     const handler = (_event: any, progress: any) => func(progress);
     ipcRenderer.on('update-progress', handler);

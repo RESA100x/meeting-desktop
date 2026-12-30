@@ -236,6 +236,40 @@ function openDb(cfg) {
     );
     CREATE INDEX IF NOT EXISTS idx_phonebook_numbers_norm ON phonebook_numbers(normalized);
     CREATE INDEX IF NOT EXISTS idx_phonebook_numbers_entry ON phonebook_numbers(entry_id);
+    /* بازخورد کاربران: گزارش خطا و پیشنهاد توسعه (برای دورهٔ استفادهٔ آزمایشی) */
+    CREATE TABLE IF NOT EXISTS feedback (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      username TEXT NOT NULL DEFAULT '',
+      display_name TEXT NOT NULL DEFAULT '',
+      kind TEXT NOT NULL DEFAULT 'suggestion' CHECK(kind IN ('error','suggestion')),
+      title TEXT NOT NULL DEFAULT '',
+      body TEXT NOT NULL DEFAULT '',
+      context TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','reviewed','done')),
+      admin_note TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_feedback_status ON feedback(status);
+    CREATE INDEX IF NOT EXISTS idx_feedback_created ON feedback(created_at);
+    /* پیوست فایل‌های جلسه (دستور کار / مصوبه / اقدام / سطح جلسه) — فایل روی دیسک سرور
+       در پوشهٔ data/attachments ذخیره و مسیر آن در همین جدول ثبت می‌شود. */
+    CREATE TABLE IF NOT EXISTS attachments (
+      id TEXT PRIMARY KEY,
+      user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      meeting_id TEXT NOT NULL DEFAULT '',
+      target_kind TEXT NOT NULL DEFAULT 'meeting',
+      target_id TEXT NOT NULL DEFAULT '',
+      name TEXT NOT NULL DEFAULT '',
+      mime TEXT NOT NULL DEFAULT 'application/octet-stream',
+      size INTEGER NOT NULL DEFAULT 0,
+      rel_path TEXT NOT NULL DEFAULT '',
+      uploaded_by TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_attachments_user ON attachments(user_id);
+    CREATE INDEX IF NOT EXISTS idx_attachments_meeting ON attachments(meeting_id);
   `);
   ensureColumn(db, 'people', 'unit_id', 'unit_id INTEGER');
   ensureColumn(db, 'people', 'position_id', 'position_id INTEGER');
@@ -1175,6 +1209,26 @@ function makeApp(cfg, db, tlsInfo) {
   const ipAttempts = new Map();
   const maxBody = cfg.maxBodyBytes;
   let updateInProgress = false;
+  /* پوشهٔ پیوست‌های جلسات در کنار پایگاه‌داده (data/attachments) */
+  const ATTACH_DIR = path.join(path.dirname(path.resolve(SERVER_DIR, cfg.dbFile)), 'attachments');
+
+  function publicFeedback(r) {
+    if (!r) return null;
+    return {
+      id: r.id,
+      userId: r.user_id,
+      username: r.username,
+      displayName: r.display_name,
+      kind: r.kind,
+      title: r.title,
+      body: r.body,
+      context: r.context,
+      status: r.status,
+      adminNote: r.admin_note,
+      createdAt: r.created_at,
+      updatedAt: r.updated_at,
+    };
+  }
 
   function bumpAttempt(map, key, windowMs) {
     const now = Date.now();
@@ -1374,6 +1428,11 @@ function makeApp(cfg, db, tlsInfo) {
     });
     out.audit = canonicalAudit(Object.keys(auditById).map((k) => auditById[k]));
     out.format = incoming.format || prev.format || 'resa-meeting-minutes';
+    /* لوگوی شرکت: اگر کلاینت قدیمی کلید companyLogo را نفرستاده باشد، مقدار قبلی حفظ می‌شود. */
+    if (!Object.prototype.hasOwnProperty.call(incoming, 'companyLogo') && prev && prev.companyLogo) {
+      out.companyLogo = prev.companyLogo;
+    }
+    if (out.companyLogo === undefined) out.companyLogo = '';
     return out;
   }
 
@@ -1399,7 +1458,10 @@ function makeApp(cfg, db, tlsInfo) {
     if (method === 'GET' && pathname.indexOf('/admin-assets/') === 0) {
       const assetName = pathname.slice('/admin-assets/'.length);
       if (!/^[A-Za-z0-9._-]+$/.test(assetName)) return sendText(res, 400, 'bad request');
-      const shared = { 'print-doc.js': 'application/javascript; charset=utf-8' };
+      const shared = {
+        'print-doc.js': 'application/javascript; charset=utf-8',
+        'zip-lite.js': 'application/javascript; charset=utf-8',
+      };
       const candidates = shared[assetName]
         ? [path.join(SERVER_DIR, assetName)]
         : [path.join(SERVER_DIR, 'fonts', assetName)];
@@ -2460,6 +2522,123 @@ function makeApp(cfg, db, tlsInfo) {
         updateInProgress = false;
         return sendJson(res, 500, { error: err.message || 'به‌روزرسانی سرور ناموفق بود.' });
       }
+    }
+
+    /* ---------------- بازخورد کاربران: گزارش خطا / پیشنهاد توسعه ---------------- */
+
+    if (method === 'POST' && pathname === '/api/feedback') {
+      const user = requireAuth(req, res);
+      if (!user) return;
+      const body = await readJson(req, maxBody);
+      const kind = body.kind === 'error' ? 'error' : 'suggestion';
+      const title = String(body.title || '').trim().slice(0, 200);
+      const text = String(body.body || '').trim().slice(0, 8000);
+      if (!title && !text) return sendJson(res, 400, { error: 'متن گزارش یا پیشنهاد لازم است.' });
+      let ctx = '';
+      if (typeof body.context === 'string') ctx = body.context.slice(0, 8000);
+      else if (body.context && typeof body.context === 'object') {
+        try { ctx = JSON.stringify(body.context).slice(0, 8000); } catch { ctx = ''; }
+      }
+      const ts = nowIso();
+      const info = db.prepare(`
+        INSERT INTO feedback (user_id, username, display_name, kind, title, body, context, status, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?)
+      `).run(user.id, user.username, user.displayName || '', kind, title, text, ctx, ts, ts);
+      return sendJson(res, 201, { ok: true, id: Number(info.lastInsertRowid) });
+    }
+
+    if (method === 'GET' && pathname === '/api/admin/feedback') {
+      const user = requireRole(req, res, ['admin', 'manager']);
+      if (!user) return;
+      const rows = db.prepare('SELECT * FROM feedback ORDER BY created_at DESC, id DESC LIMIT 500').all();
+      return sendJson(res, 200, { feedback: rows.map(publicFeedback) });
+    }
+
+    const fbMatch = /^\/api\/admin\/feedback\/(\d+)$/.exec(pathname);
+    if (fbMatch && method === 'PATCH') {
+      const user = requireRole(req, res, ['admin']);
+      if (!user) return;
+      const id = Number(fbMatch[1]);
+      const row = db.prepare('SELECT * FROM feedback WHERE id = ?').get(id);
+      if (!row) return sendJson(res, 404, { error: 'پیام پیدا نشد.' });
+      const body = await readJson(req, maxBody);
+      const status = ['open', 'reviewed', 'done'].includes(body.status) ? body.status : row.status;
+      const note = body.adminNote !== undefined ? String(body.adminNote || '').slice(0, 2000) : row.admin_note;
+      db.prepare('UPDATE feedback SET status = ?, admin_note = ?, updated_at = ? WHERE id = ?')
+        .run(status, note, nowIso(), id);
+      return sendJson(res, 200, { feedback: publicFeedback(db.prepare('SELECT * FROM feedback WHERE id = ?').get(id)) });
+    }
+
+    if (fbMatch && method === 'DELETE') {
+      const user = requireRole(req, res, ['admin']);
+      if (!user) return;
+      db.prepare('DELETE FROM feedback WHERE id = ?').run(Number(fbMatch[1]));
+      return sendJson(res, 200, { ok: true });
+    }
+
+    /* ---------------- پیوست فایل‌های جلسه (ذخیره روی دیسک سرور) ---------------- */
+
+    if (method === 'POST' && pathname === '/api/attachments') {
+      const user = requireAuth(req, res);
+      if (!user) return;
+      const body = await readJson(req, maxBody);
+      const name = String(body.name || '').trim().slice(0, 200);
+      const dataBase64 = String(body.dataBase64 || '');
+      if (!name || !dataBase64) return sendJson(res, 400, { error: 'نام و محتوای فایل لازم است.' });
+      let buf = null;
+      try { buf = Buffer.from(dataBase64, 'base64'); } catch { buf = null; }
+      if (!buf || !buf.length) return sendJson(res, 400, { error: 'محتوای فایل نامعتبر است.' });
+      const MAX_ATTACH = 20 * 1024 * 1024;
+      if (buf.length > MAX_ATTACH) return sendJson(res, 413, { error: 'حجم فایل پیوست نباید بیش از ۲۰ مگابایت باشد.' });
+      const meetingId = String(body.meetingId || '').trim().slice(0, 120);
+      const targetKind = ['meeting', 'agenda', 'resolution', 'action'].includes(body.targetKind) ? body.targetKind : 'meeting';
+      const targetId = String(body.targetId || '').trim().slice(0, 120);
+      const mime = String(body.mime || 'application/octet-stream').slice(0, 120);
+      const id = 'att-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+      const safeName = name.replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').slice(0, 120) || 'file';
+      const meetingDir = (meetingId.replace(/[^A-Za-z0-9_-]/g, '_') || 'misc');
+      const dir = path.join(ATTACH_DIR, String(user.id), meetingDir);
+      fs.mkdirSync(dir, { recursive: true });
+      const fullPath = path.join(dir, id + '_' + safeName);
+      const relPath = path.relative(ATTACH_DIR, fullPath);
+      fs.writeFileSync(fullPath, buf);
+      const ts = nowIso();
+      const uploadedBy = user.displayName || user.username || '';
+      db.prepare(`
+        INSERT INTO attachments (id, user_id, meeting_id, target_kind, target_id, name, mime, size, rel_path, uploaded_by, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(id, user.id, meetingId, targetKind, targetId, name, mime, buf.length, relPath, uploadedBy, ts);
+      return sendJson(res, 201, {
+        attachment: { id, name, size: buf.length, mime, createdAt: ts, uploadedBy, targetKind, targetId },
+      });
+    }
+
+    const attMatch = /^\/api\/attachments\/([A-Za-z0-9_-]+)$/.exec(pathname);
+    if (attMatch && method === 'GET') {
+      const user = requireAuth(req, res);
+      if (!user) return;
+      const row = db.prepare('SELECT * FROM attachments WHERE id = ?').get(attMatch[1]);
+      if (!row) return sendJson(res, 404, { error: 'پیوست پیدا نشد.' });
+      const privileged = user.role === 'admin' || user.role === 'manager';
+      if (row.user_id !== user.id && !privileged) return sendJson(res, 403, { error: 'دسترسی به این پیوست مجاز نیست.' });
+      let buf = null;
+      try { buf = fs.readFileSync(path.join(ATTACH_DIR, row.rel_path)); } catch { buf = null; }
+      if (!buf) return sendJson(res, 404, { error: 'فایل پیوست روی سرور پیدا نشد.' });
+      return sendJson(res, 200, {
+        id: row.id, name: row.name, mime: row.mime, size: row.size,
+        dataBase64: buf.toString('base64'),
+      });
+    }
+
+    if (attMatch && method === 'DELETE') {
+      const user = requireAuth(req, res);
+      if (!user) return;
+      const row = db.prepare('SELECT * FROM attachments WHERE id = ?').get(attMatch[1]);
+      if (!row) return sendJson(res, 404, { error: 'پیوست پیدا نشد.' });
+      if (row.user_id !== user.id && user.role !== 'admin') return sendJson(res, 403, { error: 'حذف این پیوست مجاز نیست.' });
+      try { fs.unlinkSync(path.join(ATTACH_DIR, row.rel_path)); } catch { /* ignore */ }
+      db.prepare('DELETE FROM attachments WHERE id = ?').run(row.id);
+      return sendJson(res, 200, { ok: true });
     }
 
     return sendJson(res, 404, { error: 'Not found' });

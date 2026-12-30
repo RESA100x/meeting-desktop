@@ -130,6 +130,11 @@
     </div>
   </div>
 
+  <div id="feedback-card" class="card hidden">
+    <h2>بازخورد کاربران (خطا و پیشنهاد)</h2>
+    <div id="feedback-list"></div>
+  </div>
+
   <div class="card">
     <h2>فیلترها</h2>
     <div class="filters">
@@ -167,6 +172,7 @@
 
 <!-- قالب چاپ صورت‌جلسه (تک‌منبع مشترک با برنامهٔ دسکتاپ و فایل‌های خروجی) -->
 <script src="/admin-assets/print-doc.js"></script>
+<script src="/admin-assets/zip-lite.js"></script>
 
 <script>
 (function(){
@@ -275,7 +281,7 @@ function fmtDateTime(iso){
 
 var token = localStorage.getItem(TOKEN_KEY) || '';
 var me = null;
-var state = { users: [], workspaces: [], showMeetings: false };
+var state = { users: [], workspaces: [], feedback: [], showMeetings: false };
 var lastMeetingRows = [];
 var filters = { user:'', person:'', status:'', late:false, q:'' };
 var serverInfo = null;
@@ -326,9 +332,14 @@ function showApp(){
 
 /* ---- data loading ---- */
 function loadAll(){
-  return Promise.all([api('/api/admin/users'), api('/api/admin/workspaces')]).then(function(res){
+  return Promise.all([
+    api('/api/admin/users'),
+    api('/api/admin/workspaces'),
+    api('/api/admin/feedback').catch(function(){ return { feedback: [] }; })
+  ]).then(function(res){
     state.users = res[0].users || [];
     state.workspaces = res[1].workspaces || [];
+    state.feedback = (res[2] && res[2].feedback) || [];
     renderAll();
     loadServerUpdate();
   }).catch(function(err){
@@ -476,6 +487,25 @@ function collectMeetings(){
   return rows;
 }
 
+/* جمع‌آوری پیوست‌های یک جلسه (سطح جلسه + دستور کارها + مصوبات + اقدامات) */
+function collectMeetingAtts(m){
+  var out = [];
+  function add(list, where){
+    (list || []).forEach(function(a){
+      if(a && a.id) out.push({ id: a.id, name: a.name || 'پیوست', size: a.size || 0, where: where });
+    });
+  }
+  add(m.attachments, 'جلسه');
+  (m.agendas || []).forEach(function(a, i){ add(a && a.attachments, 'دستور کار ' + (i + 1)); });
+  (m.resolutions || []).forEach(function(r, i){
+    add(r && r.attachments, 'مصوبه ' + (i + 1));
+    ((r && r.history) || []).forEach(function(h, hi){
+      add(h && h.attachments, 'اقدام مصوبه ' + (i + 1) + ' #' + (hi + 1));
+    });
+  });
+  return out;
+}
+
 function meetingDetailHtml(x){
   var m = x.m, out = '';
   var meta = [];
@@ -522,6 +552,18 @@ function meetingDetailHtml(x){
           '<span class="pill ' + esc(st) + '">' + esc(labelOf(RESOLUTION_STATUS, st)) + '</span></div>';
       }).join('')
     : '<div class="muted">مصوبه‌ای ثبت نشده است.</div>';
+
+  var atts = collectMeetingAtts(m);
+  if(atts.length){
+    out += '<div style="font-weight:700;font-size:12.5px;margin:10px 0 6px">پیوست‌ها (' + atts.length + ')</div>';
+    out += atts.map(function(a){
+      return '<div style="display:flex;align-items:center;gap:8px;padding:6px 9px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px">' +
+        '<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">📎 ' + esc(a.name) + '</span>' +
+        '<span class="muted" style="font-size:11px;white-space:nowrap">' + esc(a.where) + '</span>' +
+        '<button type="button" class="mini" data-att="' + esc(a.id) + '" data-attname="' + esc(a.name) + '">⬇ دانلود</button>' +
+        '</div>';
+    }).join('');
+  }
 
   return '<div style="display:grid;gap:2px;padding:4px 2px 2px">' + out + '</div>';
 }
@@ -570,6 +612,7 @@ function renderMeetingsCard(){
         '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">' +
           '<button type="button" class="mini" data-mp="' + i + '" title="پیش‌نمایش و چاپ صورت‌جلسه">🖨 چاپ / پیش‌نمایش</button>' +
           '<button type="button" class="mini" data-ms="' + i + '" title="ذخیرهٔ فایل صورت‌جلسه روی این سیستم">💾 ذخیرهٔ فایل صورت‌جلسه</button>' +
+          '<button type="button" class="mini" data-mz="' + i + '" title="صورت‌جلسه + همهٔ پیوست‌ها در یک فایل ZIP">📦 خروجی کامل (ZIP)</button>' +
         '</div>' + meetingDetailHtml(x) + '</td></tr>';
   }).join('');
 }
@@ -613,12 +656,12 @@ function meetingArchiveName(row){
 function buildMeetingArchive(row){
   if(typeof RezvanPrint === 'undefined' || !RezvanPrint) return '';
   var m = row.m, data = row.ws.data || {};
-  var ws = { companyTitle: data.companyTitle || '', meetingTypes: data.meetingTypes || [] };
+  var ws = { companyTitle: data.companyTitle || '', meetingTypes: data.meetingTypes || [], companyLogo: data.companyLogo || '' };
   var type = null;
   (ws.meetingTypes || []).forEach(function(t){ if(t && t.id === m.meetingTypeId) type = t; });
   var payload = {
     format: 'resa-meeting-minutes', version: 4, exportedAt: new Date().toISOString(),
-    companyTitle: ws.companyTitle, contacts: data.contacts || [],
+    companyTitle: ws.companyTitle, companyLogo: ws.companyLogo, contacts: data.contacts || [],
     meetingTypes: type ? [type] : [], meetings: [m]
   };
   return RezvanPrint.document(m, ws, { embeddedJson: JSON.stringify(payload) });
@@ -643,6 +686,56 @@ function adminMeetingSave(row){
   a.click();
   a.remove();
   setTimeout(function(){ try{ URL.revokeObjectURL(url); }catch(e){} }, 4000);
+}
+
+/* ---- پیوست‌ها: دانلود فایل و خروجی کامل ZIP برای هر جلسه ---- */
+function b64ToBytes(b64){
+  var bin = atob(String(b64 || ''));
+  var bytes = new Uint8Array(bin.length);
+  for(var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+function bytesToB64(bytes){
+  var s = '', chunk = 0x8000;
+  for(var p = 0; p < bytes.length; p += chunk){
+    s += String.fromCharCode.apply(null, bytes.subarray(p, p + chunk));
+  }
+  return btoa(s);
+}
+function adminAttachmentDownload(id, name){
+  api('/api/attachments/' + encodeURIComponent(id)).then(function(res){
+    if(!res || !res.dataBase64){ alert('فایل پیوست پیدا نشد.'); return; }
+    var url = URL.createObjectURL(new Blob([b64ToBytes(res.dataBase64)], { type: res.mime || 'application/octet-stream' }));
+    var a = document.createElement('a');
+    a.href = url; a.download = res.name || name || 'attachment';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function(){ try{ URL.revokeObjectURL(url); }catch(e){} }, 4000);
+  }).catch(function(err){ alert('دانلود پیوست ناموفق بود: ' + err.message); });
+}
+function adminMeetingZip(row){
+  if(typeof RezvanZip === 'undefined' || !RezvanZip) { alert('سازندهٔ ZIP بارگیری نشد؛ صفحه را دوباره باز کنید.'); return; }
+  var html = buildMeetingArchive(row);
+  if(!html){ alert('قالب چاپ بارگیری نشد؛ صفحه را دوباره باز کنید.'); return; }
+  var atts = collectMeetingAtts(row.m);
+  var entries = [{ name: 'minutes.html', data: html }];
+  var chain = Promise.resolve();
+  atts.forEach(function(a){
+    chain = chain.then(function(){
+      return api('/api/attachments/' + encodeURIComponent(a.id)).then(function(res){
+        if(res && res.dataBase64){
+          entries.push({ name: 'attachments/' + (a.name || a.id), data: b64ToBytes(res.dataBase64) });
+        }
+      }).catch(function(){ /* یک پیوست دریافت نشد؛ ادامه بده */ });
+    });
+  });
+  chain.then(function(){
+    var zipBytes = RezvanZip.build(entries);
+    var url = URL.createObjectURL(new Blob([zipBytes], { type: 'application/zip' }));
+    var a = document.createElement('a');
+    a.href = url; a.download = meetingArchiveName(row).replace(/\.html$/i, '') + '.zip';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function(){ try{ URL.revokeObjectURL(url); }catch(e){} }, 4000);
+  });
 }
 
 function editFieldHtml(label, id, value){
@@ -714,6 +807,45 @@ function openMeetingEdit(row){
         msg.textContent = 'ذخیره ناموفق بود: ' + err.message;
       });
   });
+}
+
+function renderFeedbackCard(){
+  var card = $('#feedback-card');
+  if(!card) return;
+  if(!me || (me.role !== 'admin' && me.role !== 'manager')){ card.classList.add('hidden'); return; }
+  card.classList.remove('hidden');
+  var box = $('#feedback-list');
+  var list = state.feedback || [];
+  if(!list.length){ box.innerHTML = '<div class="empty">پیامی ثبت نشده است.</div>'; return; }
+  var isAdmin = me.role === 'admin';
+  var statusLabel = { open:'باز', reviewed:'بررسی‌شده', done:'انجام‌شده' };
+  box.innerHTML = list.map(function(f){
+    var kindLabel = f.kind === 'error' ? '🐞 خطا' : '💡 پیشنهاد';
+    var ctx = '';
+    if(f.context){
+      var pretty = f.context;
+      try{ pretty = JSON.stringify(JSON.parse(f.context), null, 2); }catch(e){}
+      ctx = '<details style="margin-top:6px"><summary class="muted" style="cursor:pointer;font-size:11.5px">جزئیات فنی</summary>' +
+        '<pre style="white-space:pre-wrap;font-size:11px;direction:ltr;text-align:left;background:#f7f8fa;border:1px solid var(--line);border-radius:8px;padding:8px;margin:6px 0 0">' + esc(pretty) + '</pre></details>';
+    }
+    var actions = isAdmin
+      ? '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">' +
+          '<button type="button" class="mini" data-fb-status="reviewed" data-fb-id="' + f.id + '">بررسی‌شده</button>' +
+          '<button type="button" class="mini" data-fb-status="done" data-fb-id="' + f.id + '">انجام‌شده</button>' +
+          '<button type="button" class="mini bad" data-fb-del="' + f.id + '">حذف</button>' +
+        '</div>'
+      : '';
+    return '<div style="border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px;background:#fbfcff">' +
+      '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:4px">' +
+        '<span class="pill">' + esc(kindLabel) + '</span>' +
+        '<b>' + esc(f.title || '(بدون عنوان)') + '</b>' +
+        '<span class="pill ' + esc(f.status) + '">' + esc(statusLabel[f.status] || f.status) + '</span>' +
+        '<span class="muted" style="font-size:11px;margin-right:auto">' + esc(f.displayName || f.username || '—') + ' — ' + esc(fmtDateTime(f.createdAt)) + '</span>' +
+      '</div>' +
+      (f.body ? '<div style="white-space:pre-wrap;font-size:12.5px">' + esc(f.body) + '</div>' : '') +
+      ctx + actions +
+    '</div>';
+  }).join('');
 }
 
 function renderAll(){
@@ -833,6 +965,7 @@ function renderAll(){
 
   /* meetings card */
   renderMeetingsCard();
+  renderFeedbackCard();
 }
 
 /* ---- events ---- */
@@ -931,6 +1064,17 @@ $('#meetings-table').addEventListener('click', function(e){
     if(rs) adminMeetingSave(rs);
     return;
   }
+  var mz = e.target && e.target.closest ? e.target.closest('button[data-mz]') : null;
+  if(mz){
+    var rz = lastMeetingRows[Number(mz.getAttribute('data-mz'))];
+    if(rz) adminMeetingZip(rz);
+    return;
+  }
+  var att = e.target && e.target.closest ? e.target.closest('button[data-att]') : null;
+  if(att){
+    adminAttachmentDownload(att.getAttribute('data-att'), att.getAttribute('data-attname'));
+    return;
+  }
   var tr = e.target && e.target.closest ? e.target.closest('tr.m-row') : null;
   if(!tr) return;
   var detail = tr.nextElementSibling;
@@ -945,6 +1089,24 @@ $('#users-table').addEventListener('click', function(e){
   state.showMeetings = true;
   renderAll();
   scrollToMeetings();
+});
+
+$('#feedback-list').addEventListener('click', function(e){
+  var st = e.target && e.target.closest ? e.target.closest('button[data-fb-status]') : null;
+  if(st){
+    var id = Number(st.getAttribute('data-fb-id'));
+    api('/api/admin/feedback/' + id, { method:'PATCH', body:{ status: st.getAttribute('data-fb-status') } })
+      .then(function(){ return loadAll(); })
+      .catch(function(err){ alert('به‌روزرسانی ناموفق بود: ' + err.message); });
+    return;
+  }
+  var del = e.target && e.target.closest ? e.target.closest('button[data-fb-del]') : null;
+  if(del){
+    if(!confirm('این پیام حذف شود؟')) return;
+    api('/api/admin/feedback/' + Number(del.getAttribute('data-fb-del')), { method:'DELETE' })
+      .then(function(){ return loadAll(); })
+      .catch(function(err){ alert('حذف ناموفق بود: ' + err.message); });
+  }
 });
 
 function scrollToMeetings(){

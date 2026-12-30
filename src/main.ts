@@ -1609,3 +1609,67 @@ ipcMain.handle('admin-person-account', async (_event, payload: { id: number; use
   if (!resp.ok) throw new Error(serverErrorText(resp));
   return resp.data;
 });
+
+/* ---------------- پیوست فایل‌ها (ذخیره روی سرور، انتقال base64 در JSON) ---------------- */
+
+ipcMain.handle('attachment-upload', async (_event, payload: {
+  meetingId: string; targetKind: string; targetId?: string;
+  name: string; mime?: string; dataBase64: string;
+}) => {
+  const resp = await serverRequest('POST', '/api/attachments', payload, undefined, 120000);
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  return resp.data;
+});
+
+ipcMain.handle('attachment-get', async (_event, payload: { id: string }) => {
+  const resp = await serverRequest('GET', '/api/attachments/' + encodeURIComponent(payload.id), undefined, undefined, 60000);
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  return resp.data;
+});
+
+ipcMain.handle('attachment-delete', async (_event, payload: { id: string }) => {
+  const resp = await serverRequest('DELETE', '/api/attachments/' + encodeURIComponent(payload.id));
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  return { ok: true };
+});
+
+/* ذخیرهٔ فایل باینری (از base64) با دیالوگ ذخیرهٔ فایل */
+ipcMain.handle('save-binary', async (_event, payload: { filename: string; base64: string; mime?: string }) => {
+  const ext = (String(payload.filename || '').split('.').pop() || '').toLowerCase();
+  const result = await dialog.showSaveDialog(mainWindow!, {
+    title: 'ذخیرهٔ فایل',
+    defaultPath: path.join(app.getPath('documents'), payload.filename || 'file.bin'),
+    filters: ext ? [{ name: ext.toUpperCase(), extensions: [ext] }, { name: 'همهٔ فایل‌ها', extensions: ['*'] }]
+      : [{ name: 'همهٔ فایل‌ها', extensions: ['*'] }],
+  });
+  refocusMainWindow();
+  if (result.canceled || !result.filePath) return { saved: false };
+  fs.writeFileSync(result.filePath, Buffer.from(String(payload.base64 || ''), 'base64'));
+  return { saved: true, path: result.filePath };
+});
+
+/* ---------------- بازخورد کاربران (گزارش خطا / پیشنهاد توسعه) ---------------- */
+
+ipcMain.handle('feedback-submit', async (_event, payload: any) => {
+  const resp = await serverRequest('POST', '/api/feedback', payload);
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  return resp.data;
+});
+
+ipcMain.handle('admin-feedback-list', async () => {
+  const resp = await serverRequest('GET', '/api/admin/feedback');
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  return resp.data.feedback || [];
+});
+
+ipcMain.handle('admin-feedback-update', async (_event, payload: { id: number; patch: any }) => {
+  const resp = await serverRequest('PATCH', '/api/admin/feedback/' + payload.id, payload.patch);
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  return resp.data.feedback || resp.data;
+});
+
+ipcMain.handle('admin-feedback-delete', async (_event, payload: { id: number }) => {
+  const resp = await serverRequest('DELETE', '/api/admin/feedback/' + payload.id);
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  return { ok: true };
+});

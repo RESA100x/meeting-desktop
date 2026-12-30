@@ -67,6 +67,16 @@
       '<path fill="url(#rp-gold)" fill-rule="evenodd" d="' + LOGO_PATH + '"/></svg>';
   }
 
+  /* لوگوی سازمان (از «تنظیمات ← عنوان و لوگوی شرکت» بارگذاری می‌شود و به‌صورت data URL
+     در ورک‌اسپیس ذخیره می‌گردد). اگر لوگویی تنظیم نشده باشد، هیچ لوگویی چاپ نمی‌شود
+     (نشان برنامه به‌جای لوگوی سازمان چاپ نمی‌شود). */
+  function logoBlock(ws) {
+    var src = ws && ws.companyLogo ? String(ws.companyLogo) : '';
+    if (!src) return '';
+    if (!/^data:image\/(png|jpe?g|gif|webp|svg\+xml);base64,/i.test(src)) return '';
+    return '<img class="rp-logo rp-logo-img" src="' + src.replace(/"/g, '&quot;') + '" alt="لوگوی سازمان">';
+  }
+
   /* ---------- CSS قالب (همهٔ سلکتورها با پیشوند rp- تا با رابط برنامه تداخل نکند) ---------- */
   var CSS = [
     '@page { size: A4 portrait; margin: 12mm 12mm 14mm; }',
@@ -84,6 +94,7 @@
     '.rp-header { display: flex; align-items: center; gap: 10px; padding-bottom: 8px; border-bottom: 2px solid #111; position: relative; }',
     '.rp-header:after { content: ""; position: absolute; right: 0; left: 0; bottom: -4px; height: 2px; background: linear-gradient(90deg,#EFD083,#D3A443 45%,#A97A22); }',
     '.rp-logo { width: 52px; height: 52px; flex: 0 0 52px; display: block; }',
+    '.rp-logo-img { object-fit: contain; }',
     '.rp-head-text { flex: 1; min-width: 0; }',
     '.rp-company { font-size: 9pt; font-weight: 700; color: #444; }',
     '.rp-head-text h1 { margin: 2px 0 0; font-size: 14pt; line-height: 1.3; }',
@@ -110,6 +121,13 @@
     '.rp-num { text-align: center; color: #666; }',
     '.rp-center { text-align: center; }',
     '.rp-desc { margin-top: 2px; font-size: 7.9pt; font-weight: 400; color: #4b5563; line-height: 1.6; white-space: pre-wrap; }',
+    '.rp-att { margin-top: 2px; font-size: 7.6pt; color: #4b5563; line-height: 1.6; }',
+    '.rp-att b { font-weight: 700; color: #374151; }',
+    '.rp-att-list { margin: 0; padding: 0; list-style: none; }',
+    '.rp-att-list li { display: flex; align-items: baseline; gap: 6px; padding: 3px 0; border-bottom: 1px dashed #e2e5ea; font-size: 8.4pt; }',
+    '.rp-att-list li:last-child { border-bottom: 0; }',
+    '.rp-att-list .rp-att-name { flex: 1; min-width: 0; word-break: break-word; }',
+    '.rp-att-list .rp-att-meta { flex: 0 0 auto; color: #6b7280; font-size: 7.4pt; white-space: nowrap; }',
     '.rp-badge { display: inline-block; padding: 1px 6px; border: 1px solid #bbb; border-radius: 999px; font-size: 7.3pt; white-space: nowrap; }',
     '.rp-progress { height: 5px; background: #e9e9e9; border-radius: 99px; overflow: hidden; margin-bottom: 2px; }',
     '.rp-progress > i { display: block; height: 100%; background: #111; }',
@@ -163,6 +181,15 @@
     return '<div class="rp-desc">' + T(s) + '</div>';
   }
 
+  /* نام پیوست‌های یک آیتم (دستور کار / مصوبه / اقدام) — اگر پیوستی نباشد چیزی چاپ نمی‌شود */
+  function attLine(list) {
+    if (!list || !list.length) return '';
+    var names = list.map(function (a) {
+      return T((a && (a.name || a.fileName)) || 'پیوست');
+    }).join('، ');
+    return '<div class="rp-att"><b>📎 پیوست: </b>' + names + '</div>';
+  }
+
   function typeName(ws, m) {
     var types = (ws && ws.meetingTypes) || [];
     for (var i = 0; i < types.length; i++) if (types[i] && types[i].id === m.meetingTypeId) return types[i].name || '';
@@ -180,7 +207,7 @@
     var rows = (m.agendas || []).map(function (a, i) {
       return '<tr>' +
         '<td class="rp-num">' + faNum(i + 1) + '</td>' +
-        '<td>' + T(a.title || '') + descLine(a.note || a.description) + '</td>' +
+        '<td>' + T(a.title || '') + descLine(a.note || a.description) + attLine(a.attachments) + '</td>' +
         '<td class="rp-center">' + T(a.presenter || '—') + '</td>' +
         '<td class="rp-center"><span class="rp-badge">' + T(agendaStatusLabel(a.status)) + '</span></td>' +
         '</tr>';
@@ -197,7 +224,7 @@
     var rows = (m.resolutions || []).map(function (r, i) {
       return '<tr>' +
         '<td class="rp-num">' + faNum(i + 1) + '</td>' +
-        '<td>' + T(r.title || '') + descLine(r.note || r.description) + '</td>' +
+        '<td>' + T(r.title || '') + descLine(r.note || r.description) + attLine(r.attachments) + '</td>' +
         '<td class="rp-center">' + T(ownersText(r) || '—') + '</td>' +
         '<td class="rp-center">' + T(r.due || '—') + '</td>' +
         '<td class="rp-center"><span class="rp-badge">' + T(resolutionStatusLabel(r.status)) + '</span></td>' +
@@ -218,7 +245,7 @@
       var rows = hist.map(function (h, hi) {
         return '<tr>' +
           '<td class="rp-num">' + faNum(hi + 1) + '</td>' +
-          '<td>' + T(h.note || h.text || '—') + '</td>' +
+          '<td>' + T(h.note || h.text || '—') + attLine(h.attachments) + '</td>' +
           '<td class="rp-center">' + T(h.actor || '—') + '</td>' +
           '<td class="rp-center">' + T(h.date || '—') + '</td>' +
           '<td>' + progress(h.progress) + '</td>' +
@@ -257,9 +284,51 @@
       '<div class="rp-sigs">' + items + '</div></section>';
   }
 
+  /* فهرست همهٔ پیوست‌های جلسه (سطح جلسه + دستور کارها + مصوبات + اقدامات) */
+  function collectAttachments(m) {
+    var out = [];
+    function add(list, where) {
+      (list || []).forEach(function (a) {
+        if (!a) return;
+        out.push({ name: (a.name || a.fileName || 'پیوست'), size: a.size || 0, where: where });
+      });
+    }
+    add(m.attachments, 'جلسه');
+    (m.agendas || []).forEach(function (a, i) {
+      add(a && a.attachments, 'دستور کار ' + faNum(i + 1) + (a && a.title ? (' — ' + a.title) : ''));
+    });
+    (m.resolutions || []).forEach(function (r, i) {
+      add(r && r.attachments, 'مصوبه ' + faNum(i + 1) + (r && r.title ? (' — ' + r.title) : ''));
+      ((r && r.history) || []).forEach(function (h, hi) {
+        add(h && h.attachments, 'اقدام مصوبه ' + faNum(i + 1) + ' #' + faNum(hi + 1));
+      });
+    });
+    return out;
+  }
+
+  function sizeText(n) {
+    n = Number(n) || 0;
+    if (n <= 0) return '';
+    if (n < 1024) return faNum(n) + ' بایت';
+    if (n < 1024 * 1024) return faNum(Math.round(n / 1024)) + ' کیلوبایت';
+    return faNum((Math.round(n / (1024 * 1024) * 10) / 10)) + ' مگابایت';
+  }
+
+  function secAttachments(m) {
+    var list = collectAttachments(m);
+    if (!list.length) return '';
+    var items = list.map(function (a) {
+      return '<li><span class="rp-att-name">📎 ' + T(a.name) + '</span>' +
+        '<span class="rp-att-meta">' + T(a.where) + (a.size ? ' • ' + sizeText(a.size) : '') + '</span></li>';
+    }).join('');
+    return '<section class="rp-section" data-rp-section="attachments">' +
+      '<div class="rp-section-head"><h2>پیوست‌ها</h2></div>' +
+      '<div class="rp-box"><ul class="rp-att-list">' + items + '</ul></div></section>';
+  }
+
   function headerBlock(m, ws, sub) {
     return '<header class="rp-header">' +
-      logoMarkup('rp-logo') +
+      logoBlock(ws) +
       '<div class="rp-head-text">' +
       ((ws && ws.companyTitle) ? '<div class="rp-company">' + T(ws.companyTitle) + '</div>' : '') +
       '<h1>' + T(m.title || 'صورت‌جلسه') + '</h1>' +
@@ -287,7 +356,7 @@
     }).join('') + '</section>';
   }
 
-  var ALL_SECTIONS = ['minutes', 'agenda', 'decisions', 'actions', 'signatures'];
+  var ALL_SECTIONS = ['minutes', 'agenda', 'decisions', 'actions', 'attachments', 'signatures'];
   function sectionEnabled(opts, key) {
     if (!opts || !opts.sections) return true;
     var s = opts.sections;
@@ -311,6 +380,7 @@
       (sectionEnabled(opts, 'agenda') ? secAgenda(m) : '') +
       (sectionEnabled(opts, 'decisions') ? secDecisions(m) : '') +
       (sectionEnabled(opts, 'actions') ? secActions(m) : '') +
+      (sectionEnabled(opts, 'attachments') ? secAttachments(m) : '') +
       (sectionEnabled(opts, 'signatures') ? secSignatures(m) : '');
     var foot = opts.footer === false ? '' :
       '<div class="rp-foot"><span>' + T((ws && ws.companyTitle) || '') + '</span>' +
@@ -328,7 +398,7 @@
         String(opts.embeddedJson).replace(/</g, '\\u003c') + '<\/script>\n';
     }
     var keys = ALL_SECTIONS;
-    var toggleLabels = { minutes: 'متن صورت‌جلسه', agenda: 'دستور کارها', decisions: 'مصوبات', actions: 'اقدامات', signatures: 'امضاها' };
+    var toggleLabels = { minutes: 'متن صورت‌جلسه', agenda: 'دستور کارها', decisions: 'مصوبات', actions: 'اقدامات', attachments: 'پیوست‌ها', signatures: 'امضاها' };
     var toggles = keys.map(function (k) {
       var on = sectionEnabled(opts, k) && sectionHasContent(meeting || {}, k);
       return '<label' + (on ? '' : ' class="rp-hidden"') + '><input type="checkbox" data-rp-toggle="' + k + '"' + (on ? ' checked' : '') + '> ' + toggleLabels[k] + '</label>';
@@ -361,6 +431,7 @@
     if (key === 'agenda') return !!(m.agendas && m.agendas.length);
     if (key === 'decisions') return !!(m.resolutions && m.resolutions.length);
     if (key === 'actions') return !!(m.resolutions && m.resolutions.some(function (r) { return r && r.history && r.history.length; }));
+    if (key === 'attachments') return collectAttachments(m).length > 0;
     if (key === 'signatures') return !!(m.attendees && m.attendees.some(function (a) { return (a.status || 'present') !== 'absent'; }));
     return true;
   }
@@ -377,7 +448,8 @@
     resolutionStatusLabel: resolutionStatusLabel,
     agendaStatusLabel: agendaStatusLabel,
     attendeeStatusLabel: attendeeStatusLabel,
-    ownersText: ownersText
+    ownersText: ownersText,
+    collectAttachments: collectAttachments
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = API;

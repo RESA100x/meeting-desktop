@@ -544,6 +544,28 @@
     margin:0 0 14px;line-height:1.7;
   }
 
+  .company-logo-row{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:4px}
+  .company-logo-preview{
+    width:96px;height:96px;flex:0 0 96px;border:1px dashed var(--line);
+    border-radius:12px;background:var(--card2);display:flex;align-items:center;
+    justify-content:center;overflow:hidden;padding:6px;
+  }
+  .company-logo-preview img{max-width:100%;max-height:100%;object-fit:contain;display:block}
+  .company-logo-preview .muted{font-size:11px;text-align:center;line-height:1.5}
+  .company-logo-actions{display:flex;flex-direction:column;gap:8px;flex:1;min-width:180px}
+  .company-logo-actions .row{display:flex;gap:8px;flex-wrap:wrap}
+  .company-logo-hint{font-size:11px;color:var(--muted);line-height:1.6}
+
+  .att-editor{margin-top:6px}
+  .att-list{display:flex;flex-direction:column;gap:5px;margin-bottom:6px}
+  .att-item{
+    display:flex;align-items:center;gap:8px;padding:6px 9px;
+    border:1px solid var(--line);border-radius:9px;background:var(--card2);
+  }
+  .att-name{flex:1;min-width:0;font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .att-size{font-size:11px;color:var(--muted);white-space:nowrap}
+  .att-actions{display:flex;gap:8px;flex-wrap:wrap}
+
   .contact-row{
     display:flex;gap:8px;align-items:center;
     padding:7px 11px;border:1px solid var(--line);
@@ -1267,6 +1289,7 @@
 
 <!-- قالب چاپ صورت‌جلسه (تک‌منبع مشترک با پنل وب و فایل‌های خروجی) -->
 <script src="../../server/print-doc.js"></script>
+<script src="../../server/zip-lite.js"></script>
 
 <script>
 (function(){
@@ -1278,7 +1301,31 @@
 var PERSIAN_MONTHS = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور',
                      'مهر','آبان','آذر','دی','بهمن','اسفند'];
 var PERSIAN_WEEKDAYS = ['ش','ی','د','س','چ','پ','ج'];
-var APP_VERSION = '2.11.7';
+var APP_VERSION = '2.11.8';
+
+/* نگه‌داشتن آخرین خطاهای رابط کاربری برای پیوست خودکار به «گزارش خطا» */
+window.__rpRecentErrors = [];
+window.addEventListener('error', function(ev){
+  try{
+    window.__rpRecentErrors.push({
+      at: new Date().toISOString(),
+      message: String((ev && ev.message) || (ev && ev.error && ev.error.message) || 'error'),
+      source: ev && ev.filename ? (String(ev.filename).split('/').pop() + ':' + (ev.lineno || 0)) : ''
+    });
+    if(window.__rpRecentErrors.length > 20) window.__rpRecentErrors.shift();
+  }catch(e){}
+});
+window.addEventListener('unhandledrejection', function(ev){
+  try{
+    var r = ev && ev.reason;
+    window.__rpRecentErrors.push({
+      at: new Date().toISOString(),
+      message: String((r && r.message) || r || 'unhandledrejection'),
+      source: 'promise'
+    });
+    if(window.__rpRecentErrors.length > 20) window.__rpRecentErrors.shift();
+  }catch(e){}
+});
 
 var MEETING_STATUS = [
   ['planned','برنامه‌ریزی‌شده'],
@@ -1592,6 +1639,7 @@ function uiPrompt(message, opts){
    ============================================================ */
 var state = {
   companyTitle: '',
+  companyLogo: '',
   contacts: [],
   meetingTypes: [],
   meetings: [],
@@ -1871,6 +1919,7 @@ function mergeWorkspaceData(localData, remoteData){
   return {
     format: 'resa-meeting-minutes', version: 4,
     companyTitle: local.companyTitle || remote.companyTitle || state.companyTitle,
+    companyLogo: (local.companyLogo || remote.companyLogo || state.companyLogo || ''),
     contacts: contacts, meetingTypes: types, meetings: meetings, audit: audit,
     activeId: local.activeId || remote.activeId || (meetings[0] ? meetings[0].id : null),
     deletedMeetings: deletedMeetings
@@ -1891,6 +1940,7 @@ async function loadFromStorage(){
   var p = result.data;
   if(!p) return false;
   state.companyTitle = p.companyTitle == null ? state.companyTitle : p.companyTitle;
+  state.companyLogo = p.companyLogo == null ? state.companyLogo : p.companyLogo;
   state.contacts = p.contacts || [];
   state.meetingTypes = p.meetingTypes || [];
   state.meetings = normalizeMeetings(p);
@@ -1937,6 +1987,7 @@ function payloadContentSignature(p){
   p = p || {};
   return stableJsonValue({
     t: p.companyTitle == null ? '' : p.companyTitle,
+    l: p.companyLogo == null ? '' : p.companyLogo,
     n: (p.meetings || []).length,
     m: (p.meetings || []).map(stableJsonValue).sort(),
     d: (p.deletedMeetings || []).map(stableJsonValue).sort(),
@@ -1945,7 +1996,7 @@ function payloadContentSignature(p){
 }
 
 function buildPayload(){
-  return {format:'resa-meeting-minutes',version:4,companyTitle:state.companyTitle,
+  return {format:'resa-meeting-minutes',version:4,companyTitle:state.companyTitle,companyLogo:state.companyLogo||'',
     contacts:state.contacts,meetingTypes:state.meetingTypes,
     meetings:canonicalMeetings(state.meetings),audit:canonicalAudit(state.audit||[]),
     activeId:state.activeId,deletedMeetings:canonicalTombstones(state.deletedMeetings||[])};
@@ -3908,7 +3959,7 @@ function buildEditor(m){
 
   frag.appendChild(el('div', { class:'editor-nav' }, [
     ['card-info','📋 اطلاعات جلسه'], ['card-minutes','📝 صورت‌جلسه'], ['card-attendees','👥 حاضران'],
-    ['card-agendas','📋 دستور کار'], ['card-resolutions','✅ مصوبات']
+    ['card-agendas','📋 دستور کار'], ['card-resolutions','✅ مصوبات'], ['card-attachments','📎 پیوست‌ها']
   ].map(function(it){
     return el('button', { type:'button', text: it[1], onclick: function(){
       var target = document.getElementById(it[0]);
@@ -3921,6 +3972,7 @@ function buildEditor(m){
   frag.appendChild(buildAttendeesCard(m));
   frag.appendChild(buildAgendasCard(m));
   frag.appendChild(buildResolutionsCard(m));
+  frag.appendChild(buildMeetingAttachmentsCard(m));
 
   return frag;
 }
@@ -4167,6 +4219,12 @@ function buildAgendasCard(m){
         ])
       ];
 
+      if(!Array.isArray(ag.attachments)) ag.attachments = [];
+      cardChildren.push(el('div', { style:'padding:0 12px 10px' }, [
+        el('div', { style:'font-size:11px;color:var(--muted);font-weight:600;margin-bottom:4px', text:'پیوست‌های دستور کار' }),
+        attachmentEditor(ag.attachments, { meetingId:m.id, targetKind:'agenda', targetId:ag.id, locked:locked })
+      ]));
+
       if(ag.status === 'approved' && !locked){
         cardChildren.push(el('div', { style:'padding:0 12px 10px' }, [
           el('button', { type:'button', class:'ghost',
@@ -4248,6 +4306,23 @@ function buildResolutionsCard(m){
       el('span', { class:'card-icon', text:'✅' }),
       el('span', { class:'card-title', text:'مصوبات' }),
       el('span', { class:'card-count', text: String(m.resolutions.length) })
+    ]),
+    body
+  ]);
+}
+
+function buildMeetingAttachmentsCard(m){
+  if(!Array.isArray(m.attachments)) m.attachments = [];
+  var locked = isLockedMeeting(m);
+  var body = el('div', { class:'card-body' });
+  body.appendChild(el('p', { class:'settings-desc',
+    text:'فایل‌های مرتبط با کل جلسه (مثلاً مستندات، اسلایدها یا گزارش‌ها). فایل‌ها روی سرور ذخیره می‌شوند و در «خروجی کامل (ZIP)» همراه صورت‌جلسه دانلود می‌شوند.' }));
+  body.appendChild(attachmentEditor(m.attachments, { meetingId:m.id, targetKind:'meeting', targetId:m.id, locked:locked }));
+  return el('section', { class:'card', id:'card-attachments' }, [
+    el('div', { class:'card-head' }, [
+      el('span', { class:'card-icon', text:'📎' }),
+      el('span', { class:'card-title', text:'پیوست‌های جلسه' }),
+      el('span', { class:'card-count', text: String(m.attachments.length) })
     ]),
     body
   ]);
@@ -4403,6 +4478,13 @@ function buildResolutionItem(m, rs, idx, rerender){
       [el('span', { text:'توضیحات' }), noteInput]),
     el('div', { class:'field', style:'grid-column:1/-1' },
       [el('span', { text:'مسئولان' }), ownerEditor]),
+    (function(){
+      if(!Array.isArray(rs.attachments)) rs.attachments = [];
+      return el('div', { class:'field', style:'grid-column:1/-1' }, [
+        el('span', { text:'پیوست‌های مصوبه' }),
+        attachmentEditor(rs.attachments, { meetingId:m.id, targetKind:'resolution', targetId:rs.id, locked:locked })
+      ]);
+    })(),
     el('label', { class:'field' },
       [el('span', { text:'مهلت' }), dueInput]),
     el('label', { class:'field' },
@@ -4475,6 +4557,12 @@ function buildResolutionItem(m, rs, idx, rerender){
           }
         }));
       }
+
+      if(!Array.isArray(h.attachments)) h.attachments = [];
+      hChildren.push(el('div', { style:'grid-column:1/-1' }, [
+        el('div', { style:'font-size:11px;color:var(--muted);font-weight:600;margin-bottom:4px', text:'پیوست اقدام' }),
+        attachmentEditor(h.attachments, { meetingId:m.id, targetKind:'action', targetId:rs.id + ':' + (h.id || hIdx), locked:locked })
+      ]));
 
       histWrap.appendChild(el('div', { class:'history-entry' }, hChildren));
     });
@@ -4705,6 +4793,7 @@ function renderSettings(){
   } else {
     viewSettings.appendChild(buildCompanyCard());
     viewSettings.appendChild(buildContactsCard());
+    viewSettings.appendChild(buildFeedbackCard());
   }
 }
 
@@ -4718,14 +4807,133 @@ function buildCompanyCard(){
     state.companyTitle = inp.value; saveToStorage();
   });
   body.appendChild(el('p', { class:'settings-desc',
-    text:'این عنوان در سربرگ همهٔ پرینت‌ها و خروجی‌ها نمایش داده می‌شود.' }));
+    text:'عنوان و لوگوی شرکت در سربرگ همهٔ پرینت‌ها، پیش‌نمایش چاپ و خروجی‌های صورت‌جلسه نمایش داده می‌شوند. اگر لوگویی انتخاب نکنید، بدون لوگو چاپ می‌شود (نشان برنامه چاپ نمی‌شود).' }));
   body.appendChild(el('label', { class:'field' }, [
     el('span', { text:'عنوان شرکت / سازمان' }), inp
   ]));
+
+  /* بارگذاری لوگوی شرکت برای درج در پرینت صورت‌جلسات (data URL در ورک‌اسپیس ذخیره می‌شود) */
+  var preview = el('div', { class:'company-logo-preview' });
+  function refreshLogo(){
+    preview.replaceChildren();
+    if(state.companyLogo){
+      preview.appendChild(el('img', { src: state.companyLogo, alt:'لوگوی شرکت' }));
+    } else {
+      preview.appendChild(el('span', { class:'muted', text:'بدون لوگو' }));
+    }
+  }
+  refreshLogo();
+  var fileInput = el('input', {
+    type:'file', accept:'image/png,image/jpeg,image/webp,image/gif,image/svg+xml',
+    style:'display:none'
+  });
+  fileInput.addEventListener('change', function(){
+    var f = fileInput.files && fileInput.files[0];
+    if(!f) return;
+    if(!/^image\/(png|jpeg|webp|gif|svg\+xml)$/i.test(f.type || '')){
+      uiAlert('فقط تصویر PNG، JPG، WEBP، GIF یا SVG مجاز است.'); fileInput.value=''; return;
+    }
+    if(f.size > 300 * 1024){
+      uiAlert('حجم لوگو نباید بیش از ۳۰۰ کیلوبایت باشد.'); fileInput.value=''; return;
+    }
+    var reader = new FileReader();
+    reader.onload = function(){
+      state.companyLogo = String(reader.result || '');
+      saveToStorage();
+      refreshLogo();
+      toast('لوگوی شرکت ذخیره شد.', 'ok');
+    };
+    reader.onerror = function(){ uiAlert('خواندن فایل لوگو ناموفق بود.'); };
+    reader.readAsDataURL(f);
+    fileInput.value = '';
+  });
+  var pickBtn = el('button', { type:'button', class:'primary', text:'🖼 انتخاب لوگو',
+    onclick: function(){ fileInput.click(); } });
+  var clearBtn = el('button', { type:'button', class:'ghost danger', text:'حذف لوگو',
+    onclick: function(){
+      if(!state.companyLogo) return;
+      state.companyLogo = '';
+      saveToStorage();
+      refreshLogo();
+      toast('لوگو حذف شد.', 'ok');
+    } });
+  body.appendChild(el('div', { class:'company-logo-row' }, [
+    preview,
+    el('div', { class:'company-logo-actions' }, [
+      el('div', { class:'row' }, [pickBtn, clearBtn, fileInput]),
+      el('div', { class:'company-logo-hint',
+        text:'تصویر ترجیحاً مربعی یا افقی با پس‌زمینهٔ شفاف (PNG/SVG). حداکثر ۳۰۰ کیلوبایت. این لوگو فقط در پرینت و خروجی صورت‌جلسه‌ها به‌کار می‌رود.' })
+    ])
+  ]));
+
   return el('section', { class:'settings-card' }, [
     el('div', { class:'settings-card-head' }, [
       el('span', { class:'card-icon', text:'🏢' }),
-      el('span', { class:'card-title', text:'عنوان شرکت' })
+      el('span', { class:'card-title', text:'عنوان و لوگوی شرکت' })
+    ]),
+    body
+  ]);
+}
+
+function buildFeedbackCard(){
+  var body = el('div', { class:'card-body' });
+  body.appendChild(el('p', { class:'settings-desc',
+    text:'در دورهٔ استفادهٔ آزمایشی، خطاها و پیشنهادهای توسعه را برای مدیر سیستم بفرستید. این پیام‌ها در «مدیریت ← بازخورد کاربران» دیده می‌شوند. ارسال نیازمند اتصال به سرور است.' }));
+
+  var kindSel = el('select', {}, [
+    el('option', { value:'error', text:'🐞 گزارش خطا' }),
+    el('option', { value:'suggestion', text:'💡 پیشنهاد توسعه' })
+  ]);
+  var titleInp = el('input', { type:'text', placeholder:'عنوان کوتاه (مثلاً: خطا در ذخیرهٔ مصوبه)' });
+  var bodyTa = el('textarea', { placeholder:'شرح خطا یا پیشنهاد…', style:'min-height:90px' });
+  var statusLine = el('div', { class:'muted', style:'font-size:11.5px;min-height:18px' });
+
+  function collectContext(){
+    var ctx = {
+      appVersion: APP_VERSION,
+      user: (syncState.user && (syncState.user.displayName || syncState.user.username)) || '',
+      page: state.module + '/' + state.view,
+      online: !!syncState.online,
+      at: new Date().toISOString()
+    };
+    try{
+      if(window.__rpRecentErrors && window.__rpRecentErrors.length){
+        ctx.recentErrors = window.__rpRecentErrors.slice(-5);
+      }
+    }catch(e){}
+    return ctx;
+  }
+
+  var sendBtn = el('button', { type:'button', class:'primary', text:'ارسال به مدیر سیستم',
+    onclick: async function(){
+      var title = titleInp.value.trim();
+      var text = bodyTa.value.trim();
+      if(!title && !text){ uiAlert('عنوان یا متن پیام را وارد کنید.'); return; }
+      if(!syncState.loggedIn){ uiAlert('برای ارسال پیام باید به سرور متصل و وارد شده باشید.'); return; }
+      sendBtn.disabled = true;
+      statusLine.textContent = 'در حال ارسال…';
+      try{
+        await window.electronAPI.feedbackSubmit({
+          kind: kindSel.value, title: title, body: text, context: collectContext()
+        });
+        titleInp.value = ''; bodyTa.value = '';
+        statusLine.textContent = '✅ پیام شما برای مدیر سیستم ارسال شد.';
+        toast('پیام ارسال شد.', 'ok');
+      }catch(e){
+        statusLine.textContent = '';
+        uiAlert('ارسال پیام ناموفق بود: ' + (e && e.message ? e.message : String(e)));
+      }finally{ sendBtn.disabled = false; }
+    } });
+
+  body.appendChild(el('label', { class:'field' }, [el('span', { text:'نوع پیام' }), kindSel]));
+  body.appendChild(el('label', { class:'field' }, [el('span', { text:'عنوان' }), titleInp]));
+  body.appendChild(el('label', { class:'field' }, [el('span', { text:'توضیحات' }), bodyTa]));
+  body.appendChild(el('div', { style:'display:flex;gap:10px;align-items:center;margin-top:10px;flex-wrap:wrap' }, [sendBtn, statusLine]));
+
+  return el('section', { class:'settings-card' }, [
+    el('div', { class:'settings-card-head' }, [
+      el('span', { class:'card-icon', text:'🛠' }),
+      el('span', { class:'card-title', text:'گزارش خطا و پیشنهاد توسعه' })
     ]),
     body
   ]);
@@ -5083,6 +5291,7 @@ function restoreBackup(file){
     msg += '\n\nادامه می‌دهید؟';
     if(!(await uiConfirm(msg, { danger:true }))) return;
     state.companyTitle = payload.companyTitle || state.companyTitle;
+    state.companyLogo = (typeof payload.companyLogo === 'string') ? payload.companyLogo : state.companyLogo;
     state.contacts = Array.isArray(payload.contacts) ? payload.contacts : [];
     state.meetingTypes = Array.isArray(payload.meetingTypes) ? payload.meetingTypes : [];
     state.meetings = normalizeMeetings(payload);
@@ -5166,11 +5375,11 @@ function printTemplate(){
 function printTemplateMissing(){
   uiAlert('قالب چاپ بارگیری نشد (فایل server/print-doc.js در دسترس نیست). برنامه را دوباره نصب/به‌روزرسانی کنید.');
 }
-var RP_SECTION_LABELS = { minutes:'متن صورت‌جلسه', agenda:'دستور کارها', decisions:'مصوبات', actions:'اقدامات', signatures:'امضاها' };
+var RP_SECTION_LABELS = { minutes:'متن صورت‌جلسه', agenda:'دستور کارها', decisions:'مصوبات', actions:'اقدامات', attachments:'پیوست‌ها', signatures:'امضاها' };
 
 /* ورک‌اسپیس قالب چاپ: دادهٔ رسمی برنامه تا نوع جلسه و چند-مسئولی درست ترسیم شود */
 function printWorkspace(){
-  return { companyTitle: state.companyTitle || '', meetingTypes: state.meetingTypes || [] };
+  return { companyTitle: state.companyTitle || '', meetingTypes: state.meetingTypes || [], companyLogo: state.companyLogo || '' };
 }
 
 /* CSS قالب چاپ — یک‌بار به سر برنامه افزوده می‌شود (سلکتورها همه با rp- و بی‌تداخل) */
@@ -5210,6 +5419,7 @@ function archivePayload(m){
     version: 4,
     exportedAt: new Date().toISOString(),
     companyTitle: state.companyTitle || '',
+    companyLogo: state.companyLogo || '',
     contacts: state.contacts || [],
     meetingTypes: type ? [type] : [],
     meetings: [m]
@@ -5244,6 +5454,176 @@ function savePrintFile(m, checked){
   }).catch(function(e){
     uiAlert('فایل ذخیره نشد. ' + (e && e.message ? e.message : String(e)));
   });
+}
+
+/* ============================================================
+   پیوست فایل‌ها (ذخیره روی سرور) + خروجی کامل ZIP
+   ============================================================ */
+function fileToBase64(file){
+  return new Promise(function(resolve, reject){
+    var reader = new FileReader();
+    reader.onload = function(){
+      var s = String(reader.result || '');
+      var i = s.indexOf(',');
+      resolve(i >= 0 ? s.slice(i + 1) : s);
+    };
+    reader.onerror = function(){ reject(new Error('خواندن فایل ناموفق بود.')); };
+    reader.readAsDataURL(file);
+  });
+}
+function fmtFileSize(n){
+  n = Number(n) || 0;
+  if(n <= 0) return '';
+  if(n < 1024) return n + ' بایت';
+  if(n < 1024 * 1024) return Math.round(n / 1024) + ' کیلوبایت';
+  return (Math.round(n / (1024 * 1024) * 10) / 10) + ' مگابایت';
+}
+function attachmentOnline(){ return !!(syncState.loggedIn && syncState.online); }
+
+async function openAttachment(a){
+  if(!a || !a.id){ uiAlert('پیوست نامعتبر است.'); return; }
+  if(!attachmentOnline()){ uiAlert('برای دریافت فایل پیوست باید به سرور متصل باشید.'); return; }
+  try{
+    toast('در حال دریافت پیوست…');
+    var res = await window.electronAPI.attachmentGet(a.id);
+    if(!res || !res.dataBase64){ uiAlert('فایل پیوست پیدا نشد.'); return; }
+    var saved = await window.electronAPI.saveBinary(res.name || a.name || 'attachment', res.dataBase64, res.mime || a.mime);
+    if(saved && saved.saved) toast('فایل پیوست ذخیره شد.', 'ok');
+  }catch(e){
+    uiAlert('دریافت پیوست ناموفق بود: ' + (e && e.message ? e.message : String(e)));
+  }
+}
+
+/* ویرایشگر پیوست برای یک آیتم (دستور کار / مصوبه / اقدام) یا سطح جلسه.
+   opts: { meetingId, targetKind, targetId, locked } */
+function attachmentEditor(list, opts){
+  opts = opts || {};
+  if(!Array.isArray(list)) list = [];
+  var wrap = el('div', { class:'att-editor' });
+  function refresh(){
+    wrap.replaceChildren();
+    if(list.length){
+      var box = el('div', { class:'att-list' });
+      list.forEach(function(a, i){
+        box.appendChild(el('div', { class:'att-item' }, [
+          el('span', { class:'att-name', text:'📎 ' + (a.name || 'پیوست') }),
+          el('span', { class:'att-size', text: fmtFileSize(a.size) }),
+          el('button', { type:'button', class:'ghost', text:'باز کردن',
+            onclick: function(){ openAttachment(a); } }),
+          opts.locked ? null : el('button', { type:'button', class:'icon-btn danger', text:'×', title:'حذف پیوست',
+            onclick: async function(){
+              if(!(await uiConfirm('پیوست «' + (a.name || '') + '» حذف شود؟', { danger:true }))) return;
+              try{ await window.electronAPI.attachmentDelete(a.id); }catch(e){ /* فایل شاید قبلاً حذف شده */ }
+              list.splice(i, 1);
+              saveToStorage();
+              refresh();
+            } })
+        ]));
+      });
+      wrap.appendChild(box);
+    }
+    if(!opts.locked){
+      var fileInput = el('input', { type:'file', style:'display:none' });
+      fileInput.addEventListener('change', async function(){
+        var f = fileInput.files && fileInput.files[0];
+        fileInput.value = '';
+        if(!f) return;
+        if(f.size > 20 * 1024 * 1024){ uiAlert('حجم فایل پیوست نباید بیش از ۲۰ مگابایت باشد.'); return; }
+        if(!attachmentOnline()){ uiAlert('برای پیوست کردن فایل باید به سرور متصل باشید.'); return; }
+        try{
+          toast('در حال بارگذاری پیوست…');
+          var b64 = await fileToBase64(f);
+          var res = await window.electronAPI.attachmentUpload({
+            meetingId: opts.meetingId || '',
+            targetKind: opts.targetKind || 'meeting',
+            targetId: opts.targetId || '',
+            name: f.name,
+            mime: f.type || 'application/octet-stream',
+            dataBase64: b64
+          });
+          if(res && res.attachment){
+            list.push(res.attachment);
+            saveToStorage();
+            refresh();
+            toast('پیوست بارگذاری شد.', 'ok');
+          }
+        }catch(e){
+          uiAlert('بارگذاری پیوست ناموفق بود: ' + (e && e.message ? e.message : String(e)));
+        }
+      });
+      wrap.appendChild(el('div', { class:'att-actions' }, [
+        el('button', { type:'button', class:'ghost', text:'📎 افزودن پیوست',
+          onclick: function(){ fileInput.click(); } }),
+        fileInput
+      ]));
+    }
+  }
+  refresh();
+  return wrap;
+}
+
+/* جمع‌آوری همهٔ پیوست‌های یک جلسه با مسیر داخل ZIP */
+function collectMeetingAttachments(m){
+  var out = [];
+  function add(list, folder){
+    (list || []).forEach(function(a){ if(a && a.id) out.push({ att: a, folder: folder }); });
+  }
+  add(m.attachments, 'attachments/meeting');
+  (m.agendas || []).forEach(function(a, i){ add(a && a.attachments, 'attachments/agenda-' + (i + 1)); });
+  (m.resolutions || []).forEach(function(r, i){
+    add(r && r.attachments, 'attachments/resolution-' + (i + 1));
+    ((r && r.history) || []).forEach(function(h, hi){
+      add(h && h.attachments, 'attachments/resolution-' + (i + 1) + '-action-' + (hi + 1));
+    });
+  });
+  return out;
+}
+
+function bytesToBase64(bytes){
+  var s = '', chunk = 0x8000;
+  for(var p = 0; p < bytes.length; p += chunk){
+    s += String.fromCharCode.apply(null, bytes.subarray(p, p + chunk));
+  }
+  return btoa(s);
+}
+function base64ToBytes(b64){
+  var bin = atob(String(b64 || ''));
+  var bytes = new Uint8Array(bin.length);
+  for(var k = 0; k < bin.length; k++) bytes[k] = bin.charCodeAt(k);
+  return bytes;
+}
+
+/* خروجی کامل یک جلسه به‌صورت ZIP: صورت‌جلسه (HTML) + همهٔ فایل‌های پیوست */
+async function exportMeetingZip(m, checked){
+  if(!m){ uiAlert('جلسه‌ای انتخاب نشده.'); return; }
+  var Zip = window.RezvanZip;
+  if(!Zip || typeof Zip.build !== 'function'){
+    uiAlert('سازندهٔ ZIP بارگیری نشد (server/zip-lite.js). برنامه را به‌روزرسانی کنید.'); return;
+  }
+  var list = collectMeetingAttachments(m);
+  if(list.length && !attachmentOnline()){
+    uiAlert('برای دریافت فایل‌های پیوست باید به سرور متصل باشید.'); return;
+  }
+  try{
+    toast('در حال ساخت خروجی کامل…');
+    var entries = [];
+    entries.push({ name: 'minutes.html', data: buildPrintFileHtml(m, checked) });
+    for(var i = 0; i < list.length; i++){
+      var item = list[i];
+      try{
+        var res = await window.electronAPI.attachmentGet(item.att.id);
+        if(res && res.dataBase64){
+          entries.push({ name: item.folder + '/' + (item.att.name || ('file-' + (i + 1))), data: base64ToBytes(res.dataBase64) });
+        }
+      }catch(e){ /* اگر یک پیوست دریافت نشد، بقیه ادامه پیدا کند */ }
+    }
+    var zipBytes = Zip.build(entries);
+    var zipName = printFileName(m).replace(/\.html$/i, '') + '.zip';
+    var saved = await window.electronAPI.saveBinary(zipName, bytesToBase64(zipBytes), 'application/zip');
+    if(saved && saved.saved) toast('خروجی کامل ذخیره شد.', 'ok');
+  }catch(e){
+    uiAlert('ساخت خروجی کامل ناموفق بود: ' + (e && e.message ? e.message : String(e)));
+  }
 }
 
 /* پیش‌نمایش چاپ/ذخیرهٔ فایل صورت‌جلسه (قالب مشترک server/print-doc.js) */
@@ -5300,6 +5680,9 @@ function openPrintPreview(m, opts){
         }) }),
       el('button', { type:'button', text:'💾 ذخیرهٔ فایل (آرشیو)',
         onclick: guard(function(){ savePrintFile(m, checked); }) }),
+      el('button', { type:'button', text:'📦 خروجی کامل (ZIP)',
+        title:'صورت‌جلسه + همهٔ فایل‌های پیوست در یک فایل ZIP',
+        onclick: guard(function(){ exportMeetingZip(m, checked); }) }),
       el('button', { type:'button', text:'انصراف', onclick: closeModal })
     ])
   ]);
@@ -5325,6 +5708,7 @@ function exportBackup(){
     version: 4,
     exportedAt: new Date().toISOString(),
     companyTitle: state.companyTitle,
+    companyLogo: state.companyLogo || '',
     contacts: state.contacts,
     meetingTypes: state.meetingTypes,
     meetings: state.meetings,
@@ -5366,6 +5750,9 @@ function importFile(file){
 
     if(typeof payload.companyTitle === 'string' && !state.meetings.length){
       state.companyTitle = payload.companyTitle;
+    }
+    if(typeof payload.companyLogo === 'string' && payload.companyLogo && !state.companyLogo){
+      state.companyLogo = payload.companyLogo;
     }
 
     if(payload.contacts && payload.contacts.length){
@@ -5763,6 +6150,7 @@ function openReconnectModal(){
 function applyServerData(data){
   if(!data) return;
   state.companyTitle = data.companyTitle == null ? state.companyTitle : data.companyTitle;
+  state.companyLogo = data.companyLogo == null ? state.companyLogo : data.companyLogo;
   state.contacts = data.contacts || [];
   state.meetingTypes = data.meetingTypes || [];
   state.meetings = normalizeMeetings(data);
@@ -6205,7 +6593,7 @@ function buildServerCard(){
 
 /* ---------------- management view (admin / manager) ---------------- */
 
-var adminState = { users: [], workspaces: [], people: [], peopleRequests: [], units: [], modulePolicy: null, filterUser:'', filterPerson:'', filterStatus:'', filterLate:false, filterQ:'', error:'', tab:'dashboard' };
+var adminState = { users: [], workspaces: [], people: [], peopleRequests: [], units: [], modulePolicy: null, feedback: [], feedbackKind:'', feedbackStatus:'', filterUser:'', filterPerson:'', filterStatus:'', filterLate:false, filterQ:'', error:'', tab:'dashboard' };
 var adminContent = null;
 var adminUpdateBox = null;
 var serverUpdateState = { info:null, busy:false, error:'', message:'' };
@@ -6226,6 +6614,7 @@ function renderAdmin(){
   if(fullAccess){
     admTabs.push(['dashboard','داشبورد مدیریتی']);
     admTabs.push(['meetings','جلسات کاربران']);
+    admTabs.push(['feedback','بازخورد کاربران']);
     /* «تنظیمات مدیریت» (کاربران، سطح دسترسی ماژول‌ها، به‌روزرسانی سرور) فقط برای
        مدیر سیستم است؛ مدیرعامل فقط داشبورد، جلسات کاربران (خواندنی) و چارت را می‌بیند. */
     if(isAdminUser()) admTabs.push(['manage','تنظیمات مدیریت']);
@@ -6261,7 +6650,10 @@ async function loadAdminData(){
   var res = await Promise.all([
     canManage() ? window.electronAPI.adminUsers().catch(function(){ return []; }) : Promise.resolve([]),
     canManage() ? window.electronAPI.adminWorkspaces().catch(function(){ return []; }) : Promise.resolve([]),
-    canManageChart() ? window.electronAPI.adminPeople().catch(function(e){ adminState.error = errText(e); return {}; }) : Promise.resolve({})
+    canManageChart() ? window.electronAPI.adminPeople().catch(function(e){ adminState.error = errText(e); return {}; }) : Promise.resolve({}),
+    canManage() && window.electronAPI.adminFeedbackList
+      ? window.electronAPI.adminFeedbackList().catch(function(){ return []; })
+      : Promise.resolve([])
   ]);
   adminState.users = res[0] || [];
   adminState.workspaces = res[1] || [];
@@ -6269,6 +6661,7 @@ async function loadAdminData(){
   adminState.people = ppl.people || [];
   adminState.peopleRequests = ppl.requests || [];
   adminState.units = ppl.units || [];
+  adminState.feedback = res[3] || [];
   refreshPeople();
   renderAdminContent();
 }
@@ -6750,6 +7143,78 @@ async function applyServerUpdate(){
   loadAdminData();
 }
 
+/* بازخورد کاربران: گزارش خطا و پیشنهاد توسعه (دورهٔ استفادهٔ آزمایشی). */
+function renderAdminFeedback(){
+  var list = adminState.feedback || [];
+  var kindSel = el('select');
+  fillSelect(kindSel, [['','همه انواع'], ['error','🐞 خطا'], ['suggestion','💡 پیشنهاد']], adminState.feedbackKind);
+  kindSel.addEventListener('change', function(){ adminState.feedbackKind = kindSel.value; renderAdminContent(); });
+  var statusSel = el('select');
+  fillSelect(statusSel, [['','همه وضعیت‌ها'], ['open','باز'], ['reviewed','بررسی‌شده'], ['done','انجام‌شده']], adminState.feedbackStatus);
+  statusSel.addEventListener('change', function(){ adminState.feedbackStatus = statusSel.value; renderAdminContent(); });
+
+  adminContent.appendChild(el('div', { style:'display:flex;gap:8px;align-items:center;margin-bottom:12px;flex-wrap:wrap' }, [
+    el('b', { text:'بازخورد کاربران' }),
+    el('span', { class:'card-count', text:String(list.length) }),
+    kindSel, statusSel
+  ]));
+
+  var rows = list.filter(function(f){
+    if(adminState.feedbackKind && f.kind !== adminState.feedbackKind) return false;
+    if(adminState.feedbackStatus && f.status !== adminState.feedbackStatus) return false;
+    return true;
+  });
+  if(!rows.length){
+    adminContent.appendChild(el('p', { class:'muted', text:'پیامی ثبت نشده است.' }));
+    return;
+  }
+
+  async function updateFeedback(id, patch){
+    try{
+      await window.electronAPI.adminFeedbackUpdate(id, patch);
+      await loadAdminData();
+    }catch(e){ uiAlert('به‌روزرسانی ناموفق بود: ' + errText(e)); }
+  }
+  async function deleteFeedback(id){
+    if(!(await uiConfirm('این پیام حذف شود؟', { danger:true }))) return;
+    try{
+      await window.electronAPI.adminFeedbackDelete(id);
+      await loadAdminData();
+    }catch(e){ uiAlert('حذف ناموفق بود: ' + errText(e)); }
+  }
+
+  rows.forEach(function(f){
+    var statusLabel = { open:'باز', reviewed:'بررسی‌شده', done:'انجام‌شده' }[f.status] || f.status;
+    var kindLabel = f.kind === 'error' ? '🐞 خطا' : '💡 پیشنهاد';
+    var actions = [];
+    if(isAdminUser()){
+      if(f.status !== 'reviewed') actions.push(el('button', { type:'button', class:'ghost', text:'بررسی‌شده',
+        onclick: function(){ updateFeedback(f.id, { status:'reviewed' }); } }));
+      if(f.status !== 'done') actions.push(el('button', { type:'button', class:'ghost', text:'انجام‌شده',
+        onclick: function(){ updateFeedback(f.id, { status:'done' }); } }));
+      actions.push(el('button', { type:'button', class:'ghost danger', text:'حذف',
+        onclick: function(){ deleteFeedback(f.id); } }));
+    }
+    adminContent.appendChild(el('div', { class:'card', style:'margin-bottom:10px' }, [
+      el('div', { class:'card-body' }, [
+        el('div', { style:'display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px' }, [
+          el('span', { class:'badge', text:kindLabel }),
+          el('b', { text:f.title || '(بدون عنوان)' }),
+          el('span', { class:'muted', style:'font-size:11px', text:statusLabel }),
+          el('span', { class:'muted', style:'font-size:11px;margin-right:auto',
+            text:(f.displayName || f.username || '—') + ' — ' + fmtSyncDateTime(f.createdAt) })
+        ]),
+        f.body ? el('div', { style:'white-space:pre-wrap;font-size:12.5px;margin-bottom:6px', text:f.body }) : null,
+        f.context ? el('details', {}, [
+          el('summary', { text:'جزئیات فنی (نسخه، صفحه، خطاها)', style:'cursor:pointer;font-size:11.5px;color:var(--muted)' }),
+          el('pre', { style:'white-space:pre-wrap;font-size:11px;direction:ltr;text-align:left;background:var(--card2);padding:8px;border-radius:8px;margin:6px 0 0', text:f.context })
+        ]) : null,
+        actions.length ? el('div', { style:'display:flex;gap:8px;margin-top:8px;flex-wrap:wrap' }, actions) : null
+      ])
+    ]));
+  });
+}
+
 function renderAdminContent(){
   if(!adminContent) return;
   adminContent.innerHTML = '';
@@ -6763,6 +7228,7 @@ function renderAdminContent(){
   if(adminState.tab === 'manage') renderAdminManage();
   else if(adminState.tab === 'people') renderAdminPeople();
   else if(adminState.tab === 'meetings') renderAdminMeetings();
+  else if(adminState.tab === 'feedback') renderAdminFeedback();
   else renderAdminDashboard();
 }
 
@@ -9910,6 +10376,7 @@ async function init(){
 
   if(embedded){
     if(embedded.companyTitle) state.companyTitle = embedded.companyTitle;
+    if(embedded.companyLogo) state.companyLogo = embedded.companyLogo;
     if(embedded.contacts) state.contacts = embedded.contacts.slice();
     if(embedded.meetingTypes)
       state.meetingTypes = embedded.meetingTypes.slice();
