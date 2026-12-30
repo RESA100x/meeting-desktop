@@ -1492,7 +1492,8 @@ function makeApp(cfg, db, tlsInfo) {
       }
     }
 
-    if (method === 'GET' && (pathname === '/' || pathname === '/admin' || pathname === '/admin/')) {
+    if (method === 'GET' && (pathname === '/' || pathname === '/admin' || pathname === '/admin/' ||
+        pathname === '/manager' || pathname === '/manager/')) {
       if (cfg.adminPanel === false) {
         return sendText(res, 404, 'admin panel disabled');
       }

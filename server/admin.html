@@ -2,7 +2,8 @@
 <html lang="fa" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#4f46e5">
 <title>داشبورد مدیریتی جلسه‌ساز</title>
 <style>
   @font-face{
@@ -16,13 +17,14 @@
     font-weight:600 800; font-style:normal; font-display:swap;
   }
   :root{
-    --ink:#1f2937; --muted:#6b7280; --line:#e5e7eb; --bg:#f4f5f9; --card:#fff;
+    --ink:#1f2937; --muted:#6b7280; --line:#e5e7eb; --line2:#eef0f5; --bg:#f4f5f9; --card:#fff;
     --accent:#4f46e5; --accent-ink:#fff; --soft:#eef2ff; --soft-line:#c7d2fe;
-    --ok:#166534; --ok-soft:#dcfce7; --warn:#92400e; --warn-soft:#fef3c7;
-    --bad:#991b1b; --bad-soft:#fee2e2; --info:#1e40af; --info-soft:#dbeafe;
-    --gray-soft:#f3f4f6; --gray-ink:#4b5563;
+    --ok:#16a34a; --ok-soft:#dcfce7; --warn:#b45309; --warn-soft:#fef3c7;
+    --bad:#dc2626; --bad-soft:#fee2e2; --info:#2563eb; --info-soft:#dbeafe;
+    --gray-soft:#f1f5f9; --gray-ink:#475569;
   }
   *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
   body{margin:0;background:var(--bg);color:var(--ink);font-family:Vazirmatn,"Segoe UI",Tahoma,sans-serif;font-size:13.5px;line-height:1.7}
   button{font-family:inherit;cursor:pointer;border-radius:9px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:8px 14px;font-size:13px}
   button:hover{background:#f7f8fb}
@@ -30,49 +32,202 @@
   button.primary:hover{background:#4338ca}
   input,select{font-family:inherit;font-size:13px;color:var(--ink);padding:8px 11px;border:1px solid var(--line);border-radius:9px;background:#fff;width:100%}
   input:focus,select:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(79,70,229,.12)}
+  textarea{font-family:inherit;font-size:13px;padding:9px 11px;border:1px solid var(--line);border-radius:9px;width:100%;resize:vertical}
   .hidden{display:none !important}
-  .wrap{max-width:1180px;margin:0 auto;padding:24px 20px 60px}
-  .topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px;flex-wrap:wrap}
-  .brand{display:flex;align-items:center;gap:10px}
-  .logo{width:34px;height:34px;border-radius:9px;background:linear-gradient(135deg,#4f46e5,#7c3aed);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800}
-  .brand h1{font-size:17px;margin:0}
-  .brand small{color:var(--muted);font-size:11.5px;display:block}
-  .who{color:var(--muted);font-size:12.5px}
-  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:16px}
+  .muted{color:var(--muted)}
+
+  /* ---------- header ---------- */
+  .topbar{position:sticky;top:0;z-index:30;background:rgba(255,255,255,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);
+    display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 14px}
+  .brand{display:flex;align-items:center;gap:9px;min-width:0}
+  .logo{width:36px;height:36px;border-radius:10px;background:linear-gradient(135deg,#4f46e5,#7c3aed);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;flex:none;overflow:hidden}
+  .logo.has-img{background:#fff;border:1px solid var(--line)}
+  .logo img{max-width:100%;max-height:100%;object-fit:contain}
+  .brand-text{min-width:0}
+  .brand h1{font-size:15px;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:52vw}
+  .brand small{color:var(--muted);font-size:11px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:52vw}
+  .top-actions{display:flex;align-items:center;gap:6px;flex:none}
+  .who{color:var(--muted);font-size:11.5px;white-space:nowrap;max-width:130px;overflow:hidden;text-overflow:ellipsis}
+  .icon-btn{width:34px;height:34px;padding:0;display:flex;align-items:center;justify-content:center;font-size:15px;border-radius:9px}
+
+  /* ---------- tabs ---------- */
+  .tabs{display:none;gap:4px;max-width:1180px;margin:0 auto;padding:8px 14px 0}
+  .tabs .tab{display:flex;align-items:center;gap:6px;border:1px solid transparent;background:transparent;padding:7px 13px;border-radius:10px;color:var(--muted);font-weight:600}
+  .tabs .tab.active{background:var(--soft);border-color:var(--soft-line);color:var(--accent)}
+  .bottom-nav{position:fixed;left:0;right:0;bottom:0;z-index:40;display:flex;background:#fff;border-top:1px solid var(--line);
+    padding-bottom:env(safe-area-inset-bottom);box-shadow:0 -4px 18px rgba(31,41,55,.06)}
+  .bottom-nav .tab{flex:1;display:flex;flex-direction:column;align-items:center;gap:1px;border:none;background:transparent;border-radius:0;padding:7px 2px 6px;font-size:10.5px;color:var(--muted);font-weight:600}
+  .bottom-nav .tab span{font-size:17px;line-height:1.2}
+  .bottom-nav .tab.active{color:var(--accent)}
+  @media(min-width:760px){
+    .tabs{display:flex}
+    .bottom-nav{display:none}
+  }
+
+  .wrap{max-width:1180px;margin:0 auto;padding:12px 12px 90px}
+  @media(min-width:760px){ .wrap{padding:16px 20px 60px} }
+
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px;min-width:0}
   .card h2{font-size:14px;margin:0 0 10px}
-  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:16px}
-  .stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
-  .stat b{display:block;font-size:21px;line-height:1.4}
-  .stat span{color:var(--muted);font-size:12px}
-  .stat.bad b{color:var(--bad)} .stat.ok b{color:var(--ok)} .stat.warn b{color:var(--warn)}
-  .filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;align-items:end}
-  .filters label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
-  .filters .check{flex-direction:row;align-items:center;gap:6px;padding-bottom:8px}
-  .filters .check input{width:auto}
-  table{width:100%;border-collapse:collapse;font-size:12.5px}
-  th,td{padding:8px 8px;border-bottom:1px solid var(--line);text-align:right;vertical-align:top}
-  th{color:var(--muted);font-weight:700;font-size:11.5px;white-space:nowrap}
-  tr:last-child td{border-bottom:none}
-  .pill{display:inline-block;border-radius:99px;padding:1px 9px;font-size:11px;font-weight:700;white-space:nowrap}
+
+  /* ---------- dashboard widgets ---------- */
+  .hero{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+  .ring{width:108px;height:108px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;
+    background:conic-gradient(var(--ok) calc(var(--pct) * 1%), #e6eaf2 0)}
+  .ring-in{width:82px;height:82px;border-radius:50%;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.25}
+  .ring-in b{font-size:21px}
+  .ring-in span{font-size:9.5px;color:var(--muted);text-align:center}
+  .hero-body{flex:1;min-width:190px}
+  .hero-body h2{margin:0 0 3px;font-size:15.5px}
+  .hero-body p{margin:0 0 10px;color:var(--muted);font-size:12.5px}
+  .hero-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+  .hero-stat{background:#f8f9fc;border:1px solid var(--line2);border-radius:10px;padding:7px 4px;text-align:center}
+  .hero-stat b{display:block;font-size:16px;line-height:1.35}
+  .hero-stat span{font-size:10px;color:var(--muted)}
+
+  .kpi-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:12px}
+  @media(min-width:700px){ .kpi-grid{grid-template-columns:repeat(6,1fr)} }
+  .kpi{display:flex;align-items:center;gap:8px;text-align:right;width:100%;padding:9px 10px;border-radius:12px;background:#fff;border:1px solid var(--line)}
+  .kpi:hover{border-color:var(--accent);background:#fafaff}
+  .kpi .k-ico{font-size:17px;flex:none}
+  .kpi .k-body{min-width:0}
+  .kpi b{display:block;font-size:17px;line-height:1.3}
+  .kpi .k-body span{font-size:10.5px;color:var(--muted);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .kpi.ok b{color:var(--ok)} .kpi.bad b{color:var(--bad)} .kpi.info b{color:var(--info)} .kpi.warn b{color:var(--warn)}
+
+  .row2{display:grid;grid-template-columns:1fr;gap:0}
+  .row2 > *{min-width:0}
+  @media(min-width:900px){ .row2{grid-template-columns:1fr 1fr;gap:12px} }
+  .wgt-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+  .wgt-head h2{margin:0}
+  .wgt-hint{font-size:10.5px;color:var(--muted);background:var(--gray-soft);border-radius:99px;padding:1px 9px;white-space:nowrap}
+  .wgt-note{font-size:11.5px;color:var(--muted);margin:8px 0 0;line-height:1.8}
+
+  .list-row{display:flex;align-items:center;gap:8px;width:100%;text-align:right;background:#fff;border:1px solid var(--line2);border-radius:10px;padding:8px 10px;margin-bottom:6px}
+  .list-row:hover{border-color:var(--accent);background:#fafaff}
+  .lr-main{flex:1;min-width:0}
+  .lr-main b{display:block;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .lr-main small{display:block;font-size:10.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .lr-side{display:flex;align-items:center;gap:4px;flex:none}
+  .lr-num{font-size:11px;font-weight:700;color:var(--muted)}
+
+  .pill{display:inline-block;border-radius:99px;padding:1px 8px;font-size:10.5px;font-weight:700;white-space:nowrap}
   .pill.open{background:var(--gray-soft);color:var(--gray-ink)}
   .pill.in_progress{background:var(--info-soft);color:var(--info)}
   .pill.done{background:var(--ok-soft);color:var(--ok)}
   .pill.cancelled{background:var(--bad-soft);color:var(--bad)}
   .pill.late{background:var(--warn-soft);color:var(--warn)}
-  .muted{color:var(--muted)}
-  .table-wrap{overflow-x:auto}
+  .pill.reviewed{background:var(--info-soft);color:var(--info)}
+
+  .donut-wrap{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+  .donut{width:118px;height:118px;border-radius:50%;position:relative;flex:none}
+  .donut-in{position:absolute;inset:22px;border-radius:50%;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.25}
+  .donut-in b{font-size:19px}
+  .donut-in span{font-size:9.5px;color:var(--muted)}
+  .legend{flex:1;min-width:140px;display:flex;flex-direction:column;gap:4px}
+  .legend-item{display:flex;align-items:center;gap:6px;width:100%;text-align:right;border:1px solid transparent;background:transparent;padding:4px 6px;border-radius:8px;font-size:12px}
+  .legend-item:hover{background:#f7f8fb;border-color:var(--line2)}
+  .legend-item i{width:10px;height:10px;border-radius:3px;flex:none}
+  .legend-item b{margin-right:auto}
+
+  .hbar-row{display:flex;align-items:center;gap:8px;margin-bottom:7px;font-size:11.5px}
+  .hbar-label{width:82px;flex:none;color:var(--muted)}
+  .hbar-track{flex:1;height:10px;border-radius:99px;background:#eef1f6;overflow:hidden}
+  .hbar-track i{display:block;height:100%;border-radius:99px;background:var(--warn)}
+  .hbar-row b{width:24px;text-align:left;flex:none}
+
+  .bar-chart{display:flex;align-items:flex-end;gap:4px;height:132px;padding-top:6px}
+  .bar-col{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0}
+  .bar-stack{height:100px;display:flex;align-items:flex-end;justify-content:center;gap:3px;width:100%}
+  .bar{width:11px;border-radius:4px 4px 0 0;background:var(--accent)}
+  .bar.info{background:#3b82f6} .bar.act{background:#8b5cf6}
+  .bar-label{font-size:10px;color:var(--muted);white-space:nowrap}
+  .chart-legend{display:flex;gap:14px;flex-wrap:wrap;font-size:11px;color:var(--muted);margin-top:6px}
+  .chart-legend i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-left:4px}
+
+  .meter-row{display:flex;align-items:center;gap:8px;width:100%;text-align:right;background:transparent;border:none;border-radius:8px;padding:5px 4px;font-size:11.5px}
+  .meter-row:hover{background:#f7f8fb}
+  .meter-name{width:96px;flex:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .meter-track{flex:1;height:10px;border-radius:99px;background:#eef1f6;overflow:hidden;display:flex}
+  .meter-track i{display:block;height:100%}
+  .meter-track i.ok{background:var(--ok)} .meter-track i.bad{background:var(--bad)} .meter-track i.rest{background:#93c5fd}
+  .meter-val{width:44px;flex:none;text-align:left;color:var(--muted);font-size:11px}
+
+  .rank-row{display:flex;align-items:center;gap:8px;width:100%;text-align:right;background:transparent;border:none;border-radius:8px;padding:5px 4px}
+  .rank-row:hover{background:#f7f8fb}
+  .rank-badge{width:26px;height:26px;border-radius:50%;background:var(--soft);color:var(--accent);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:12px;flex:none}
+  .rank-main{flex:1;min-width:0}
+  .rank-main b{display:block;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .rank-main small{display:block;font-size:10.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .rank-val{font-weight:800;color:var(--ok);font-size:12.5px;flex:none}
+  .chip-row{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+  .chip{border-radius:99px;padding:2px 10px;font-size:11px}
+  .chip.bad{background:var(--warn-soft);border-color:#fde68a;color:var(--warn)}
+
+  .mini-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:6px}
+  .mini-stat{background:#f8f9fc;border:1px solid var(--line2);border-radius:10px;padding:7px 6px;text-align:center}
+  .mini-stat b{display:block;font-size:16px;line-height:1.35}
+  .mini-stat span{font-size:10px;color:var(--muted);display:block;line-height:1.5}
+  .spark{display:flex;align-items:flex-end;gap:3px;height:42px;margin-top:4px}
+  .spark i{flex:1;background:#c7d2fe;border-radius:3px 3px 0 0;min-height:2px}
+  .spark-labels{display:flex;justify-content:space-between;font-size:10px;color:var(--muted)}
+
+  .timeline{margin-top:10px;display:flex;flex-direction:column;gap:8px}
+  .tl-item{display:flex;gap:8px;align-items:flex-start}
+  .tl-dot{width:8px;height:8px;border-radius:50%;background:var(--accent);margin-top:6px;flex:none}
+  .tl-body{min-width:0}
+  .tl-body b{display:block;font-size:12px}
+  .tl-body small{display:block;font-size:10.5px;color:var(--muted);line-height:1.7}
+
+  .tbl{width:100%;border-collapse:collapse;font-size:12px}
+  .tbl th,.tbl td{padding:7px 7px;border-bottom:1px solid var(--line);text-align:right;vertical-align:top}
+  .tbl th{color:var(--muted);font-weight:700;font-size:11px;white-space:nowrap}
+  .tbl tr:last-child td{border-bottom:none}
+  .table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%}
+  .prog{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+  .prog-track{display:inline-block;width:54px;height:7px;border-radius:99px;background:#eef1f6;overflow:hidden}
+  .prog-track i{display:block;height:100%;background:var(--ok);border-radius:99px}
+
+  /* ---------- resolutions tab ---------- */
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:8px;margin-bottom:12px}
+  .stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:9px 10px}
+  .stat b{display:block;font-size:19px;line-height:1.4}
+  .stat span{color:var(--muted);font-size:11px}
+  .stat.bad b{color:var(--bad)} .stat.ok b{color:var(--ok)} .stat.warn b{color:var(--warn)}
   .stat.click{cursor:pointer}
   .stat.click:hover{border-color:var(--accent);background:#fafaff}
+  .filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;align-items:end}
+  .filters label{display:flex;flex-direction:column;gap:4px;font-size:11.5px;color:var(--muted)}
+  .filters .check{flex-direction:row;align-items:center;gap:6px;padding-bottom:8px}
+  .filters .check input{width:auto}
+  .link-btn{border:none;background:transparent;padding:0;text-align:right;font-weight:700;color:var(--accent);font-size:12.5px}
+  .link-btn:hover{text-decoration:underline;background:transparent}
   .mini{padding:3px 8px;font-size:11px;border-radius:7px;margin:0 3px 0 0;line-height:1.6}
   .mini.bad{color:var(--bad);border-color:#f3cdd0}
   .mini.bad:hover{background:var(--bad-soft)}
-  .mm-modal-backdrop{position:fixed;inset:0;background:rgba(31,41,55,.35);display:flex;align-items:center;justify-content:center;padding:20px;z-index:50}
-  .mm-modal{background:#fff;border-radius:14px;padding:20px;max-width:680px;width:100%;max-height:85vh;overflow:auto;box-shadow:0 25px 60px rgba(31,41,55,.18)}
-  .mm-modal h2{font-size:15px;margin:0 0 4px}
-  textarea{font-family:inherit;font-size:13px;padding:9px 11px;border:1px solid var(--line);border-radius:9px;width:100%;resize:vertical}
-  .empty{color:var(--muted);padding:18px 4px}
+  .empty{color:var(--muted);padding:16px 4px}
   .err{color:var(--bad);font-size:12.5px;min-height:20px}
-  .login{max-width:380px;margin:8vh auto 0}
+
+  /* ---------- modals ---------- */
+  .mm-modal-backdrop{position:fixed;inset:0;background:rgba(31,41,55,.4);display:flex;align-items:flex-end;justify-content:center;padding:0;z-index:60}
+  @media(min-width:640px){ .mm-modal-backdrop{align-items:center;padding:20px} }
+  .mm-modal{background:#fff;border-radius:16px 16px 0 0;padding:16px;width:100%;max-width:680px;max-height:88vh;overflow:auto;box-shadow:0 25px 60px rgba(31,41,55,.2)}
+  @media(min-width:640px){ .mm-modal{border-radius:14px;padding:20px} }
+  .mm-modal h2{font-size:15px;margin:0 0 4px}
+  .modal-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:4px}
+  .dgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px}
+  @media(min-width:520px){ .dgrid{grid-template-columns:repeat(3,1fr)} }
+  .dbox{background:#f8f9fc;border:1px solid var(--line2);border-radius:10px;padding:7px 9px}
+  .dbox span{display:block;font-size:10px;color:var(--muted);font-weight:700}
+  .dbox b{display:block;font-size:12px;font-weight:600;margin-top:2px}
+  .dbox.wide{grid-column:1/-1}
+  .hist-list{display:flex;flex-direction:column;gap:6px}
+  .hist-item{background:#fbfcff;border:1px solid var(--line2);border-radius:9px;padding:7px 10px;font-size:12px}
+  .hist-item b{display:block;font-size:11.5px}
+  .hist-atts{margin-top:5px;display:flex;flex-wrap:wrap;gap:4px}
+
+  /* ---------- login ---------- */
+  .login{max-width:380px;margin:8vh auto 0;padding:0 14px}
   .login .card{padding:22px}
   .login h2{font-size:16px;margin-bottom:14px}
   .login label{display:block;font-size:12px;color:var(--muted);margin-bottom:10px}
@@ -87,7 +242,7 @@
   <div class="card">
     <div class="brand" style="margin-bottom:14px">
       <div class="logo">ج</div>
-      <div><h1>داشبورد مدیریتی جلسه‌ساز</h1><small>ورود با حساب مدیر یا مدیرعامل</small></div>
+      <div class="brand-text"><h1>داشبورد مدیریتی جلسه‌ساز</h1><small>ورود با حساب مدیر یا مدیرعامل</small></div>
     </div>
     <form id="login-form">
       <label>نام کاربری<input id="login-username" autocomplete="username" required></label>
@@ -98,90 +253,121 @@
   </div>
 </div>
 
-<div id="app-view" class="wrap hidden">
-  <div class="topbar">
+<div id="app-view" class="hidden">
+  <header class="topbar">
     <div class="brand">
-      <div class="logo">ج</div>
-      <div><h1>داشبورد مدیریتی جلسه‌ساز</h1><small>جمع‌بندی جلسات و مصوبات همهٔ کاربران</small></div>
+      <div class="logo" id="brand-logo">ج</div>
+      <div class="brand-text">
+        <h1 id="brand-title">داشبورد مدیریتی</h1>
+        <small id="brand-sub">جلسه‌ساز رضوان</small>
+      </div>
     </div>
-    <div style="display:flex;align-items:center;gap:10px">
+    <div class="top-actions">
       <span id="who" class="who"></span>
-      <button id="btn-refresh" type="button">به‌روزرسانی</button>
-      <button id="btn-logout" type="button">خروج</button>
+      <button id="btn-refresh" class="icon-btn" type="button" title="به‌روزرسانی داده‌ها">↻</button>
+      <button id="btn-logout" class="icon-btn" type="button" title="خروج">⎋</button>
     </div>
-  </div>
+  </header>
 
-  <div id="stats" class="stats"></div>
+  <nav class="tabs" id="tabs">
+    <button type="button" class="tab active" data-tab="dashboard"><span>📊</span>داشبورد</button>
+    <button type="button" class="tab" data-tab="resolutions"><span>📋</span>مصوبات</button>
+    <button type="button" class="tab" data-tab="meetings"><span>🗂️</span>جلسات</button>
+    <button type="button" class="tab" data-tab="users"><span>👥</span>کاربران</button>
+    <button type="button" class="tab" data-tab="manage"><span>⚙️</span>مدیریت</button>
+  </nav>
 
-  <div id="meetings-card" class="card hidden">
-    <h2>جلسات ثبت‌شدهٔ کاربران</h2>
-    <div id="meetings-summary" class="muted" style="margin-bottom:10px"></div>
-    <div class="table-wrap"><table id="meetings-table"></table></div>
-    <div id="meetings-empty" class="empty hidden">جلسه‌ای مطابق این فیلتر نیست.</div>
-    <div id="meetings-detail-note" class="muted" style="font-size:11.5px;margin-top:8px">برای دیدن حاضران، دستور جلسه، متن صورت‌جلسه و مصوبات، روی هر سطر کلیک کنید.</div>
-  </div>
+  <main class="wrap">
+    <section id="tab-dashboard" class="tab-panel"></section>
 
-  <div id="server-card" class="card hidden">
-    <h2>سرور و به‌روزرسانی</h2>
-    <div id="server-info" class="muted" style="margin-bottom:10px"></div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap">
-      <button id="btn-check-server" type="button">بررسی به‌روزرسانی سرور</button>
-      <button id="btn-update-server" type="button" class="primary hidden">به‌روزرسانی سرور</button>
-    </div>
-  </div>
+    <section id="tab-resolutions" class="tab-panel hidden">
+      <div id="stats" class="stats"></div>
+      <div class="card">
+        <h2>فیلترها</h2>
+        <div class="filters">
+          <label>کاربر<select id="f-user"></select></label>
+          <label>فرد (مسئول/انجام‌دهنده)<select id="f-person"></select></label>
+          <label>وضعیت مصوبه<select id="f-status"></select></label>
+          <label class="check"><input id="f-late" type="checkbox"><span>فقط از مهلت گذشته</span></label>
+          <label>جست‌وجو<input id="f-q" type="text" placeholder="عنوان، مسئول، جلسه…"></label>
+        </div>
+      </div>
+      <div class="card">
+        <h2>مصوبات و اقدامات</h2>
+        <div class="table-wrap"><table id="res-table" class="tbl">
+          <thead><tr>
+            <th>کاربر</th><th>جلسه</th><th>مصوبه</th><th>مسئول</th><th>وضعیت</th>
+            <th>پیشرفت</th><th>مهلت</th><th>اقدامات</th><th>آخرین همگام‌سازی</th>
+          </tr></thead>
+          <tbody></tbody>
+        </table></div>
+        <div id="res-empty" class="empty hidden">مصوبه‌ای مطابق این فیلتر نیست.</div>
+      </div>
+    </section>
 
-  <div id="company-card" class="card hidden">
-    <h2>نام و لوگوی شرکت</h2>
-    <div class="muted" style="margin-bottom:10px">این مقدار فقط توسط مدیر سیستم تعیین می‌شود و برای همهٔ کاربران در سربرگ پرینت صورت‌جلسه‌ها اعمال می‌گردد.</div>
-    <label>نام شرکت / سازمان<input id="company-title" type="text" placeholder="نام شرکت یا سازمان"></label>
-    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px">
-      <div id="company-logo-preview" style="width:96px;height:64px;border:1px solid #d9e2de;border-radius:8px;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#fafcfb"></div>
-      <input id="company-logo-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml" style="display:none">
-      <button id="btn-company-logo" type="button">انتخاب لوگو</button>
-      <button id="btn-company-logo-clear" type="button">حذف لوگو</button>
-      <button id="btn-company-save" type="button" class="primary">ذخیره</button>
-    </div>
-    <div id="company-msg" class="muted" style="margin-top:8px"></div>
-  </div>
+    <section id="tab-meetings" class="tab-panel hidden">
+      <div class="card">
+        <h2>جلسات ثبت‌شدهٔ کاربران</h2>
+        <div id="meetings-summary" class="muted" style="margin-bottom:10px"></div>
+        <div class="table-wrap"><table id="meetings-table" class="tbl"></table></div>
+        <div id="meetings-empty" class="empty hidden">جلسه‌ای مطابق این فیلتر نیست.</div>
+        <div id="meetings-detail-note" class="muted" style="font-size:11.5px;margin-top:8px">برای دیدن حاضران، دستور جلسه، متن صورت‌جلسه و مصوبات، روی هر سطر کلیک کنید.</div>
+      </div>
+    </section>
 
-  <div id="feedback-card" class="card hidden">
-    <h2>بازخورد کاربران (خطا و پیشنهاد)</h2>
-    <div id="feedback-list"></div>
-  </div>
+    <section id="tab-users" class="tab-panel hidden">
+      <div class="card">
+        <h2>کاربران و وضعیت همگام‌سازی</h2>
+        <div class="table-wrap"><table id="users-table" class="tbl">
+          <thead><tr>
+            <th>نام کاربری</th><th>نام</th><th>نقش</th><th>وضعیت</th><th>جلسات</th><th>مصوبات</th><th>آخرین همگام‌سازی</th><th>دستگاه</th>
+          </tr></thead>
+          <tbody></tbody>
+        </table></div>
+      </div>
+    </section>
 
-  <div class="card">
-    <h2>فیلترها</h2>
-    <div class="filters">
-      <label>کاربر<select id="f-user"></select></label>
-      <label>فرد (مسئول/انجام‌دهنده)<select id="f-person"></select></label>
-      <label>وضعیت مصوبه<select id="f-status"></select></label>
-      <label class="check"><input id="f-late" type="checkbox"><span>فقط از مهلت گذشته</span></label>
-      <label>جست‌وجو<input id="f-q" type="text" placeholder="عنوان، مسئول، جلسه…"></label>
-    </div>
-  </div>
+    <section id="tab-manage" class="tab-panel hidden">
+      <div id="server-card" class="card hidden">
+        <h2>سرور و به‌روزرسانی</h2>
+        <div id="server-info" class="muted" style="margin-bottom:10px"></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button id="btn-check-server" type="button">بررسی به‌روزرسانی سرور</button>
+          <button id="btn-update-server" type="button" class="primary hidden">به‌روزرسانی سرور</button>
+        </div>
+      </div>
 
-  <div class="card">
-    <h2>مصوبات و اقدامات</h2>
-    <div class="table-wrap"><table id="res-table">
-      <thead><tr>
-        <th>کاربر</th><th>جلسه</th><th>مصوبه</th><th>مسئول</th><th>وضعیت</th>
-        <th>پیشرفت</th><th>مهلت</th><th>اقدامات</th><th>آخرین همگام‌سازی</th>
-      </tr></thead>
-      <tbody></tbody>
-    </table></div>
-    <div id="res-empty" class="empty hidden">مصوبه‌ای مطابق این فیلتر نیست.</div>
-  </div>
+      <div id="company-card" class="card hidden">
+        <h2>نام و لوگوی شرکت</h2>
+        <div class="muted" style="margin-bottom:10px">این مقدار فقط توسط مدیر سیستم تعیین می‌شود و برای همهٔ کاربران در سربرگ پرینت صورت‌جلسه‌ها اعمال می‌گردد.</div>
+        <label style="display:block;font-size:12px;color:var(--muted)">نام شرکت / سازمان<input id="company-title" type="text" placeholder="نام شرکت یا سازمان"></label>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px">
+          <div id="company-logo-preview" style="width:96px;height:64px;border:1px solid #d9e2de;border-radius:8px;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#fafcfb"></div>
+          <input id="company-logo-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml" style="display:none">
+          <button id="btn-company-logo" type="button">انتخاب لوگو</button>
+          <button id="btn-company-logo-clear" type="button">حذف لوگو</button>
+          <button id="btn-company-save" type="button" class="primary">ذخیره</button>
+        </div>
+        <div id="company-msg" class="muted" style="margin-top:8px"></div>
+      </div>
 
-  <div class="card">
-    <h2>کاربران و وضعیت همگام‌سازی</h2>
-    <div class="table-wrap"><table id="users-table">
-      <thead><tr>
-        <th>نام کاربری</th><th>نام</th><th>نقش</th><th>وضعیت</th><th>جلسات</th><th>مصوبات</th><th>آخرین همگام‌سازی</th><th>دستگاه</th>
-      </tr></thead>
-      <tbody></tbody>
-    </table></div>
-  </div>
+      <div id="feedback-card" class="card hidden">
+        <h2>بازخورد کاربران (خطا و پیشنهاد)</h2>
+        <div id="feedback-list"></div>
+      </div>
+    </section>
+  </main>
+
+  <nav class="bottom-nav" id="bottom-nav">
+    <button type="button" class="tab active" data-tab="dashboard"><span>📊</span>داشبورد</button>
+    <button type="button" class="tab" data-tab="resolutions"><span>📋</span>مصوبات</button>
+    <button type="button" class="tab" data-tab="meetings"><span>🗂️</span>جلسات</button>
+    <button type="button" class="tab" data-tab="users"><span>👥</span>کاربران</button>
+    <button type="button" class="tab" data-tab="manage"><span>⚙️</span>مدیریت</button>
+  </nav>
 </div>
+
+<div id="detail-modal" class="hidden"></div>
 <div id="meeting-edit" class="hidden"></div>
 
 <!-- قالب چاپ صورت‌جلسه (تک‌منبع مشترک با برنامهٔ دسکتاپ و فایل‌های خروجی) -->
@@ -209,6 +395,8 @@ var ATTENDEE_STATUS = [
   ['present','حاضر'],['absent','غایب'],['excused','معذور'],['late','با تأخیر']
 ];
 var ROLE_LABELS = { admin:'مدیر سیستم', manager:'مدیرعامل', user:'کاربر' };
+var PERSIAN_MONTHS = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور',
+                      'مهر','آبان','آذر','دی','بهمن','اسفند'];
 
 /* ---- Jalali date helpers (same algorithm as the desktop app) ---- */
 function div(a,b){return ~~(a/b);}
@@ -259,10 +447,17 @@ function d2j(jdn){
   jd = mod(k,30) + 1;
   return {jy:jy,jm:jm,jd:jd};
 }
+function j2d(jy,jm,jd){
+  var r = jalCal(jy);
+  return g2d(r.gy,3,r.march) + (jm-1)*31 - div(jm,7)*(jm-7) + jd - 1;
+}
 function pad2(n){ return n<10 ? '0'+n : ''+n; }
-function todayJalaliStr(){
+function todayJalali(){
   var d = new Date();
-  var j = d2j(g2d(d.getFullYear(), d.getMonth()+1, d.getDate()));
+  return d2j(g2d(d.getFullYear(), d.getMonth()+1, d.getDate()));
+}
+function todayJalaliStr(){
+  var j = todayJalali();
   return j.jy + '/' + pad2(j.jm) + '/' + pad2(j.jd);
 }
 function dateKey(value){
@@ -272,6 +467,41 @@ function dateKey(value){
   var jy = +m[1], jm = +m[2], jd = +m[3];
   if(jy < 1000 || jm < 1 || jm > 12 || jd < 1 || jd > 31) return '';
   return jy + '/' + pad2(jm) + '/' + pad2(jd);
+}
+function parseJalali(str){
+  var k = dateKey(str);
+  if(!k) return null;
+  var p = k.split('/');
+  return { jy:+p[0], jm:+p[1], jd:+p[2] };
+}
+function mgrDateParts(value){
+  var k = dateKey(value);
+  if(!k) return null;
+  try{ return parseJalali(k); }catch(e){ return null; }
+}
+function mgrMonthOf(value){
+  var j = mgrDateParts(value);
+  if(!j) return null;
+  return { key: j.jy + '/' + pad2(j.jm), idx: j.jy * 12 + (j.jm - 1), jy: j.jy, jm: j.jm,
+    label: PERSIAN_MONTHS[j.jm - 1] };
+}
+function mgrMonthWindow(todayJ, count){
+  var base = todayJ.jy * 12 + (todayJ.jm - 1), out = [];
+  for(var i = count - 1; i >= 0; i--){
+    var idx = base - i, jy = Math.floor(idx / 12), jm = (idx % 12) + 1;
+    out.push({ key: jy + '/' + pad2(jm), idx: idx, jy: jy, jm: jm, label: PERSIAN_MONTHS[jm - 1] });
+  }
+  return out;
+}
+function mgrDiffDays(fromJ, toJ){
+  if(!fromJ || !toJ) return null;
+  return j2d(toJ.jy, toJ.jm, toJ.jd) - j2d(fromJ.jy, fromJ.jm, fromJ.jd);
+}
+function mgrAgeDays(iso){
+  if(!iso) return null;
+  var t = Date.parse(iso);
+  if(isNaN(t)) return null;
+  return Math.max(0, Math.floor((Date.now() - t) / 86400000));
 }
 
 /* ---- helpers ---- */
@@ -292,15 +522,23 @@ function fmtDateTime(iso){
     return j.jy + '/' + pad2(j.jm) + '/' + pad2(j.jd) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
   }catch(e){ return iso; }
 }
+function ownersLabelFromNames(names){
+  names = (names || []).filter(Boolean);
+  if(!names.length) return '';
+  if(names.length === 1) return names[0];
+  return names[0] + ' + ' + (names.length - 1) + ' نفر';
+}
 
 var token = localStorage.getItem(TOKEN_KEY) || '';
 var me = null;
-var state = { users: [], workspaces: [], feedback: [], showMeetings: false };
+var state = { users: [], workspaces: [], feedback: [], lastRows: [] };
 var lastMeetingRows = [];
 var filters = { user:'', person:'', status:'', late:false, q:'' };
 var serverInfo = null;
 var serverUpdateBusy = false;
 var companyProfile = { companyTitle: '', companyLogo: '' };
+var orgProfile = { companyTitle: '', companyLogo: '' };
+var activeTab = 'dashboard';
 
 function api(path, opts){
   opts = opts || {};
@@ -345,13 +583,57 @@ function showApp(){
   $('#who').textContent = (me.displayName || me.username) + ' — ' + (ROLE_LABELS[me.role] || me.role);
 }
 
+function isAdminUser(){ return !!(me && me.role === 'admin'); }
+
+/* ---- brand (نام/لوگوی شرکت از سرور؛ فقط مدیر سیستم تغییرش می‌دهد) ---- */
+function renderBrand(){
+  var t = orgProfile.companyTitle || 'داشبورد مدیریتی';
+  $('#brand-title').textContent = t;
+  $('#brand-sub').textContent = orgProfile.companyTitle ? 'جلسه‌ساز رضوان — داشبورد مدیریتی' : 'جلسه‌ساز رضوان';
+  var logo = $('#brand-logo');
+  if(orgProfile.companyLogo){
+    logo.innerHTML = '<img src="' + esc(orgProfile.companyLogo) + '" alt="لوگو">';
+    logo.classList.add('has-img');
+  } else {
+    logo.innerHTML = 'ج';
+    logo.classList.remove('has-img');
+  }
+  document.title = t + ' — داشبورد مدیریتی جلسه‌ساز';
+}
+
+/* ---- tabs ---- */
+function setTab(name){
+  activeTab = name;
+  ['dashboard','resolutions','meetings','users','manage'].forEach(function(p){
+    var el = document.getElementById('tab-' + p);
+    if(el) el.classList.toggle('hidden', p !== name);
+  });
+  var btns = document.querySelectorAll('[data-tab]');
+  for(var i=0;i<btns.length;i++) btns[i].classList.toggle('active', btns[i].getAttribute('data-tab') === name);
+  if(name === 'resolutions') renderResolutions();
+  else if(name === 'meetings') renderMeetings();
+  else if(name === 'users') renderUsers();
+  else if(name === 'dashboard') renderDashboard();
+}
+
+function applyFilterAndGo(patch){
+  if('user' in patch) filters.user = patch.user || '';
+  if('person' in patch) filters.person = patch.person || '';
+  if('status' in patch) filters.status = patch.status || '';
+  if('late' in patch) filters.late = !!patch.late;
+  if('q' in patch) filters.q = patch.q || '';
+  setTab('resolutions');
+  renderResolutions();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
 /* ---- data loading ---- */
 function loadAll(){
   return Promise.all([
     api('/api/admin/users'),
     api('/api/admin/workspaces'),
     api('/api/admin/feedback').catch(function(){ return { feedback: [] }; }),
-    api('/api/admin/org-profile').catch(function(){ return null; })
+    api('/api/org-profile').catch(function(){ return null; })
   ]).then(function(res){
     state.users = res[0].users || [];
     state.workspaces = res[1].workspaces || [];
@@ -361,9 +643,10 @@ function loadAll(){
         companyTitle: res[3].companyTitle || '',
         companyLogo: res[3].companyLogo || ''
       };
+      orgProfile = { companyTitle: companyProfile.companyTitle, companyLogo: companyProfile.companyLogo };
+      renderBrand();
     }
     renderAll();
-    renderCompanyCard();
     loadServerUpdate();
   }).catch(function(err){
     if(err.status !== 401) alert('بارگیری داده‌ها ناموفق بود: ' + err.message);
@@ -435,6 +718,29 @@ function waitForServerBack(){
   });
 }
 
+/* ---- جمع‌آوری داده ---- */
+function resOwnersRaw(r){
+  var list = [], seen = {};
+  function push(id, name){
+    name = String(name || '').trim();
+    id = id || '';
+    if(!name && !id) return;
+    var key = id ? ('id:' + id) : ('n:' + clean(name));
+    if(seen[key]) return;
+    seen[key] = true;
+    list.push({ id: id, name: name });
+  }
+  if(r && Array.isArray(r.owners)){
+    r.owners.forEach(function(o){
+      if(!o) return;
+      if(typeof o === 'string') push('', o);
+      else push(o.id || '', o.name || '');
+    });
+  }
+  if(r && !list.length && (r.owner || r.ownerId)) push(r.ownerId || '', r.owner || '');
+  return list;
+}
+
 function collectRows(){
   var today = todayJalaliStr();
   var rows = [];
@@ -443,12 +749,15 @@ function collectRows(){
     (data.meetings || []).forEach(function(m){
       (m.resolutions || []).forEach(function(r){
         var hist = r.history || [];
-        var owner = clean(r.owner);
+        var owners = resOwnersRaw(r).map(function(o){ return clean(o.name); }).filter(Boolean);
         var actors = hist.map(function(h){ return clean(h.actor); }).filter(Boolean);
         var due = dateKey(r.due);
         var pending = r.status !== 'done' && r.status !== 'cancelled';
         rows.push({
-          ws: ws, m: m, r: r, owner: owner, actors: actors, hist: hist, due: due,
+          idx: rows.length, ws: ws, m: m, r: r,
+          owner: owners[0] || '', owners: owners,
+          ownerLabel: ownersLabelFromNames(owners),
+          actors: actors, hist: hist, due: due,
           late: !!(pending && due && due < today)
         });
       });
@@ -465,7 +774,6 @@ function meetingTypeName(ws, m){
   }
   return '';
 }
-
 function meetingStatusPill(status){
   return status === 'held' ? 'done'
     : status === 'held_late' ? 'late'
@@ -605,11 +913,7 @@ function meetingDetailHtml(x){
   return '<div style="display:grid;gap:2px;padding:4px 2px 2px">' + out + '</div>';
 }
 
-function renderMeetingsCard(){
-  var card = $('#meetings-card');
-  if(!card) return;
-  card.classList.toggle('hidden', !state.showMeetings);
-  if(!state.showMeetings) return;
+function renderMeetings(){
   var rows = collectMeetings();
   $('#meetings-summary').textContent = rows.length
     ? ('مجموع ' + rows.length + ' جلسه' + (filters.user ? ' — برای کاربر انتخاب‌شده' : ' — از همهٔ کاربران'))
@@ -655,10 +959,7 @@ function renderMeetingsCard(){
 }
 
 /* ---- اقدامات مدیر سیستم روی صورت‌جلسه‌های کاربران ---- */
-function isAdminUser(){ return !!(me && me.role === 'admin'); }
-
 function reloadWorkspaces(message){
-  state.showMeetings = true;
   return loadAll().then(function(){
     if(message) alert(message);
   }).catch(function(err){
@@ -801,7 +1102,7 @@ function openMeetingEdit(row){
     '<h2>ویرایش صورت‌جلسه (مدیر سیستم)</h2>' +
     '<div class="muted" style="margin-bottom:10px">' + esc(row.userName || '') + ' — ' + esc(m.title || 'بدون عنوان') +
       (m.locked ? ' • نهایی و ابلاغ‌شده (برای ویرایش ابتدا بازگشایی کنید)' : '') + '</div>' +
-    '<div class="filters" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">' +
+    '<div class="filters" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr))">' +
       editFieldHtml('عنوان جلسه', 'e-title', m.title) +
       editFieldHtml('شماره', 'e-number', m.number) +
       editFieldHtml('تاریخ', 'e-date', m.date) +
@@ -810,7 +1111,7 @@ function openMeetingEdit(row){
       editFieldHtml('محل برگزاری', 'e-loc', m.location) +
       editFieldHtml('دبیر جلسه', 'e-secretary', m.secretary) +
     '</div>' +
-    '<div class="filters" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin-top:8px">' +
+    '<div class="filters" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr));margin-top:8px">' +
       editSelectHtml('وضعیت جلسه', 'e-status', MEETING_STATUS, m.status || 'planned') +
       editSelectHtml('نوع جلسه', 'e-type', [['', 'بدون نوع']].concat(types), m.meetingTypeId) +
     '</div>' +
@@ -846,6 +1147,575 @@ function openMeetingEdit(row){
   });
 }
 
+/* ---- جزئیات مصوبه (برای کلیک روی «مصوبات نیازمند پیگیری» و ستون مصوبه) ---- */
+function openDetailModal(x){
+  var st = x.r.status || 'open';
+  var box = function(label, val){
+    return '<div class="dbox"><span>' + esc(label) + '</span><b>' + esc(val || '—') + '</b></div>';
+  };
+  var hist = (x.hist || []).map(function(h){
+    var atts = (h.attachments || []).map(function(a){
+      return '<button type="button" class="mini" data-att="' + esc(a.id) + '" data-attname="' + esc(a.name || '') + '">📎 ' + esc(a.name || 'پیوست') + '</button>';
+    }).join(' ');
+    return '<div class="hist-item"><b>' + esc(h.date || 'بدون تاریخ') + ' — ' + esc(h.actor || 'بدون نام') + '</b>' +
+      (h.note ? '<div>' + esc(h.note) + '</div>' : '') +
+      (atts ? '<div class="hist-atts">' + atts + '</div>' : '') + '</div>';
+  }).join('') || '<div class="muted">اقدامی ثبت نشده است.</div>';
+  var resAtts = (x.r.attachments || []).map(function(a){
+    return '<button type="button" class="mini" data-att="' + esc(a.id) + '" data-attname="' + esc(a.name || '') + '">📎 ' + esc(a.name || 'پیوست') + '</button>';
+  }).join(' ');
+
+  var el = $('#detail-modal');
+  el.innerHTML = '<div class="mm-modal-backdrop" data-close="1"><div class="mm-modal" role="dialog" aria-modal="true">' +
+    '<div class="modal-head"><h2>' + esc(x.r.title || 'بدون عنوان') + '</h2>' +
+      '<button type="button" class="icon-btn" data-close="1" title="بستن">✕</button></div>' +
+    '<p class="muted" style="margin:0 0 10px;font-size:12px">جلسه: ' + esc(x.m.title || 'بدون عنوان') +
+      (x.m.number ? ' (#' + esc(x.m.number) + ')' : '') + (x.m.date ? ' — ' + esc(x.m.date) : '') + '</p>' +
+    '<div class="dgrid">' +
+      box('مسئول مصوبه', x.owners.length ? x.owners.join('، ') : '—') +
+      box('وضعیت', labelOf(RESOLUTION_STATUS, st) + (x.late ? ' — از مهلت گذشته' : '')) +
+      box('مهلت', x.due || x.r.due) +
+      box('پیشرفت', (Number(x.r.progress) || 0) + '٪') +
+      box('کاربر', x.ws.displayName || x.ws.username) +
+      box('آخرین همگام‌سازی', fmtDateTime(x.ws.updatedAt)) +
+    '</div>' +
+    (x.r.note ? '<div class="dbox wide" style="margin-bottom:10px"><span>توضیحات مصوبه</span><b style="white-space:pre-wrap;font-weight:500">' + esc(x.r.note) + '</b></div>' : '') +
+    (resAtts ? '<div class="hist-atts" style="margin-bottom:10px">' + resAtts + '</div>' : '') +
+    '<div class="wgt-note" style="margin:10px 0 6px">تاریخچهٔ اقدامات (' + (x.hist || []).length + ')</div>' +
+    '<div class="hist-list">' + hist + '</div>' +
+    '</div></div>';
+  el.classList.remove('hidden');
+}
+function closeDetailModal(){
+  var el = $('#detail-modal');
+  el.classList.add('hidden');
+  el.innerHTML = '';
+}
+
+/* ---- داشبورد مدیریتی (ویجت‌های پنل مدیرعامل) ---- */
+function buildCtx(){
+  var rows = collectRows();
+  state.lastRows = rows;
+  var todayJ = todayJalali();
+  var today = todayJ.jy + '/' + pad2(todayJ.jm) + '/' + pad2(todayJ.jd);
+
+  var allUsers = state.users.map(function(u){
+    var ws = null;
+    for(var i=0;i<state.workspaces.length;i++) if(String(state.workspaces[i].userId) === String(u.id)) ws = state.workspaces[i];
+    return { userId:u.id, username:u.username, displayName:u.displayName || u.username, role:u.role,
+      data: ws ? ws.data : null, updatedAt: ws ? ws.updatedAt : null };
+  });
+  state.workspaces.forEach(function(w){
+    var found = false;
+    for(var i=0;i<allUsers.length;i++) if(String(allUsers[i].userId) === String(w.userId)){ found = true; break; }
+    if(!found) allUsers.push({ userId:w.userId, username:w.username, displayName:w.displayName || w.username, role:'', data:w.data, updatedAt:w.updatedAt });
+  });
+
+  var persons = {};
+  rows.forEach(function(x){
+    x.owners.forEach(function(n){ if(n) persons[n] = true; });
+    x.actors.forEach(function(a){ if(a) persons[a] = true; });
+  });
+  var personList = Object.keys(persons).sort(function(a,b){ return a.localeCompare(b,'fa'); });
+
+  var countStatus = function(st){ return rows.filter(function(x){ return (x.r.status || 'open') === st; }).length; };
+  var total = rows.length;
+  var done = countStatus('done'), inprog = countStatus('in_progress'), open = countStatus('open'), cancelled = countStatus('cancelled');
+  var lateCount = rows.filter(function(x){ return x.late; }).length;
+  var actions = rows.reduce(function(n,x){ return n + x.hist.length; }, 0);
+  var effective = Math.max(0, total - cancelled);
+  var pct = effective ? Math.round(done / effective * 100) : 0;
+
+  var meetingsCount = 0;
+  allUsers.forEach(function(w){ meetingsCount += (w.data && w.data.meetings ? w.data.meetings.length : 0); });
+
+  var byUser = {};
+  rows.forEach(function(x){
+    var k = String(x.ws.userId);
+    if(!byUser[k]) byUser[k] = { userId:x.ws.userId, name:(x.ws.displayName || x.ws.username), total:0, done:0, inprog:0, late:0, actions:0 };
+    var u = byUser[k], st = x.r.status || 'open';
+    u.total += 1;
+    if(st === 'done') u.done += 1;
+    else if(st === 'in_progress') u.inprog += 1;
+    if(x.late) u.late += 1;
+    u.actions += x.hist.length;
+  });
+
+  var peopleMap = {};
+  rows.forEach(function(x){
+    var keys = {};
+    x.owners.forEach(function(n){ if(n) keys[n] = true; });
+    x.actors.forEach(function(a){ if(a) keys[a] = true; });
+    Object.keys(keys).forEach(function(n){
+      if(!peopleMap[n]) peopleMap[n] = { name:n, total:0, done:0, inprog:0, late:0 };
+      var p = peopleMap[n], st = x.r.status || 'open';
+      p.total += 1;
+      if(st === 'done') p.done += 1;
+      else if(st === 'in_progress') p.inprog += 1;
+      if(x.late) p.late += 1;
+    });
+  });
+  var people = Object.keys(peopleMap).map(function(k){ return peopleMap[k]; }).sort(function(a,b){
+    return (b.late - a.late) || (b.total - a.total) || a.name.localeCompare(b.name,'fa');
+  });
+
+  var follow = rows.filter(function(x){
+    var st = x.r.status || 'open';
+    return st === 'open' || st === 'in_progress';
+  }).sort(function(a,b){
+    return (Number(b.late) - Number(a.late)) || String(a.due || '9999').localeCompare(String(b.due || '9999'));
+  });
+
+  var tlItems = [];
+  rows.forEach(function(x){
+    x.hist.forEach(function(h){
+      tlItems.push({ date: h.date || '', actor: clean(h.actor) || 'بدون نام', note: h.note || '',
+        title: x.r.title || 'بدون عنوان', ws: x.ws.displayName || x.ws.username || '' });
+    });
+  });
+  tlItems.sort(function(a,b){ return String(b.date).localeCompare(String(a.date)); });
+
+  var months = mgrMonthWindow(todayJ, 6);
+  var meetingsByMonth = {}, actionsByMonth = {};
+  state.workspaces.forEach(function(ws){
+    ((ws.data && ws.data.meetings) || []).forEach(function(m){
+      var mm = mgrMonthOf(m.date);
+      if(mm) meetingsByMonth[mm.key] = (meetingsByMonth[mm.key] || 0) + 1;
+    });
+  });
+  rows.forEach(function(x){
+    x.hist.forEach(function(h){
+      var hm = mgrMonthOf(h.date);
+      if(hm) actionsByMonth[hm.key] = (actionsByMonth[hm.key] || 0) + 1;
+    });
+  });
+  var sparkMonths = mgrMonthWindow(todayJ, 12);
+  var actionsSpark = sparkMonths.map(function(m){ return actionsByMonth[m.key] || 0; });
+
+  var aging = [
+    { label:'۱–۷ روز', min:1, max:7, value:0 },
+    { label:'۸–۳۰ روز', min:8, max:30, value:0 },
+    { label:'۳۱–۹۰ روز', min:31, max:90, value:0 },
+    { label:'بیش از ۹۰ روز', min:91, max:null, value:0 }
+  ];
+  rows.forEach(function(x){
+    if(!x.late) return;
+    var d = mgrDiffDays(mgrDateParts(x.due), todayJ);
+    if(d === null) return;
+    for(var i=0;i<aging.length;i++){
+      if(d >= aging[i].min && (aging[i].max === null || d <= aging[i].max)){ aging[i].value += 1; break; }
+    }
+  });
+
+  var lastHistDate = function(x){
+    var d = '';
+    x.hist.forEach(function(h){ var k = dateKey(h.date); if(k && k > d) d = k; });
+    return d;
+  };
+  var usersSynced = allUsers.filter(function(w){ return !!w.updatedAt; }).length;
+  var usersActive7 = allUsers.filter(function(w){ var a = mgrAgeDays(w.updatedAt); return a !== null && a <= 7; }).length;
+  var staleUsers = allUsers.filter(function(w){
+    var a = mgrAgeDays(w.updatedAt);
+    return !w.updatedAt || a === null || a > 30;
+  });
+  var actions30 = 0, done30 = 0;
+  tlItems.forEach(function(it){
+    var d = mgrDiffDays(mgrDateParts(it.date), todayJ);
+    if(d !== null && d >= 0 && d <= 30) actions30 += 1;
+  });
+  rows.forEach(function(x){
+    if((x.r.status || 'open') !== 'done') return;
+    var d = mgrDiffDays(mgrDateParts(lastHistDate(x)), todayJ);
+    if(d !== null && d >= 0 && d <= 30) done30 += 1;
+  });
+  var avgActions = total ? (actions / total).toFixed(1) : '0';
+
+  return { rows:rows, today:today, todayJ:todayJ, allUsers:allUsers, persons:persons, personList:personList,
+    personsCount:Object.keys(persons).length, people:people, byUser:byUser, follow:follow, tlItems:tlItems,
+    meetingsCount:meetingsCount, total:total, done:done, inprog:inprog, open:open, cancelled:cancelled,
+    lateCount:lateCount, actions:actions, effective:effective, pct:pct, aging:aging, months:months,
+    meetingsByMonth:meetingsByMonth, actionsByMonth:actionsByMonth, sparkMonths:sparkMonths,
+    actionsSpark:actionsSpark, usersActive7:usersActive7, usersSynced:usersSynced, staleUsers:staleUsers,
+    actions30:actions30, done30:done30, avgActions:avgActions };
+}
+
+function wgtCard(icon, title, bodyHtml, opts){
+  opts = opts || {};
+  return '<div class="card wgt">' +
+    '<div class="wgt-head"><h2>' + icon + ' ' + esc(title) + '</h2>' +
+    (opts.hint ? '<span class="wgt-hint">' + esc(opts.hint) + '</span>' : '') + '</div>' +
+    bodyHtml + '</div>';
+}
+function wgtNote(t){ return '<p class="wgt-note">' + esc(t) + '</p>'; }
+function heroStat(v, l){ return '<div class="hero-stat"><b>' + v + '</b><span>' + esc(l) + '</span></div>'; }
+
+function donutHtml(segs, centerVal, centerLabel){
+  var total = segs.reduce(function(n,s){ return n + s.value; }, 0);
+  if(!total) return '<div class="empty">هنوز مصوبه‌ای ثبت نشده است.</div>';
+  var acc = 0, stops = [];
+  segs.forEach(function(s){
+    if(!s.value) return;
+    var from = acc / total * 100, to = (acc + s.value) / total * 100;
+    stops.push(s.color + ' ' + from.toFixed(2) + '% ' + to.toFixed(2) + '%');
+    acc += s.value;
+  });
+  return '<div class="donut-wrap">' +
+    '<div class="donut" style="background:conic-gradient(' + stops.join(',') + ')">' +
+      '<div class="donut-in"><b>' + centerVal + '</b><span>' + esc(centerLabel) + '</span></div></div>' +
+    '<div class="legend">' + segs.map(function(s){
+      return '<button type="button" class="legend-item" data-status="' + esc(s.key) + '">' +
+        '<i style="background:' + s.color + '"></i><span>' + esc(s.label) + '</span><b>' + s.value + '</b></button>';
+    }).join('') + '</div></div>';
+}
+
+function trendChart(months, series){
+  var max = 1;
+  series.forEach(function(s){ s.values.forEach(function(v){ if(v > max) max = v; }); });
+  return '<div class="bar-chart">' + months.map(function(m, i){
+    var bars = series.map(function(s){
+      var v = s.values[i] || 0;
+      var h = v ? Math.max(4, Math.round(v / max * 100)) : 0;
+      return '<div class="bar ' + s.cls + '" style="height:' + h + '%" title="' + esc(m.label + ': ' + v + ' ' + s.name) + '"></div>';
+    }).join('');
+    return '<div class="bar-col"><div class="bar-stack">' + bars + '</div><span class="bar-label">' + esc(m.label) + '</span></div>';
+  }).join('') + '</div>';
+}
+
+function sparkHtml(values, firstLabel, lastLabel){
+  var max = Math.max.apply(null, values.concat([1]));
+  return '<div class="spark">' + values.map(function(v){
+    return '<i style="height:' + (v ? Math.max(6, Math.round(v / max * 100)) : 2) + '%" title="' + v + '"></i>';
+  }).join('') + '</div>' +
+  '<div class="spark-labels"><span>' + esc(firstLabel) + '</span><span>' + esc(lastLabel) + '</span></div>';
+}
+
+function renderDashboard(){
+  var box = $('#tab-dashboard');
+  if(!box) return;
+  var ctx = buildCtx();
+  var html = [];
+
+  /* ۱) وضعیت کلی سازمان */
+  var note = ctx.total
+    ? (ctx.done + ' مصوبه از ' + ctx.effective + ' مصوبهٔ فعال انجام شده است' +
+       (ctx.lateCount ? ' — ' + ctx.lateCount + ' مصوبه از مهلت گذشته' : ' — هیچ مصوبه‌ای از مهلت نگذشته است') + '.')
+    : 'هنوز مصوبه‌ای از کاربران همگام نشده است؛ به‌محض ثبت و همگام‌سازی، این داشبورد پر می‌شود.';
+  html.push('<div class="card hero">' +
+    '<div class="ring" style="--pct:' + ctx.pct + '"><div class="ring-in"><b>' + ctx.pct + '٪</b><span>تحقق مصوبات</span></div></div>' +
+    '<div class="hero-body"><h2>وضعیت کلی سازمان</h2><p>' + esc(note) + '</p>' +
+      '<div class="hero-stats">' +
+        heroStat(ctx.meetingsCount, 'جلسات') + heroStat(ctx.total, 'مصوبات') +
+        heroStat(ctx.actions, 'اقدامات') + heroStat(ctx.personsCount, 'افراد درگیر') +
+      '</div></div></div>');
+
+  /* ۲) شاخص‌های کلیدی (کلیک‌پذیر) */
+  var kpis = [
+    { cls:'', ico:'📅', val:ctx.meetingsCount, label:'جلسات ثبت‌شده', go:{ tab:'meetings' } },
+    { cls:'', ico:'📋', val:ctx.total, label:'کل مصوبات', go:{ status:'', late:false } },
+    { cls:'info', ico:'⏳', val:ctx.inprog, label:'در جریان', go:{ status:'in_progress', late:false } },
+    { cls:'ok', ico:'✅', val:ctx.done, label:'انجام‌شده', go:{ status:'done', late:false } },
+    { cls:'bad', ico:'⚠️', val:ctx.lateCount, label:'از مهلت گذشته', go:{ status:'', late:true } },
+    { cls:'warn', ico:'📝', val:ctx.actions, label:'اقدامات ثبت‌شده', go:{ status:'', late:false } }
+  ];
+  html.push('<div class="kpi-grid">' + kpis.map(function(k){
+    return '<button type="button" class="kpi ' + k.cls + '" data-go="' + esc(JSON.stringify(k.go)) + '">' +
+      '<span class="k-ico">' + k.ico + '</span>' +
+      '<span class="k-body"><b>' + k.val + '</b><span>' + esc(k.label) + '</span></span></button>';
+  }).join('') + '</div>');
+
+  /* ۳) مصوبات نیازمند پیگیری */
+  var followHtml = ctx.follow.length
+    ? ctx.follow.slice(0, 12).map(function(x){
+        var st = x.r.status || 'open';
+        return '<button type="button" class="list-row" data-detail="' + x.idx + '">' +
+          '<span class="lr-main"><b>' + esc(x.r.title || 'بدون عنوان') + '</b>' +
+          '<small>' + esc(x.ownerLabel || 'بدون مسئول') + ' • ' + esc(x.ws.displayName || x.ws.username) +
+            (x.due ? ' • مهلت ' + esc(x.due) : '') + '</small></span>' +
+          '<span class="lr-side"><span class="pill ' + st + '">' + esc(labelOf(RESOLUTION_STATUS, st)) + '</span>' +
+            (x.late ? '<span class="pill late">معوق</span>' : '') +
+            '<span class="lr-num">' + (Number(x.r.progress) || 0) + '٪</span></span></button>';
+      }).join('') +
+      (ctx.follow.length > 12 ? wgtNote('۱۲ مورد اول نمایش داده شده؛ ' + (ctx.follow.length - 12) + ' مورد دیگر در بخش «مصوبات».') : '')
+    : wgtNote('همهٔ مصوبات بسته شده‌اند.');
+  html.push(wgtCard('🎯', 'مصوبات نیازمند پیگیری', followHtml, { hint: ctx.follow.length + ' مورد' }));
+
+  /* ۴) توزیع وضعیت + سن معوقات */
+  var segs = [
+    { key:'open', label:'باز', value:ctx.open, color:'#94a3b8' },
+    { key:'in_progress', label:'در جریان', value:ctx.inprog, color:'#3b82f6' },
+    { key:'done', label:'انجام شد', value:ctx.done, color:'#16a34a' },
+    { key:'cancelled', label:'لغو شد', value:ctx.cancelled, color:'#ef4444' }
+  ];
+  var statusBody = donutHtml(segs, ctx.total, 'کل مصوبات') +
+    wgtNote('روی هر وضعیت بزنید تا فهرست همان فیلتر شود. نرخ تحقق (بدون لغوشده‌ها): ' + ctx.pct + '٪.');
+  var agMax = Math.max.apply(null, ctx.aging.map(function(b){ return b.value; }).concat([1]));
+  var agingBody = ctx.aging.some(function(b){ return b.value; })
+    ? ctx.aging.map(function(b){
+        return '<div class="hbar-row"><span class="hbar-label">' + esc(b.label) + '</span>' +
+          '<span class="hbar-track"><i style="width:' + Math.round(b.value / agMax * 100) + '%"></i></span>' +
+          '<b>' + b.value + '</b></div>';
+      }).join('') + wgtNote('بر پایهٔ فاصلهٔ امروز (' + ctx.today + ') تا مهلت هر مصوبه.')
+    : wgtNote('هیچ مصوبه‌ای از مهلت نگذشته است.');
+  html.push('<div class="row2">' +
+    wgtCard('🍩', 'توزیع وضعیت مصوبات', statusBody, { hint: 'تحقق ' + ctx.pct + '٪' }) +
+    wgtCard('⏰', 'سن مصوبات معوق', agingBody, { hint: ctx.lateCount ? ctx.lateCount + ' معوق' : '' }) +
+    '</div>');
+
+  /* ۵) روند ۶ ماه اخیر */
+  var trendSum = ctx.months.reduce(function(a,m){
+    return a + (ctx.meetingsByMonth[m.key] || 0) + (ctx.actionsByMonth[m.key] || 0);
+  }, 0);
+  var trendBody = trendSum
+    ? trendChart(ctx.months, [
+        { name:'جلسات', cls:'info', values: ctx.months.map(function(m){ return ctx.meetingsByMonth[m.key] || 0; }) },
+        { name:'اقدامات', cls:'act', values: ctx.months.map(function(m){ return ctx.actionsByMonth[m.key] || 0; }) }
+      ]) +
+      '<div class="chart-legend"><span><i style="background:#3b82f6"></i>جلسات ثبت‌شده</span>' +
+      '<span><i style="background:#8b5cf6"></i>اقدامات ثبت‌شده</span></div>' +
+      wgtNote('«جلسات ثبت‌شده» از خود جلسه‌ها (بر پایهٔ تاریخ جلسه) و «اقدامات ثبت‌شده» از تاریخچهٔ اقدام‌های مصوبات شمرده شده‌اند.')
+    : wgtNote('در ۶ ماه اخیر جلسه یا اقدامی ثبت نشده است.');
+  html.push(wgtCard('📈', 'روند ۶ ماه اخیر', trendBody));
+
+  /* ۶) بار کاری کاربران + رتبه‌بندی عملکرد */
+  var loadList = ctx.allUsers.map(function(w){
+    var u = ctx.byUser[String(w.userId)];
+    return u && u.total > 0 ? { w:w, u:u } : null;
+  }).filter(Boolean).sort(function(a,b){ return b.u.total - a.u.total; });
+  var loadBody = loadList.length
+    ? loadList.slice(0, 10).map(function(v){
+        var u = v.u, rest = Math.max(0, u.total - u.done - u.late);
+        var pc = function(n){ return u.total ? (n / u.total * 100).toFixed(1) : 0; };
+        return '<button type="button" class="meter-row" data-user="' + esc(v.w.userId) + '">' +
+          '<span class="meter-name">' + esc(v.w.displayName || v.w.username) + '</span>' +
+          '<span class="meter-track"><i class="ok" style="width:' + pc(u.done) + '%"></i>' +
+            '<i class="bad" style="width:' + pc(u.late) + '%"></i>' +
+            '<i class="rest" style="width:' + pc(rest) + '%"></i></span>' +
+          '<span class="meter-val">' + u.total + (u.late ? ' ⚠' + u.late : '') + '</span></button>';
+      }).join('') + wgtNote('سبز = انجام‌شده، قرمز = از مهلت گذشته، آبی = در جریان/باز. روی هر ردیف بزنید تا مصوبات همان کاربر فیلتر شود.')
+    : wgtNote('هنوز مصوبه‌ای از کاربران همگام نشده است.');
+
+  var withWork = ctx.people.filter(function(p){ return p.done > 0; });
+  var lateOnes = ctx.people.filter(function(p){ return p.late > 0; })
+    .sort(function(a,b){ return (b.late - a.late) || (b.total - a.total); }).slice(0, 5);
+  var rankBody = '';
+  if(withWork.length){
+    var performers = withWork.map(function(p){ return { p:p, rate: Math.round(p.done / p.total * 100) }; })
+      .sort(function(a,b){
+        return (b.rate - a.rate) || (b.p.done - a.p.done) || (a.p.late - b.p.late) || a.p.name.localeCompare(b.p.name,'fa');
+      });
+    var medals = ['🥇','🥈','🥉'];
+    rankBody += performers.slice(0, 6).map(function(v, i){
+      return '<button type="button" class="rank-row" data-person="' + esc(v.p.name) + '">' +
+        '<span class="rank-badge">' + (medals[i] || (i + 1)) + '</span>' +
+        '<span class="rank-main"><b>' + esc(v.p.name) + '</b>' +
+          '<small>' + v.p.done + ' از ' + v.p.total + ' مصوبه انجام شده' + (v.p.late ? ' — ' + v.p.late + ' معوق' : '') + '</small></span>' +
+        '<span class="rank-val">' + v.rate + '٪</span></button>';
+    }).join('');
+  } else {
+    rankBody += wgtNote('هنوز کسی مصوبه‌ای را به انجام نرسانده است؛ رتبه‌بندی پس از ثبت انجام مصوبات نمایش داده می‌شود.');
+  }
+  if(lateOnes.length){
+    rankBody += '<div class="wgt-note">بیشترین معوقات (برای فیلتر بزنید):</div><div class="chip-row">' +
+      lateOnes.map(function(p){
+        return '<button type="button" class="chip bad" data-person="' + esc(p.name) + '" data-late="1">' +
+          esc(p.name) + ' <b>' + p.late + '</b></button>';
+      }).join('') + '</div>';
+  }
+  html.push('<div class="row2">' +
+    wgtCard('⚖️', 'بار کاری کاربران', loadBody, { hint: '۱۰ کاربر پرکار' }) +
+    wgtCard('🏅', 'رتبه‌بندی عملکرد', rankBody, { hint: 'نرخ تحقق' }) +
+    '</div>');
+
+  /* ۷) نبض سازمان + آخرین اقدامات */
+  var pulseItems = [
+    [ctx.usersActive7, 'کاربر فعال در ۷ روز اخیر'],
+    [ctx.usersSynced, 'کاربر همگام‌شده'],
+    [ctx.actions30, 'اقدام در ۳۰ روز اخیر'],
+    [ctx.done30, 'مصوبهٔ بسته‌شده در ۳۰ روز اخیر'],
+    [ctx.avgActions, 'میانگین اقدام به‌ازای هر مصوبه']
+  ];
+  var pulseBody = '<div class="mini-stats">' + pulseItems.map(function(s){
+    return '<div class="mini-stat"><b>' + esc(String(s[0])) + '</b><span>' + esc(s[1]) + '</span></div>';
+  }).join('') + '</div>';
+  if(ctx.staleUsers.length){
+    var names = ctx.staleUsers.slice(0, 6).map(function(w){ return w.displayName || w.username; });
+    pulseBody += wgtNote('بی‌خبر از سرور (بیش از ۳۰ روز): ' + names.join('، ') +
+      (ctx.staleUsers.length > names.length ? ' و ' + (ctx.staleUsers.length - names.length) + ' نفر دیگر' : '') + '.');
+  } else if(ctx.allUsers.length){
+    pulseBody += wgtNote('همهٔ کاربران در ۳۰ روز اخیر با سرور همگام شده‌اند.');
+  }
+
+  var firstM = ctx.sparkMonths[0], lastM = ctx.sparkMonths[ctx.sparkMonths.length - 1];
+  var actionsBody = '<div class="mini-stats">' +
+    '<div class="mini-stat"><b>' + ctx.actions + '</b><span>کل اقدامات</span></div>' +
+    '<div class="mini-stat"><b>' + ctx.actions30 + '</b><span>در ۳۰ روز اخیر</span></div>' +
+    '<div class="mini-stat"><b>' + esc(String(ctx.avgActions)) + '</b><span>میانگین هر مصوبه</span></div>' +
+    '</div>' +
+    '<div class="wgt-note" style="margin-top:10px">روند ۱۲ ماه اخیر اقدامات</div>' +
+    sparkHtml(ctx.actionsSpark, firstM.label, lastM.label);
+  if(ctx.tlItems.length){
+    actionsBody += '<div class="timeline">' + ctx.tlItems.slice(0, 8).map(function(it){
+      return '<div class="tl-item"><span class="tl-dot"></span><div class="tl-body"><b>' +
+        esc(it.actor) + ' — ' + esc(it.title) + '</b><small>' +
+        esc([it.date || 'بدون تاریخ', it.note, it.ws].filter(Boolean).join(' · ')) + '</small></div></div>';
+    }).join('') + '</div>';
+  } else {
+    actionsBody += wgtNote('هنوز اقدامی ثبت نشده است.');
+  }
+  html.push('<div class="row2">' +
+    wgtCard('📡', 'نبض سازمان', pulseBody, { hint: 'امروز: ' + ctx.today }) +
+    wgtCard('🕘', 'آخرین اقدامات', actionsBody, { hint: ctx.tlItems.length + ' اقدام' }) +
+    '</div>');
+
+  /* ۸) جدول عملکرد افراد + وضعیت کاربران */
+  var peopleBody = ctx.people.length
+    ? '<div class="table-wrap"><table class="tbl"><thead><tr>' +
+      '<th>فرد</th><th>مصوبات</th><th>در جریان</th><th>انجام‌شده</th><th>معوق</th><th>نرخ تحقق</th>' +
+      '</tr></thead><tbody>' + ctx.people.map(function(p){
+        var pp = p.total ? Math.round(p.done / p.total * 100) : 0;
+        return '<tr><td>' + esc(p.name) + '</td><td>' + p.total + '</td><td>' + p.inprog + '</td><td>' + p.done + '</td>' +
+          '<td>' + (p.late ? '<span class="pill late">' + p.late + '</span>' : '—') + '</td>' +
+          '<td><span class="prog"><span class="prog-track"><i style="width:' + pp + '%"></i></span>' + pp + '٪</span></td></tr>';
+      }).join('') + '</tbody></table></div>'
+    : wgtNote('فردی در مصوبات ثبت نشده است.');
+
+  var usersBody = ctx.allUsers.length
+    ? '<div class="table-wrap"><table class="tbl"><thead><tr>' +
+      '<th>کاربر</th><th>جلسات</th><th>مصوبات</th><th>انجام‌شده</th><th>معوق</th><th>آخرین همگام‌سازی</th>' +
+      '</tr></thead><tbody>' + ctx.allUsers.map(function(w){
+        var u = ctx.byUser[String(w.userId)] || { total:0, done:0, late:0 };
+        var ms = (w.data && w.data.meetings) ? w.data.meetings.length : 0;
+        return '<tr><td>' + esc(w.displayName || w.username) + ' <small class="muted">(' + esc(w.username) + ')</small></td>' +
+          '<td>' + ms + '</td><td>' + u.total + '</td><td>' + u.done + '</td>' +
+          '<td>' + (u.late ? '<span class="pill late">' + u.late + '</span>' : '—') + '</td>' +
+          '<td>' + esc(fmtDateTime(w.updatedAt)) + '</td></tr>';
+      }).join('') + '</tbody></table></div>'
+    : wgtNote('کاربری با دادهٔ همگام‌شده وجود ندارد.');
+
+  html.push('<div class="row2">' +
+    wgtCard('🧮', 'جدول عملکرد افراد', peopleBody, { hint: ctx.people.length + ' نفر' }) +
+    wgtCard('👥', 'وضعیت کاربران', usersBody, { hint: ctx.allUsers.length + ' کاربر' }) +
+    '</div>');
+
+  box.innerHTML = html.join('');
+}
+
+/* ---- مصوبات (تب فیلترها و جدول) ---- */
+function renderResolutions(){
+  var rows = collectRows();
+  state.lastRows = rows;
+
+  var userSel = $('#f-user'), personSel = $('#f-person'), statusSel = $('#f-status');
+  var usersWithData = state.workspaces.map(function(w){ return [String(w.userId), (w.displayName || w.username) + ' (' + w.username + ')']; });
+  userSel.innerHTML = '<option value="">همه کاربران</option>' + usersWithData.map(function(u){
+    return '<option value="' + esc(u[0]) + '"' + (filters.user === u[0] ? ' selected' : '') + '>' + esc(u[1]) + '</option>';
+  }).join('');
+
+  var persons = {};
+  rows.forEach(function(x){
+    x.owners.forEach(function(n){ if(n) persons[n] = true; });
+    x.actors.forEach(function(a){ if(a) persons[a] = true; });
+  });
+  var personList = Object.keys(persons).sort(function(a,b){ return a.localeCompare(b,'fa'); });
+  personSel.innerHTML = '<option value="">همه افراد</option>' + personList.map(function(p){
+    return '<option value="' + esc(p) + '"' + (filters.person === p ? ' selected' : '') + '>' + esc(p) + '</option>';
+  }).join('');
+
+  statusSel.innerHTML = '<option value="">همه وضعیت‌ها</option>' + RESOLUTION_STATUS.map(function(s){
+    return '<option value="' + s[0] + '"' + (filters.status === s[0] ? ' selected' : '') + '>' + esc(s[1]) + '</option>';
+  }).join('');
+  $('#f-late').checked = filters.late;
+  $('#f-q').value = filters.q;
+
+  var q = filters.q.trim().toLowerCase();
+  var shown = rows.filter(function(x){
+    if(filters.user && String(x.ws.userId) !== filters.user) return false;
+    if(filters.person && x.owners.indexOf(filters.person) === -1 && x.actors.indexOf(filters.person) === -1) return false;
+    if(filters.status && (x.r.status || 'open') !== filters.status) return false;
+    if(filters.late && !x.late) return false;
+    if(q){
+      var hay = [x.r.title, x.r.owner, x.r.note, x.m.title, x.ws.displayName, x.ws.username].join(' ').toLowerCase();
+      if(hay.indexOf(q) === -1) return false;
+    }
+    return true;
+  });
+  shown.sort(function(a,b){ return Number(b.late) - Number(a.late); });
+
+  var countStatus = function(st){ return shown.filter(function(x){ return (x.r.status || 'open') === st; }).length; };
+  var actions = shown.reduce(function(n,x){ return n + x.hist.length; }, 0);
+  var lateCount = shown.filter(function(x){ return x.late; }).length;
+  var meetingsCount = 0;
+  state.workspaces.forEach(function(w){
+    if(filters.user && String(w.userId) !== filters.user) return;
+    meetingsCount += (w.data && w.data.meetings ? w.data.meetings.length : 0);
+  });
+
+  $('#stats').innerHTML = [
+    ['کاربران با داده', state.workspaces.length, ''],
+    ['کل کاربران', state.users.length, ''],
+    ['جلسات', meetingsCount, '', 'meetings'],
+    ['مصوبات', shown.length, ''],
+    ['باز', countStatus('open'), ''],
+    ['در جریان', countStatus('in_progress'), ''],
+    ['انجام شد', countStatus('done'), 'ok'],
+    ['لغو شد', countStatus('cancelled'), ''],
+    ['از مهلت گذشته', lateCount, lateCount ? 'bad' : ''],
+    ['اقدامات ثبت‌شده', actions, '']
+  ].map(function(s){
+    return '<div class="stat ' + s[2] + (s[3] ? ' click' : '') + '"' +
+      (s[3] ? ' data-stat="' + s[3] + '" title="برای دیدن فهرست جلسه‌ها کلیک کنید"' : '') + '>' +
+      '<b>' + s[1] + '</b><span>' + esc(s[0]) + '</span></div>';
+  }).join('');
+
+  var tbody = $('#res-table tbody');
+  tbody.innerHTML = shown.map(function(x){
+    var st = x.r.status || 'open';
+    var actionsHtml = x.hist.length
+      ? x.hist.map(function(h){
+          return '<div>' + esc(h.date || 'بدون تاریخ') + ' — ' + esc(h.actor || 'بدون نام') + ' — ' + esc(h.note || '') + '</div>';
+        }).join('')
+      : '<span class="muted">—</span>';
+    return '<tr>' +
+      '<td>' + esc(x.ws.displayName || x.ws.username) + '</td>' +
+      '<td>' + esc(x.m.title || 'بدون عنوان') + '</td>' +
+      '<td><button type="button" class="link-btn" data-detail="' + x.idx + '">' + esc(x.r.title || 'بدون عنوان') + '</button></td>' +
+      '<td>' + esc(x.ownerLabel || x.r.owner || '—') + '</td>' +
+      '<td><span class="pill ' + esc(st) + '">' + esc(labelOf(RESOLUTION_STATUS, st)) + '</span>' +
+        (x.late ? ' <span class="pill late">از مهلت گذشته</span>' : '') + '</td>' +
+      '<td>' + (Number(x.r.progress) || 0) + '٪</td>' +
+      '<td>' + esc(x.due || x.r.due || '—') + '</td>' +
+      '<td>' + actionsHtml + '</td>' +
+      '<td>' + esc(fmtDateTime(x.ws.updatedAt)) + '</td>' +
+      '</tr>';
+  }).join('');
+  $('#res-empty').classList.toggle('hidden', shown.length > 0);
+}
+
+/* ---- کاربران ---- */
+function renderUsers(){
+  var utbody = $('#users-table tbody');
+  utbody.innerHTML = state.users.map(function(u){
+    var ws = null;
+    for(var i=0;i<state.workspaces.length;i++) if(state.workspaces[i].userId === u.id) ws = state.workspaces[i];
+    var meetings = ws && ws.data && ws.data.meetings ? ws.data.meetings.length : 0;
+    var resolutions = 0;
+    if(ws && ws.data && ws.data.meetings){
+      ws.data.meetings.forEach(function(m){ resolutions += (m.resolutions || []).length; });
+    }
+    return '<tr>' +
+      '<td>' + esc(u.username) + '</td>' +
+      '<td>' + esc(u.displayName || '—') + '</td>' +
+      '<td>' + esc(ROLE_LABELS[u.role] || u.role) + '</td>' +
+      '<td>' + (u.disabled ? '<span class="pill cancelled">غیرفعال</span>' : '<span class="pill done">فعال</span>') + '</td>' +
+      '<td><span data-user-meetings="' + esc(u.id) + '" style="cursor:pointer;border-bottom:1px dotted var(--accent)" title="دیدن جلسه‌های این کاربر">' + meetings + '</span></td>' +
+      '<td>' + resolutions + '</td>' +
+      '<td>' + esc(fmtDateTime(u.lastSync)) + '</td>' +
+      '<td>' + esc(u.deviceName || '—') + '</td>' +
+      '</tr>';
+  }).join('');
+}
+
+/* ---- بازخورد ---- */
 function renderFeedbackCard(){
   var card = $('#feedback-card');
   if(!card) return;
@@ -886,122 +1756,11 @@ function renderFeedbackCard(){
 }
 
 function renderAll(){
-  var rows = collectRows();
-  var today = todayJalaliStr();
-
-  /* filter option lists */
-  var userSel = $('#f-user'), personSel = $('#f-person'), statusSel = $('#f-status');
-  var usersWithData = state.workspaces.map(function(w){ return [String(w.userId), (w.displayName || w.username) + ' (' + w.username + ')']; });
-  userSel.innerHTML = '<option value="">همه کاربران</option>' + usersWithData.map(function(u){
-    return '<option value="' + esc(u[0]) + '"' + (filters.user === u[0] ? ' selected' : '') + '>' + esc(u[1]) + '</option>';
-  }).join('');
-
-  var persons = {};
-  rows.forEach(function(x){
-    if(x.owner) persons[x.owner] = true;
-    x.actors.forEach(function(a){ persons[a] = true; });
-  });
-  var personList = Object.keys(persons).sort(function(a,b){ return a.localeCompare(b,'fa'); });
-  personSel.innerHTML = '<option value="">همه افراد</option>' + personList.map(function(p){
-    return '<option value="' + esc(p) + '"' + (filters.person === p ? ' selected' : '') + '>' + esc(p) + '</option>';
-  }).join('');
-
-  statusSel.innerHTML = '<option value="">همه وضعیت‌ها</option>' + RESOLUTION_STATUS.map(function(s){
-    return '<option value="' + s[0] + '"' + (filters.status === s[0] ? ' selected' : '') + '>' + esc(s[1]) + '</option>';
-  }).join('');
-  $('#f-late').checked = filters.late;
-  $('#f-q').value = filters.q;
-
-  /* apply filters */
-  var q = filters.q.trim().toLowerCase();
-  var shown = rows.filter(function(x){
-    if(filters.user && String(x.ws.userId) !== filters.user) return false;
-    if(filters.person && x.owner !== filters.person && x.actors.indexOf(filters.person) === -1) return false;
-    if(filters.status && (x.r.status || 'open') !== filters.status) return false;
-    if(filters.late && !x.late) return false;
-    if(q){
-      var hay = [x.r.title, x.r.owner, x.r.note, x.m.title, x.ws.displayName, x.ws.username].join(' ').toLowerCase();
-      if(hay.indexOf(q) === -1) return false;
-    }
-    return true;
-  });
-  shown.sort(function(a,b){ return Number(b.late) - Number(a.late); });
-
-  /* stats (on filtered set, except users count) */
-  var countStatus = function(st){ return shown.filter(function(x){ return (x.r.status || 'open') === st; }).length; };
-  var actions = shown.reduce(function(n,x){ return n + x.hist.length; }, 0);
-  var lateCount = shown.filter(function(x){ return x.late; }).length;
-  var meetingsCount = 0;
-  state.workspaces.forEach(function(w){
-    if(filters.user && String(w.userId) !== filters.user) return;
-    meetingsCount += (w.data && w.data.meetings ? w.data.meetings.length : 0);
-  });
-
-  $('#stats').innerHTML = [
-    ['کاربران با داده', state.workspaces.length, ''],
-    ['کل کاربران', state.users.length, ''],
-    ['جلسات', meetingsCount, '', 'meetings'],
-    ['مصوبات', shown.length, ''],
-    ['باز', countStatus('open'), ''],
-    ['در جریان', countStatus('in_progress'), ''],
-    ['انجام شد', countStatus('done'), 'ok'],
-    ['لغو شد', countStatus('cancelled'), ''],
-    ['از مهلت گذشته', lateCount, lateCount ? 'bad' : ''],
-    ['اقدامات ثبت‌شده', actions, '']
-  ].map(function(s){
-    return '<div class="stat ' + s[2] + (s[3] ? ' click' : '') + '"' +
-      (s[3] ? ' data-stat="' + s[3] + '" title="برای دیدن فهرست جلسه‌ها کلیک کنید"' : '') + '>' +
-      '<b>' + s[1] + '</b><span>' + esc(s[0]) + '</span></div>';
-  }).join('');
-
-  /* resolutions table */
-  var tbody = $('#res-table tbody');
-  tbody.innerHTML = shown.map(function(x){
-    var st = x.r.status || 'open';
-    var actionsHtml = x.hist.length
-      ? x.hist.map(function(h){
-          return '<div>' + esc(h.date || 'بدون تاریخ') + ' — ' + esc(h.actor || 'بدون نام') + ' — ' + esc(h.note || '') + '</div>';
-        }).join('')
-      : '<span class="muted">—</span>';
-    return '<tr>' +
-      '<td>' + esc(x.ws.displayName || x.ws.username) + '</td>' +
-      '<td>' + esc(x.m.title || 'بدون عنوان') + '</td>' +
-      '<td>' + esc(x.r.title || 'بدون عنوان') + '</td>' +
-      '<td>' + esc(x.r.owner || '—') + '</td>' +
-      '<td><span class="pill ' + esc(st) + '">' + esc(labelOf(RESOLUTION_STATUS, st)) + '</span>' +
-        (x.late ? ' <span class="pill late">از مهلت گذشته</span>' : '') + '</td>' +
-      '<td>' + (Number(x.r.progress) || 0) + '٪</td>' +
-      '<td>' + esc(x.due || x.r.due || '—') + '</td>' +
-      '<td>' + actionsHtml + '</td>' +
-      '<td>' + esc(fmtDateTime(x.ws.updatedAt)) + '</td>' +
-      '</tr>';
-  }).join('');
-  $('#res-empty').classList.toggle('hidden', shown.length > 0);
-
-  /* users table */
-  var utbody = $('#users-table tbody');
-  utbody.innerHTML = state.users.map(function(u){
-    var ws = null;
-    for(var i=0;i<state.workspaces.length;i++) if(state.workspaces[i].userId === u.id) ws = state.workspaces[i];
-    var meetings = ws && ws.data && ws.data.meetings ? ws.data.meetings.length : 0;
-    var resolutions = 0;
-    if(ws && ws.data && ws.data.meetings){
-      ws.data.meetings.forEach(function(m){ resolutions += (m.resolutions || []).length; });
-    }
-    return '<tr>' +
-      '<td>' + esc(u.username) + '</td>' +
-      '<td>' + esc(u.displayName || '—') + '</td>' +
-      '<td>' + esc(ROLE_LABELS[u.role] || u.role) + '</td>' +
-      '<td>' + (u.disabled ? '<span class="pill cancelled">غیرفعال</span>' : '<span class="pill done">فعال</span>') + '</td>' +
-      '<td><span data-user-meetings="' + esc(u.id) + '" style="cursor:pointer;border-bottom:1px dotted var(--accent)" title="دیدن جلسه‌های این کاربر">' + meetings + '</span></td>' +
-      '<td>' + resolutions + '</td>' +
-      '<td>' + esc(fmtDateTime(u.lastSync)) + '</td>' +
-      '<td>' + esc(u.deviceName || '—') + '</td>' +
-      '</tr>';
-  }).join('');
-
-  /* meetings card */
-  renderMeetingsCard();
+  renderResolutions();
+  renderMeetings();
+  renderUsers();
+  renderDashboard();
+  renderCompanyCard();
   renderFeedbackCard();
 }
 
@@ -1057,6 +1816,8 @@ $('#btn-company-save').addEventListener('click', function(){
   api('/api/admin/org-profile', { method:'PUT', body:{ companyTitle: title, companyLogo: companyProfile.companyLogo || '' } })
     .then(function(p){
       companyProfile = { companyTitle: (p && p.companyTitle) || '', companyLogo: (p && p.companyLogo) || '' };
+      orgProfile = { companyTitle: companyProfile.companyTitle, companyLogo: companyProfile.companyLogo };
+      renderBrand();
       renderCompanyCard();
       $('#company-msg').textContent = 'ذخیره شد و برای همهٔ کاربران اعمال می‌شود.';
       btn.disabled = false;
@@ -1104,20 +1865,59 @@ $('#btn-update-server').addEventListener('click', function(){
   });
 });
 
-$('#f-user').addEventListener('change', function(e){ filters.user = e.target.value; renderAll(); });
-$('#f-person').addEventListener('change', function(e){ filters.person = e.target.value; renderAll(); });
-$('#f-status').addEventListener('change', function(e){ filters.status = e.target.value; renderAll(); });
-$('#f-late').addEventListener('change', function(e){ filters.late = e.target.checked; renderAll(); });
-$('#f-q').addEventListener('input', function(e){ filters.q = e.target.value; renderAll(); });
+$('#f-user').addEventListener('change', function(e){ filters.user = e.target.value; renderResolutions(); renderMeetings(); });
+$('#f-person').addEventListener('change', function(e){ filters.person = e.target.value; renderResolutions(); });
+$('#f-status').addEventListener('change', function(e){ filters.status = e.target.value; renderResolutions(); });
+$('#f-late').addEventListener('change', function(e){ filters.late = e.target.checked; renderResolutions(); });
+$('#f-q').addEventListener('input', function(e){ filters.q = e.target.value; renderResolutions(); renderMeetings(); });
 
-/* ---- جلسات: باز کردن/بستن فهرست جلسه‌ها و جزئیات هر جلسه ---- */
+document.addEventListener('click', function(e){
+  var b = e.target && e.target.closest ? e.target.closest('[data-tab]') : null;
+  if(!b) return;
+  setTab(b.getAttribute('data-tab'));
+});
+
 $('#stats').addEventListener('click', function(e){
   var t = e.target && e.target.closest ? e.target.closest('[data-stat="meetings"]') : null;
-  if(!t) return;
-  state.showMeetings = !state.showMeetings;
-  renderAll();
-  if(state.showMeetings) scrollToMeetings();
+  if(t) setTab('meetings');
 });
+
+$('#tab-dashboard').addEventListener('click', function(e){
+  var t = e.target && e.target.closest ? e.target.closest('button') : null;
+  if(!t) return;
+  var go = t.getAttribute('data-go');
+  if(go){
+    var g = null;
+    try{ g = JSON.parse(go); }catch(err){}
+    if(g){
+      if(g.tab) setTab(g.tab);
+      else applyFilterAndGo(g);
+    }
+    return;
+  }
+  if(t.hasAttribute('data-detail')){
+    var row = state.lastRows[Number(t.getAttribute('data-detail'))];
+    if(row) openDetailModal(row);
+    return;
+  }
+  if(t.hasAttribute('data-user')){ applyFilterAndGo({ user: t.getAttribute('data-user'), person:'', status:'', late:false }); return; }
+  if(t.hasAttribute('data-person')){ applyFilterAndGo({ person: t.getAttribute('data-person'), user:'', status:'', late: t.getAttribute('data-late') === '1' }); return; }
+  if(t.hasAttribute('data-status')){ applyFilterAndGo({ status: t.getAttribute('data-status'), late:false }); return; }
+});
+
+$('#res-table').addEventListener('click', function(e){
+  var b = e.target && e.target.closest ? e.target.closest('button[data-detail]') : null;
+  if(!b) return;
+  var row = state.lastRows[Number(b.getAttribute('data-detail'))];
+  if(row) openDetailModal(row);
+});
+
+$('#detail-modal').addEventListener('click', function(e){
+  var att = e.target && e.target.closest ? e.target.closest('button[data-att]') : null;
+  if(att){ adminAttachmentDownload(att.getAttribute('data-att'), att.getAttribute('data-attname')); return; }
+  if(e.target && e.target.getAttribute && e.target.getAttribute('data-close') === '1') closeDetailModal();
+});
+
 $('#meetings-table').addEventListener('click', function(e){
   var btn = e.target && e.target.closest ? e.target.closest('button[data-mact]') : null;
   if(btn){
@@ -1157,15 +1957,13 @@ $('#meetings-table').addEventListener('click', function(e){
   var detail = tr.nextElementSibling;
   if(detail && detail.classList.contains('m-detail')) detail.classList.toggle('hidden');
 });
+
 $('#users-table').addEventListener('click', function(e){
   var t = e.target && e.target.closest ? e.target.closest('[data-user-meetings]') : null;
   if(!t) return;
   filters.user = t.getAttribute('data-user-meetings');
-  var sel = $('#f-user');
-  if(sel) sel.value = filters.user;
-  state.showMeetings = true;
-  renderAll();
-  scrollToMeetings();
+  setTab('meetings');
+  renderMeetings();
 });
 
 $('#feedback-list').addEventListener('click', function(e){
@@ -1185,11 +1983,6 @@ $('#feedback-list').addEventListener('click', function(e){
       .catch(function(err){ alert('حذف ناموفق بود: ' + err.message); });
   }
 });
-
-function scrollToMeetings(){
-  var card = $('#meetings-card');
-  if(card && !card.classList.contains('hidden') && card.scrollIntoView) card.scrollIntoView({ behavior:'smooth', block:'start' });
-}
 
 /* ---- boot ---- */
 if(token){
