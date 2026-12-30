@@ -1301,7 +1301,7 @@
 var PERSIAN_MONTHS = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور',
                      'مهر','آبان','آذر','دی','بهمن','اسفند'];
 var PERSIAN_WEEKDAYS = ['ش','ی','د','س','چ','پ','ج'];
-var APP_VERSION = '2.11.8';
+var APP_VERSION = '2.11.9';
 
 /* نگه‌داشتن آخرین خطاهای رابط کاربری برای پیوست خودکار به «گزارش خطا» */
 window.__rpRecentErrors = [];
@@ -7674,8 +7674,10 @@ function dashWidget(id){ return DASH_WIDGETS[id] || null; }
 var DASH_BOARDS = {
   manager: {
     title: 'داشبورد مدیریتی',
-    widgets: ['mgr-kpis','mgr-pulse','mgr-trend','mgr-status','mgr-aging','mgr-load','mgr-rank',
-              'mgr-meetings','mgr-users','mgr-people','mgr-follow','mgr-actions']
+    /* ترتیب از مهم‌ترین به کم‌اهمیت‌تر: شاخص‌ها، پیگیری و رتبه، وضعیت و معوقات،
+       بار کاری و عملکرد افراد، روند و اقدامات، جلسات، و در پایان وضعیت کاربران و نبض سازمان. */
+    widgets: ['mgr-kpis','mgr-follow','mgr-rank','mgr-status','mgr-aging','mgr-load','mgr-people',
+              'mgr-trend','mgr-actions','mgr-meetings','mgr-users','mgr-pulse']
   }
 };
 function dashBoard(id){ return DASH_BOARDS[id] || null; }
@@ -7961,9 +7963,13 @@ function buildManagerCtx(rerender){
 
   var months = mgrMonthWindow(todayJ, 6);
   var meetingsByMonth = {}, actionsByMonth = {};
-  rows.forEach(function(x){
+  /* «جلسات» از خود جلسه‌ها شمرده می‌شود، نه از ردیف‌های مصوبات؛ پیش‌تر هر مصوبه
+     یک «جلسه» حساب می‌شد و عدد روند چند برابر واقعیت می‌شد. */
+  adminCollectMeetings().forEach(function(x){
     var mm = mgrMonthOf(x.m.date);
     if(mm) meetingsByMonth[mm.key] = (meetingsByMonth[mm.key] || 0) + 1;
+  });
+  rows.forEach(function(x){
     (x.hist || []).forEach(function(h){
       var hm = mgrMonthOf(h.date);
       if(hm) actionsByMonth[hm.key] = (actionsByMonth[hm.key] || 0) + 1;
@@ -8091,7 +8097,7 @@ registerDashWidget({ id:'mgr-kpis', title:'شاخص‌های کلیدی', icon:'
 }});
 
 /* نبض سازمان: کاربران فعال/همگام‌شده، میانگین اقدام و کاربران بی‌خبر. */
-registerDashWidget({ id:'mgr-pulse', title:'نبض سازمان', icon:'📡', span:'full', render:function(ctx){
+registerDashWidget({ id:'mgr-pulse', title:'نبض سازمان', icon:'📡', span:'half', render:function(ctx){
   var stats = [
     { v: ctx.usersActive7, l:'کاربر فعال در ۷ روز اخیر', hint:'کاربرانی که داده‌شان در هفت روز گذشته با سرور همگام شده است' },
     { v: ctx.usersSynced, l:'کاربر همگام‌شده', hint:'کاربرانی که حداقل یک‌بار دادهٔ خود را به سرور فرستاده‌اند' },
@@ -8123,10 +8129,10 @@ registerDashWidget({ id:'mgr-trend', title:'روند ماهانه', icon:'📈',
   }
   return wgtCard('mgr-trend', '📈', 'روند ۶ ماه اخیر', [
     wgtColumns(labels, [
-      { name:'جلسات برگزارشده', cls:'info', values: meetings },
+      { name:'جلسات ثبت‌شده', cls:'info', values: meetings },
       { name:'اقدامات ثبت‌شده', cls:'', values: acts }
     ]),
-    wgtNote('مجموع ' + sum + ' رکورد در ۶ ماه اخیر — ستون‌ها بر پایهٔ تاریخ جلسه و تاریخ اقدام‌ها ساخته شده‌اند.')
+    wgtNote('مجموع ' + sum + ' رکورد در ۶ ماه اخیر — «جلسات ثبت‌شده» از خود جلسه‌ها (بر پایهٔ تاریخ جلسه) و «اقدامات ثبت‌شده» از تاریخچهٔ اقدام‌های مصوبات شمرده شده‌اند.')
   ]);
 }});
 
@@ -8191,29 +8197,37 @@ registerDashWidget({ id:'mgr-load', title:'بار کاری کاربران', icon
 
 /* رتبه‌بندی عملکرد افراد + بیشترین معوقات. */
 registerDashWidget({ id:'mgr-rank', title:'رتبه‌بندی عملکرد', icon:'🏅', span:'half', render:function(ctx){
-  var list = ctx.people.filter(function(p){ return p.total > 0; });
-  if(!list.length){
-    return wgtCard('mgr-rank', '🏅', 'رتبه‌بندی عملکرد', [wgtNote('فردی در مصوبات ثبت نشده است.')]);
-  }
-  var performers = list.map(function(p){
-    return { p:p, rate: Math.round(p.done / p.total * 100) };
-  }).sort(function(a,b){
-    return (b.rate - a.rate) || (b.p.done - a.p.done) || (a.p.late - b.p.late) || a.p.name.localeCompare(b.p.name,'fa');
-  });
-  var medals = ['🥇','🥈','🥉'];
-  var rows = performers.slice(0, 6).map(function(v, i){
-    return {
-      badge: medals[i] || String(i + 1),
-      name: v.p.name,
-      meta: v.p.done + ' از ' + v.p.total + ' مصوبه انجام شده' + (v.p.late ? ' — ' + v.p.late + ' معوق' : ''),
-      value: v.rate + '٪',
-      hint: 'برای فهرست مصوبات این فرد کلیک کنید',
-      onClick: function(){ ctx.apply({ filterPerson: v.p.name, filterUser:'', filterStatus:'', filterLate:false }); }
-    };
-  });
-  var body = [wgtRank(rows)];
-  var lateOnes = list.filter(function(p){ return p.late > 0; })
+  /* فقط افرادی که دست‌کم یک مصوبه را به انجام رسانده‌اند رتبه می‌گیرند؛ فردی که
+     تنها «مسئول» یک مصوبهٔ باز است و کاری انجام نداده، در رتبه‌بندی نمی‌آید. */
+  var withWork = ctx.people.filter(function(p){ return p.done > 0; });
+  var lateOnes = ctx.people.filter(function(p){ return p.late > 0; })
     .sort(function(a,b){ return (b.late - a.late) || (b.total - a.total); }).slice(0, 5);
+  if(!withWork.length && !lateOnes.length){
+    return wgtCard('mgr-rank', '🏅', 'رتبه‌بندی عملکرد',
+      [wgtNote('هنوز کسی مصوبه‌ای را به انجام نرسانده است؛ رتبه‌بندی پس از ثبت انجام مصوبات نمایش داده می‌شود.')]);
+  }
+  var body = [];
+  if(withWork.length){
+    var performers = withWork.map(function(p){
+      return { p:p, rate: Math.round(p.done / p.total * 100) };
+    }).sort(function(a,b){
+      return (b.rate - a.rate) || (b.p.done - a.p.done) || (a.p.late - b.p.late) || a.p.name.localeCompare(b.p.name,'fa');
+    });
+    var medals = ['🥇','🥈','🥉'];
+    var rows = performers.slice(0, 6).map(function(v, i){
+      return {
+        badge: medals[i] || String(i + 1),
+        name: v.p.name,
+        meta: v.p.done + ' از ' + v.p.total + ' مصوبه انجام شده' + (v.p.late ? ' — ' + v.p.late + ' معوق' : ''),
+        value: v.rate + '٪',
+        hint: 'برای فهرست مصوبات این فرد کلیک کنید',
+        onClick: function(){ ctx.apply({ filterPerson: v.p.name, filterUser:'', filterStatus:'', filterLate:false }); }
+      };
+    });
+    body.push(wgtRank(rows));
+  } else {
+    body.push(wgtNote('هنوز کسی مصوبه‌ای را به انجام نرسانده است.'));
+  }
   if(lateOnes.length){
     body.push(el('div', { class:'wgt-note', text:'بیشترین معوقات (کلیک برای فیلتر):' }));
     body.push(el('div', { class:'wgt-stats' }, lateOnes.map(function(p){
@@ -8418,15 +8432,33 @@ function renderManagerDashboard(root){
   var qInput = el('input', { type:'text', placeholder:'عنوان، مسئول، جلسه، کاربر…', value: managerState.filterQ });
   qInput.oninput = function(){ managerState.filterQ = qInput.value; renderResults(); };
 
-  root.appendChild(el('div', { class:'card' }, [el('div', { class:'card-body' }, [
+  /* فیلترها به‌صورت جمع‌شونده تا ویجت‌های مهم بالای صفحه بمانند؛ اگر فیلتری فعال
+     باشد، خودکار باز می‌شود تا کاربر بداند نتایج محدود شده است. */
+  var anyFilter = !!(managerState.filterUser || managerState.filterPerson || managerState.filterStatus || managerState.filterLate || managerState.filterQ);
+  var filterDetails = el('details', { class:'card', style:'margin-bottom:16px' });
+  if(anyFilter) filterDetails.open = true;
+  filterDetails.appendChild(el('summary', { style:'cursor:pointer;padding:11px 16px;font-weight:700;font-size:13px;display:flex;align-items:center;gap:8px' }, [
+    el('span', { text:'🔎 فیلترها' }),
+    anyFilter ? el('span', { class:'badge', text:'فیلتر فعال' })
+              : el('span', { class:'muted', style:'font-size:11px;font-weight:400', text:'برای محدودکردن نتایج کلیک کنید' })
+  ]));
+  filterDetails.appendChild(el('div', { class:'card-body', style:'padding-top:0' }, [
     el('div', { class:'meta-grid' }, [
       el('label', { class:'field' }, [el('span', { text:'کاربر' }), userSel]),
       el('label', { class:'field' }, [el('span', { text:'فرد' }), personSel]),
       el('label', { class:'field' }, [el('span', { text:'وضعیت مصوبه' }), statusSel]),
       el('label', { class:'field' }, [el('span', { text:'جست‌وجو' }), qInput]),
       el('label', { class:'field', style:'flex-direction:row;align-items:center;gap:6px' }, [lateBox, el('span', { text:'فقط از مهلت گذشته' })])
-    ])
-  ])]));
+    ]),
+    anyFilter ? el('div', { style:'margin-top:10px' }, [
+      el('button', { type:'button', class:'ghost', text:'پاک کردن فیلترها', onclick: function(){
+        managerState.filterUser = ''; managerState.filterPerson = '';
+        managerState.filterStatus = ''; managerState.filterLate = false; managerState.filterQ = '';
+        renderManagerView();
+      } })
+    ]) : null
+  ]));
+  root.appendChild(filterDetails);
 
   var widgetHost = el('div', { class:'dash-grid' });
   root.appendChild(widgetHost);
