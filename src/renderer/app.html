@@ -307,7 +307,8 @@
     padding:10px;margin-bottom:10px;
   }
   .action-add .field-note{grid-column:1/-1}
-  .action-add .action-add-actions{grid-column:1/-1;display:flex;justify-content:flex-end}
+  .action-add .action-add-actions{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;gap:8px}
+  .action-add-files{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px}
   .action-add input{font-size:12.5px;padding:7px 9px}
   .action-card{
     background:var(--card);border:1px solid var(--line2);border-radius:10px;
@@ -1288,6 +1289,7 @@
         <span class="user-dot" id="user-dot" title="وضعیت اتصال"></span>
       </div>
       <div id="sync-status" class="sync-status"></div>
+      <button id="btn-change-password" class="nav-btn hidden"><span class="nav-ico">🔑</span><span>تغییر رمز عبور</span></button>
       <button id="btn-logout" class="nav-btn logout hidden">↩ خروج از حساب</button>
     </div>
   </aside>
@@ -1361,7 +1363,7 @@
 var PERSIAN_MONTHS = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور',
                      'مهر','آبان','آذر','دی','بهمن','اسفند'];
 var PERSIAN_WEEKDAYS = ['ش','ی','د','س','چ','پ','ج'];
-var APP_VERSION = '2.12.0';
+var APP_VERSION = '2.13.0';
 
 /* نگه‌داشتن آخرین خطاهای رابط کاربری برای پیوست خودکار به «گزارش خطا» */
 window.__rpRecentErrors = [];
@@ -3361,6 +3363,8 @@ function updateNavUI(){
   }
   var logoutBtn = $('#btn-logout');
   if(logoutBtn) logoutBtn.classList.toggle('hidden', !logged);
+  var chPwBtn = $('#btn-change-password');
+  if(chPwBtn) chPwBtn.classList.toggle('hidden', !logged);
   var dot = $('#user-dot');
   if(dot) dot.className = 'user-dot' + (logged ? (syncState.lastError ? ' error' : ' online') : '');
   renderActivityBar();
@@ -4659,19 +4663,82 @@ function buildResolutionItem(m, rs, idx, rerender){
   var newNote = el('input', { type:'text', placeholder:'شرح اقدام انجام‌شده…' });
   var addHistBtn = el('button', { type:'button', class:'primary', text:'＋ ثبت اقدام' });
 
-  function submitAction(){
+  /* انتخاب فایل برای پیوست کردن به اقدام جدید (پیش از ثبت) */
+  var pendingFiles = [];
+  var fileInput = el('input', { type:'file', multiple:'multiple', style:'display:none' });
+  var filesBox = el('div', { class:'action-add-files' });
+  function refreshPendingFiles(){
+    filesBox.replaceChildren();
+    filesBox.style.display = pendingFiles.length ? '' : 'none';
+    pendingFiles.forEach(function(f, i){
+      filesBox.appendChild(el('span', { class:'chip' }, [
+        el('span', { text:'📎 ' + f.name }),
+        el('button', { type:'button', text:'×', title:'حذف فایل',
+          onclick: function(){ pendingFiles.splice(i, 1); refreshPendingFiles(); } })
+      ]));
+    });
+  }
+  refreshPendingFiles();
+  fileInput.addEventListener('change', function(){
+    var fs = fileInput.files;
+    if(fs){
+      for(var i = 0; i < fs.length; i++){
+        if(fs[i].size > 20 * 1024 * 1024){
+          uiAlert('حجم فایل «' + fs[i].name + '» بیشتر از ۲۰ مگابایت است.');
+          continue;
+        }
+        pendingFiles.push(fs[i]);
+      }
+    }
+    fileInput.value = '';
+    refreshPendingFiles();
+  });
+  var attachBtn = el('button', { type:'button', class:'ghost', text:'📎 پیوست',
+    onclick: function(){ fileInput.click(); } });
+
+  async function submitAction(){
     if(!dateKey(newDate.value) || !newActor.value.trim() || !newNote.value.trim()){
       uiAlert('تاریخ معتبر، نام انجام‌دهنده و شرح اقدام را وارد کنید.'); return;
     }
+    if(pendingFiles.length && !attachmentOnline()){
+      uiAlert('برای پیوست کردن فایل باید به سرور متصل باشید.'); return;
+    }
+    var actionId = newId('act');
     var person = findPersonByName(newActor.value.trim());
-    rs.history.push({
+    var action = {
+      id: actionId,
       actor: newActor.value.trim(),
       actorId: person ? person.id : '',
       date: newDate.value.trim(),
       progress: clampPct(newPct.value),
       note: newNote.value.trim()
-    });
+    };
+    rs.history.push(action);
     syncResolutionFromHistory(rs);
+    if(pendingFiles.length){
+      addHistBtn.disabled = true;
+      addHistBtn.textContent = 'در حال بارگذاری پیوست…';
+      for(var i = 0; i < pendingFiles.length; i++){
+        var f = pendingFiles[i];
+        try{
+          var b64 = await fileToBase64(f);
+          var res = await window.electronAPI.attachmentUpload({
+            meetingId: m.id,
+            targetKind: 'action',
+            targetId: rs.id + ':' + actionId,
+            name: f.name,
+            mime: f.type || 'application/octet-stream',
+            dataBase64: b64
+          });
+          if(res && res.attachment){
+            action.attachments = action.attachments || [];
+            action.attachments.push(res.attachment);
+          }
+        }catch(e){
+          uiAlert('بارگذاری پیوست «' + f.name + '» ناموفق بود: ' + (e && e.message ? e.message : String(e)));
+        }
+      }
+    }
     saveToStorage();
     rerender();
   }
@@ -4685,7 +4752,9 @@ function buildResolutionItem(m, rs, idx, rerender){
     el('label', { class:'field' }, [el('span', { text:'پیشرفت٪' }), newPct]),
     el('label', { class:'field' }, [el('span', { text:'انجام‌دهنده' }), newActor]),
     el('label', { class:'field field-note' }, [el('span', { text:'شرح اقدام' }), newNote]),
-    el('div', { class:'action-add-actions' }, [addHistBtn])
+    filesBox,
+    el('div', { class:'action-add-actions' }, [attachBtn, addHistBtn]),
+    fileInput
   ]));
 
   /* تایم‌لاین اقدامات: جدیدترین بالا */
@@ -4711,9 +4780,9 @@ function buildResolutionItem(m, rs, idx, rerender){
             el('span', { class:'action-actor', text: h.actor || 'ثبت نشده' })
           ]),
           (h.note ? el('div', { class:'action-note', text: h.note }) : null),
-          (h.attachments.length ? el('div', { class:'action-att' }, [
-            attachmentEditor(h.attachments, { meetingId:m.id, targetKind:'action', targetId:rs.id + ':' + (h.id || hIdx), locked:true })
-          ]) : null)
+          el('div', { class:'action-att' }, [
+            attachmentEditor(h.attachments, { meetingId:m.id, targetKind:'action', targetId:rs.id + ':' + (h.id || hIdx), locked:true, allowAdd:true })
+          ])
         ]));
         return;
       }
@@ -4955,10 +5024,50 @@ function renderSettings(){
     viewSettings.appendChild(buildDataCard());
     viewSettings.appendChild(buildUpdateCard());
   } else {
-    viewSettings.appendChild(buildCompanyCard());
+    /* نام و لوگوی شرکت فقط توسط مدیر سیستم تعیین می‌شود (نه هر کاربر برای خودش). */
+    if(isAdminUser()) viewSettings.appendChild(buildCompanyCard());
     viewSettings.appendChild(buildContactsCard());
     viewSettings.appendChild(buildFeedbackCard());
   }
+}
+
+/* ---------- پروفایل سازمان (نام و لوگوی شرکت) ----------
+   فقط مدیر سیستم آن را تعیین می‌کند؛ روی سرور ذخیره می‌شود و برای همهٔ کاربران
+   اعمال می‌گردد تا هر کس برای خودش نام/لوگوی شرکت را عوض نکند. */
+var orgProfilePushTimer = null;
+function refreshOrgProfile(){
+  if(!window.electronAPI.orgProfileGet) return Promise.resolve(null);
+  return window.electronAPI.orgProfileGet().then(function(p){
+    if(!p || !p.configured) return p;
+    var changed = false;
+    if(typeof p.companyTitle === 'string' && p.companyTitle !== state.companyTitle){
+      state.companyTitle = p.companyTitle; changed = true;
+    }
+    if(typeof p.companyLogo === 'string' && p.companyLogo !== state.companyLogo){
+      state.companyLogo = p.companyLogo; changed = true;
+    }
+    if(changed){ saveToStorage(); render(); }
+    return p;
+  }).catch(function(){ return null; });
+}
+function pushOrgProfile(silent){
+  if(!isAdminUser() || !window.electronAPI.orgProfileSet) return Promise.resolve(null);
+  if(!syncState.loggedIn || !syncState.online) return Promise.resolve(null);
+  return window.electronAPI.orgProfileSet({
+    companyTitle: state.companyTitle || '',
+    companyLogo: state.companyLogo || ''
+  }).then(function(p){
+    if(!silent) toast('نام و لوگوی شرکت برای همهٔ کاربران ذخیره شد.', 'ok');
+    return p;
+  }).catch(function(e){
+    uiAlert('ذخیرهٔ نام/لوگوی شرکت روی سرور ناموفق بود: ' + (e && e.message ? e.message : String(e)));
+    return null;
+  });
+}
+function scheduleOrgProfilePush(){
+  if(!isAdminUser() || !syncState.loggedIn || !syncState.online) return;
+  clearTimeout(orgProfilePushTimer);
+  orgProfilePushTimer = setTimeout(function(){ pushOrgProfile(true); }, 900);
 }
 
 function buildCompanyCard(){
@@ -4968,10 +5077,18 @@ function buildCompanyCard(){
     placeholder:'نام شرکت یا سازمان'
   });
   inp.addEventListener('input', function(){
-    state.companyTitle = inp.value; saveToStorage();
+    state.companyTitle = inp.value; saveToStorage(); scheduleOrgProfilePush();
   });
   body.appendChild(el('p', { class:'settings-desc',
-    text:'عنوان و لوگوی شرکت در سربرگ همهٔ پرینت‌ها، پیش‌نمایش چاپ و خروجی‌های صورت‌جلسه نمایش داده می‌شوند. اگر لوگویی انتخاب نکنید، بدون لوگو چاپ می‌شود (نشان برنامه چاپ نمی‌شود).' }));
+    text:'عنوان و لوگوی شرکت در سربرگ همهٔ پرینت‌ها، پیش‌نمایش چاپ و خروجی‌های صورت‌جلسه نمایش داده می‌شوند. این تنظیم فقط توسط مدیر سیستم قابل تغییر است و برای همهٔ کاربران اعمال می‌شود. اگر لوگویی انتخاب نکنید، بدون لوگو چاپ می‌شود (نشان برنامه چاپ نمی‌شود).' }));
+  var syncMsg = el('div', { style:'font-size:11.5px;color:var(--muted);margin-bottom:8px' });
+  function updateSyncMsg(){
+    if(!syncState.loggedIn) syncMsg.textContent = 'برای اعمال برای همهٔ کاربران باید به سرور متصل باشید (فعلاً فقط روی همین سیستم ذخیره می‌شود).';
+    else if(!syncState.online) syncMsg.textContent = 'آفلاین — تغییر پس از اتصال به سرور برای همهٔ کاربران اعمال می‌شود.';
+    else syncMsg.textContent = 'این مقدار روی سرور ذخیره می‌شود و برای همهٔ کاربران اعمال می‌گردد.';
+  }
+  updateSyncMsg();
+  body.appendChild(syncMsg);
   body.appendChild(el('label', { class:'field' }, [
     el('span', { text:'عنوان شرکت / سازمان' }), inp
   ]));
@@ -5005,6 +5122,7 @@ function buildCompanyCard(){
       state.companyLogo = String(reader.result || '');
       saveToStorage();
       refreshLogo();
+      pushOrgProfile(true);
       toast('لوگوی شرکت ذخیره شد.', 'ok');
     };
     reader.onerror = function(){ uiAlert('خواندن فایل لوگو ناموفق بود.'); };
@@ -5019,6 +5137,7 @@ function buildCompanyCard(){
       state.companyLogo = '';
       saveToStorage();
       refreshLogo();
+      pushOrgProfile(true);
       toast('لوگو حذف شد.', 'ok');
     } });
   body.appendChild(el('div', { class:'company-logo-row' }, [
@@ -5026,7 +5145,7 @@ function buildCompanyCard(){
     el('div', { class:'company-logo-actions' }, [
       el('div', { class:'row' }, [pickBtn, clearBtn, fileInput]),
       el('div', { class:'company-logo-hint',
-        text:'تصویر ترجیحاً مربعی یا افقی با پس‌زمینهٔ شفاف (PNG/SVG). حداکثر ۳۰۰ کیلوبایت. این لوگو فقط در پرینت و خروجی صورت‌جلسه‌ها به‌کار می‌رود.' })
+        text:'تصویر ترجیحاً مربعی یا افقی با پس‌زمینهٔ شفاف (PNG/SVG). حداکثر ۳۰۰ کیلوبایت. این لوگو برای همهٔ کاربران در پرینت و خروجی صورت‌جلسه‌ها به‌کار می‌رود.' })
     ])
   ]));
 
@@ -5686,7 +5805,7 @@ function attachmentEditor(list, opts){
       });
       wrap.appendChild(box);
     }
-    if(!opts.locked){
+    if(!opts.locked || opts.allowAdd){
       var fileInput = el('input', { type:'file', style:'display:none' });
       fileInput.addEventListener('change', async function(){
         var f = fileInput.files && fileInput.files[0];
@@ -6278,6 +6397,7 @@ async function reconnectToServer(){
     }
     await refreshSyncStatus();
     try{ await refreshModulePolicy(); }catch(e){ /* ignore */ }
+    try{ await refreshOrgProfile(); }catch(e){ /* ignore */ }
   }catch(e){
     /* still offline */
   }
@@ -6426,6 +6546,7 @@ async function doServerLogin(serverUrl, username, password, remember){
   }
   await refreshSyncStatus();
   try{ await refreshModulePolicy(); }catch(e){}
+  try{ await refreshOrgProfile(); }catch(e){}
   hideLoginOverlay();
 }
 
@@ -10367,6 +10488,8 @@ async function init(){
   });
   var logoutBtnInit = $('#btn-logout');
   if(logoutBtnInit) logoutBtnInit.addEventListener('click', function(){ doServerLogout(); });
+  var chPwBtnInit = $('#btn-change-password');
+  if(chPwBtnInit) chPwBtnInit.addEventListener('click', function(){ openChangePasswordModal(); });
   $('#file-input').addEventListener('change', function(e){
     var f = e.target.files && e.target.files[0];
     if(f) importFile(f);
@@ -10660,6 +10783,7 @@ async function init(){
     try{ await refreshPeople(); }catch(e){ /* ignore */ }
     if(syncState.online) refreshPhonebook().catch(function(){});
     try{ await refreshModulePolicy(); }catch(e){ /* ignore */ }
+    try{ await refreshOrgProfile(); }catch(e){ /* ignore */ }
     renderContacts();
     render();
   } else {

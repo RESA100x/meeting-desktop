@@ -130,6 +130,20 @@
     </div>
   </div>
 
+  <div id="company-card" class="card hidden">
+    <h2>نام و لوگوی شرکت</h2>
+    <div class="muted" style="margin-bottom:10px">این مقدار فقط توسط مدیر سیستم تعیین می‌شود و برای همهٔ کاربران در سربرگ پرینت صورت‌جلسه‌ها اعمال می‌گردد.</div>
+    <label>نام شرکت / سازمان<input id="company-title" type="text" placeholder="نام شرکت یا سازمان"></label>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px">
+      <div id="company-logo-preview" style="width:96px;height:64px;border:1px solid #d9e2de;border-radius:8px;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#fafcfb"></div>
+      <input id="company-logo-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml" style="display:none">
+      <button id="btn-company-logo" type="button">انتخاب لوگو</button>
+      <button id="btn-company-logo-clear" type="button">حذف لوگو</button>
+      <button id="btn-company-save" type="button" class="primary">ذخیره</button>
+    </div>
+    <div id="company-msg" class="muted" style="margin-top:8px"></div>
+  </div>
+
   <div id="feedback-card" class="card hidden">
     <h2>بازخورد کاربران (خطا و پیشنهاد)</h2>
     <div id="feedback-list"></div>
@@ -286,6 +300,7 @@ var lastMeetingRows = [];
 var filters = { user:'', person:'', status:'', late:false, q:'' };
 var serverInfo = null;
 var serverUpdateBusy = false;
+var companyProfile = { companyTitle: '', companyLogo: '' };
 
 function api(path, opts){
   opts = opts || {};
@@ -335,12 +350,20 @@ function loadAll(){
   return Promise.all([
     api('/api/admin/users'),
     api('/api/admin/workspaces'),
-    api('/api/admin/feedback').catch(function(){ return { feedback: [] }; })
+    api('/api/admin/feedback').catch(function(){ return { feedback: [] }; }),
+    api('/api/admin/org-profile').catch(function(){ return null; })
   ]).then(function(res){
     state.users = res[0].users || [];
     state.workspaces = res[1].workspaces || [];
     state.feedback = (res[2] && res[2].feedback) || [];
+    if(res[3]){
+      companyProfile = {
+        companyTitle: res[3].companyTitle || '',
+        companyLogo: res[3].companyLogo || ''
+      };
+    }
     renderAll();
+    renderCompanyCard();
     loadServerUpdate();
   }).catch(function(err){
     if(err.status !== 401) alert('بارگیری داده‌ها ناموفق بود: ' + err.message);
@@ -383,6 +406,20 @@ function loadServerUpdate(){
       renderServerCard();
     }
   });
+}
+
+/* ---- نام و لوگوی شرکت (فقط مدیر سیستم) ---- */
+function renderCompanyCard(){
+  var card = $('#company-card');
+  if(!me || me.role !== 'admin'){ card.classList.add('hidden'); return; }
+  card.classList.remove('hidden');
+  $('#company-title').value = companyProfile.companyTitle || '';
+  var prev = $('#company-logo-preview');
+  if(companyProfile.companyLogo){
+    prev.innerHTML = '<img src="' + esc(companyProfile.companyLogo) + '" alt="لوگو" style="max-width:100%;max-height:100%">';
+  } else {
+    prev.innerHTML = '<span class="muted" style="font-size:11px">بدون لوگو</span>';
+  }
 }
 
 function waitForServerBack(){
@@ -988,6 +1025,46 @@ $('#login-form').addEventListener('submit', function(e){
 });
 
 $('#btn-refresh').addEventListener('click', function(){ loadAll(); });
+$('#btn-company-logo').addEventListener('click', function(){ $('#company-logo-file').click(); });
+$('#company-logo-file').addEventListener('change', function(){
+  var f = this.files && this.files[0];
+  this.value = '';
+  if(!f) return;
+  if(!/^image\/(png|jpeg|webp|gif|svg\+xml)$/i.test(f.type || '')){
+    $('#company-msg').textContent = 'فقط تصویر PNG، JPG، WEBP، GIF یا SVG مجاز است.'; return;
+  }
+  if(f.size > 300 * 1024){
+    $('#company-msg').textContent = 'حجم لوگو نباید بیش از ۳۰۰ کیلوبایت باشد.'; return;
+  }
+  var reader = new FileReader();
+  reader.onload = function(){
+    companyProfile.companyLogo = String(reader.result || '');
+    renderCompanyCard();
+    $('#company-msg').textContent = 'لوگو انتخاب شد؛ برای ذخیره «ذخیره» را بزنید.';
+  };
+  reader.readAsDataURL(f);
+});
+$('#btn-company-logo-clear').addEventListener('click', function(){
+  companyProfile.companyLogo = '';
+  renderCompanyCard();
+  $('#company-msg').textContent = 'لوگو حذف شد؛ برای ذخیره «ذخیره» را بزنید.';
+});
+$('#btn-company-save').addEventListener('click', function(){
+  var title = $('#company-title').value.trim();
+  var btn = $('#btn-company-save');
+  btn.disabled = true;
+  $('#company-msg').textContent = 'در حال ذخیره…';
+  api('/api/admin/org-profile', { method:'PUT', body:{ companyTitle: title, companyLogo: companyProfile.companyLogo || '' } })
+    .then(function(p){
+      companyProfile = { companyTitle: (p && p.companyTitle) || '', companyLogo: (p && p.companyLogo) || '' };
+      renderCompanyCard();
+      $('#company-msg').textContent = 'ذخیره شد و برای همهٔ کاربران اعمال می‌شود.';
+      btn.disabled = false;
+    }).catch(function(err){
+      $('#company-msg').textContent = 'ذخیره ناموفق بود: ' + err.message;
+      btn.disabled = false;
+    });
+});
 $('#btn-logout').addEventListener('click', function(){
   api('/api/auth/logout', { method:'POST', body:{} }).catch(function(){}).then(function(){ logoutLocal(); });
 });

@@ -51,6 +51,8 @@ const api: Record<string, (...args: any[]) => any> = {
   peopleGet: () => ipcRenderer.invoke('people-get'),
   moduleAccess: () => ipcRenderer.invoke('module-access'),
   adminModuleAccessSave: (policy: any) => ipcRenderer.invoke('admin-module-access', { policy }),
+  orgProfileGet: () => ipcRenderer.invoke('org-profile-get'),
+  orgProfileSet: (payload: any) => ipcRenderer.invoke('org-profile-set', payload),
   peopleRefresh: () => ipcRenderer.invoke('people-refresh'),
   peopleRequest: (payload: any) => ipcRenderer.invoke('people-request', payload),
   phonebookGet: () => ipcRenderer.invoke('phonebook-get'),

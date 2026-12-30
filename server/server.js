@@ -327,6 +327,22 @@ function writeSetting(db, key, value) {
   `).run(key, value, nowIso());
 }
 
+/* ---------------- پروفایل سازمان (نام و لوگوی شرکت) ----------------
+   فقط مدیر سیستم آن را تعیین می‌کند و برای همهٔ کاربران یکسان است تا هر کس
+   برای خودش لوگو/نام شرکت عوض نکند. */
+const ORG_PROFILE_KEY = 'org_profile';
+function readOrgProfile(db) {
+  const stored = readSetting(db, ORG_PROFILE_KEY);
+  let p = null;
+  if (stored) { try { p = JSON.parse(stored); } catch { p = null; } }
+  const obj = (p && typeof p === 'object') ? p : {};
+  return {
+    configured: !!stored,
+    companyTitle: typeof obj.companyTitle === 'string' ? obj.companyTitle.slice(0, 200) : '',
+    companyLogo: typeof obj.companyLogo === 'string' ? obj.companyLogo : '',
+  };
+}
+
 /* ورودی دلخواه را به یک سیاست کامل و امن تبدیل می‌کند. */
 function normalizeModulePolicy(input) {
   const src = input && typeof input === 'object' ? input : {};
@@ -1536,6 +1552,13 @@ function makeApp(cfg, db, tlsInfo) {
       return sendJson(res, 200, { policy: readModulePolicy(db) });
     }
 
+    /* پروفایل سازمان (نام و لوگوی شرکت) برای همهٔ کاربران واردشده؛ فقط مدیر آن را تغییر می‌دهد. */
+    if (method === 'GET' && pathname === '/api/org-profile') {
+      const user = requireAuth(req, res);
+      if (!user) return;
+      return sendJson(res, 200, readOrgProfile(db));
+    }
+
     if (method === 'POST' && pathname === '/api/me/password') {
       const user = requireAuth(req, res);
       if (!user) return;
@@ -2481,6 +2504,29 @@ function makeApp(cfg, db, tlsInfo) {
         writeSetting(db, MODULE_ACCESS_KEY, JSON.stringify(policy));
         console.log('[admin] سطح دسترسی ماژول‌ها توسط ' + actor.username + ' به‌روزرسانی شد.');
         return sendJson(res, 200, { policy });
+      }
+      return sendJson(res, 405, { error: 'Method not allowed' });
+    }
+
+    if (pathname === '/api/admin/org-profile') {
+      const actor = requireRole(req, res, ['admin']);
+      if (!actor) return;
+      if (method === 'GET') {
+        return sendJson(res, 200, readOrgProfile(db));
+      }
+      if (method === 'PUT') {
+        const body = await readJson(req, maxBody);
+        const companyTitle = String(body.companyTitle || '').trim().slice(0, 200);
+        const companyLogo = typeof body.companyLogo === 'string' ? body.companyLogo : '';
+        if (companyLogo && !/^data:image\/(png|jpeg|webp|gif|svg\+xml);base64,/i.test(companyLogo)) {
+          return sendJson(res, 400, { error: 'فرمت لوگوی شرکت نامعتبر است.' });
+        }
+        if (companyLogo.length > 600 * 1024) {
+          return sendJson(res, 413, { error: 'حجم لوگوی شرکت زیاد است (حداکثر ۳۰۰ کیلوبایت).' });
+        }
+        writeSetting(db, ORG_PROFILE_KEY, JSON.stringify({ companyTitle, companyLogo }));
+        console.log('[admin] نام/لوگوی شرکت توسط ' + actor.username + ' به‌روزرسانی شد.');
+        return sendJson(res, 200, { configured: true, companyTitle, companyLogo });
       }
       return sendJson(res, 405, { error: 'Method not allowed' });
     }

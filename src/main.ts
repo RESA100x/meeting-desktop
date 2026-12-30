@@ -1449,6 +1449,19 @@ ipcMain.handle('admin-module-access', async (_event, payload: { policy: any }) =
   return resp.data;
 });
 
+/* پروفایل سازمان (نام و لوگوی شرکت): خواندن برای همه، نوشتن فقط مدیر. */
+ipcMain.handle('org-profile-get', async () => {
+  const resp = await serverRequest('GET', '/api/org-profile');
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  return resp.data;
+});
+
+ipcMain.handle('org-profile-set', async (_event, payload: { companyTitle: string; companyLogo: string }) => {
+  const resp = await serverRequest('PUT', '/api/admin/org-profile', payload);
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  return resp.data;
+});
+
 ipcMain.handle('people-refresh', async () => {
   const resp = await serverRequest('GET', '/api/people');
   if (!resp.ok) throw new Error(serverErrorText(resp));
