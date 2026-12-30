@@ -254,50 +254,101 @@
   .resolution-card{
     border:1px solid var(--line);border-radius:12px;
     background:var(--card2);overflow:hidden;
-    margin-bottom:10px;
+    margin-bottom:12px;
   }
   .resolution-head{
     padding:10px 12px;background:var(--card);
     border-bottom:1px solid var(--line);
-    display:flex;gap:8px;align-items:flex-end;
+    display:flex;gap:8px;align-items:center;
   }
   .resolution-head .row-num{
     flex:0 0 26px;height:30px;display:flex;align-items:center;
     justify-content:center;font-size:11px;font-weight:700;
     color:var(--muted);
   }
-  .resolution-head label.field{flex:1}
+  .resolution-head input.res-title{
+    flex:1;min-width:0;font-size:14px;font-weight:700;
+    padding:8px 10px;border:1px solid var(--line);border-radius:9px;
+    background:var(--bg2);
+  }
+  .resolution-head input.res-title:disabled{opacity:1;color:var(--ink)}
+  .resolution-summary{
+    display:flex;flex-wrap:wrap;align-items:center;gap:10px;
+    padding:9px 12px;border-bottom:1px solid var(--line);
+    background:var(--card2);font-size:12px;color:var(--muted);
+  }
+  .res-progress{display:flex;align-items:center;gap:8px;flex:1;min-width:150px}
+  .res-bar{flex:1;height:8px;border-radius:99px;background:var(--line2);overflow:hidden;min-width:90px}
+  .res-bar-fill{height:100%;border-radius:99px;background:linear-gradient(90deg,var(--accent),#5FBFA0);transition:width .25s ease}
+  .res-pct-text{font-weight:700;color:var(--ink);font-size:12px;min-width:38px;text-align:left;direction:ltr}
+  .res-meta-item{white-space:nowrap;font-size:11.5px}
   .resolution-body{padding:10px 12px}
   .resolution-fields{
-    display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));
-    gap:8px;
+    display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));
+    gap:10px;
   }
-  .history{
-    margin-top:12px;padding-top:10px;
-    border-top:1px dashed var(--line);
+  .res-note-ro{
+    font-size:12.5px;color:var(--ink);line-height:1.9;white-space:pre-wrap;
+    background:var(--card);border:1px solid var(--line2);border-radius:9px;
+    padding:8px 10px;margin-bottom:10px;
   }
-  .history-title{
-    display:flex;align-items:center;gap:8px;
-    font-size:11.5px;font-weight:700;color:var(--muted);
-    margin-bottom:8px;
+
+  /* بخش اقدامات مصوبه — همیشه باز و در دسترس */
+  .actions-block{
+    margin-top:12px;padding-top:12px;border-top:1px dashed var(--line);
   }
-  .history-entry{
-    display:grid;grid-template-columns:1fr 70px 1fr 30px;
-    gap:6px;align-items:end;
-    padding:7px 9px;background:var(--card);border-radius:8px;
-    border:1px solid var(--line2);margin-bottom:4px;
+  .actions-head{
+    display:flex;align-items:center;gap:8px;margin-bottom:8px;
   }
-  .history-entry label.field{min-width:0}
-  .history-entry input{font-size:12px;padding:5px 8px}
-  .history-add{
-    display:grid;grid-template-columns:1fr 70px 1fr auto;
-    gap:6px;align-items:end;margin-top:6px;
+  .actions-title{font-size:12px;font-weight:700;color:var(--ink)}
+  .action-add{
+    display:grid;grid-template-columns:150px 110px 1fr;gap:8px;align-items:end;
+    background:var(--soft);border:1px solid var(--line);border-radius:11px;
+    padding:10px;margin-bottom:10px;
   }
-  .history-add input{font-size:12px;padding:5px 8px}
-  .history-empty{
+  .action-add .field-note{grid-column:1/-1}
+  .action-add .action-add-actions{grid-column:1/-1;display:flex;justify-content:flex-end}
+  .action-add input{font-size:12.5px;padding:7px 9px}
+  .action-card{
+    background:var(--card);border:1px solid var(--line2);border-radius:10px;
+    padding:9px 10px;margin-bottom:6px;
+  }
+  .action-card-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .action-date{font-weight:700;font-size:12px;color:var(--ink);direction:ltr}
+  .action-pct{
+    font-size:11px;font-weight:700;color:var(--accent);
+    background:var(--soft);border-radius:99px;padding:2px 8px;
+  }
+  .action-actor{font-size:11.5px;color:var(--muted)}
+  .action-note{font-size:12.5px;color:var(--ink);line-height:1.8;margin-top:5px;white-space:pre-wrap}
+  .action-edit-grid{display:grid;grid-template-columns:150px 100px 1fr auto;gap:8px;align-items:end}
+  .action-edit-grid .field-note{grid-column:1/-1}
+  .action-edit-grid input{font-size:12px;padding:6px 8px}
+  .action-att{margin-top:6px}
+  .action-empty{
     font-size:11.5px;color:var(--muted);text-align:center;
-    padding:6px;font-style:italic;
+    padding:8px;font-style:italic;
   }
+  .agenda-card{
+    border:1px solid var(--line);border-radius:12px;background:var(--card2);
+    overflow:hidden;margin-bottom:10px;
+  }
+  .agenda-head{
+    padding:10px 12px;background:var(--card);border-bottom:1px solid var(--line);
+    display:flex;gap:8px;align-items:center;
+  }
+  .agenda-head .row-num{
+    flex:0 0 26px;height:30px;display:flex;align-items:center;justify-content:center;
+    font-size:11px;font-weight:700;color:var(--muted);
+  }
+  .agenda-head label.field{flex:1;min-width:0}
+  .agenda-head label.field.agenda-status{flex:0 0 150px}
+  .agenda-body{
+    padding:10px 12px;display:grid;
+    grid-template-columns:200px 1fr;gap:10px;
+  }
+  .agenda-att{padding:0 12px 10px}
+  .agenda-foot{padding:0 12px 10px;display:flex;justify-content:flex-end}
 
   /* دیالوگ‌ها باید بالاتر از «لایهٔ ورود» (z-index:900) باشند؛ وگرنه دیالوگ‌هایی که
      هنگام ورود باز می‌شوند (مثل انتخاب دادهٔ آفلاین یا ادغام دادهٔ سرور) زیر لایهٔ
@@ -362,6 +413,9 @@
   .login-remember input{width:15px;height:15px;accent-color:var(--accent);cursor:pointer;flex:0 0 auto}
   .login-actions{display:flex;gap:8px;flex-wrap:wrap}
   .login-actions button{flex:1;min-width:130px}
+  .login-update{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:12px;flex-wrap:wrap}
+  .login-version{font-size:11.5px;color:var(--muted)}
+  .login-update button{padding:6px 12px;font-size:12px}
   .login-foot{margin-top:16px;font-size:11.5px;color:var(--muted);line-height:1.8;border-top:1px dashed var(--line);padding-top:12px}
   .modal-backdrop{
     position:absolute;inset:0;background:rgba(38,59,53,.32);
@@ -1018,7 +1072,9 @@
     .item-row{flex-direction:column;align-items:stretch}
     .item-row > label.field{min-width:0}
     .item-row > .icon-btn{align-self:flex-end}
-    .history-entry,.history-add{grid-template-columns:1fr}
+    .action-add,.action-edit-grid,.agenda-body{grid-template-columns:1fr}
+    .agenda-head{flex-wrap:wrap}
+    .agenda-head label.field.agenda-status{flex:1 1 100%}
   }
 
   /* ===== ویجت‌های داشبورد — شبکه، نمودار و ریزکارت‌های مشترک ===== */
@@ -1274,6 +1330,10 @@
     <div class="login-actions">
       <button id="login-submit" type="button" class="primary">ورود</button>
     </div>
+    <div class="login-update">
+      <span id="login-version" class="login-version"></span>
+      <button id="login-update-btn" type="button" class="ghost">🔄 بروزرسانی برنامه</button>
+    </div>
     <div class="login-foot">اطلاعات شما روی همین سیستم ذخیره می‌شود و پس از ورود، در صورت اتصال به سرور به‌صورت خودکار همگام می‌شود. نام کاربری و رمز را از مدیر سیستم دریافت کنید.</div>
   </div>
 </div>
@@ -1301,7 +1361,7 @@
 var PERSIAN_MONTHS = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور',
                      'مهر','آبان','آذر','دی','بهمن','اسفند'];
 var PERSIAN_WEEKDAYS = ['ش','ی','د','س','چ','پ','ج'];
-var APP_VERSION = '2.11.9';
+var APP_VERSION = '2.12.0';
 
 /* نگه‌داشتن آخرین خطاهای رابط کاربری برای پیوست خودکار به «گزارش خطا» */
 window.__rpRecentErrors = [];
@@ -3951,7 +4011,7 @@ function buildEditor(m){
       el('span', { text:'🔒' }),
       el('div', { class:'grow' }, [
         el('b', { text:'این صورت‌جلسه نهایی و ابلاغ شده است.' }),
-        el('span', { text:' ویرایش فیلدها قفل است و فقط ثبت اقدام (تاریخچه) امکان‌پذیر است.' +
+        el('span', { text:' ویرایش فیلدها قفل است؛ برای تغییر پیشرفت و وضعیت مصوبه‌ها، «اقدام» ثبت کنید.' +
           (m.lockedAt ? ' — ابلاغ: ' + fmtSyncDateTime(m.lockedAt) + ' توسط ' + (m.lockedBy || '—') : '') })
       ])
     ]));
@@ -4196,15 +4256,13 @@ function buildAgendasCard(m){
       var headChildren = [
         el('span', { class:'row-num', text: String(idx+1) }),
         el('label', { class:'field' },
-          [el('span', { text:'عنوان' }), titleInput]),
-        el('label', { class:'field', style:'max-width:130px' },
-          [el('span', { text:'ارائه‌دهنده' }), presenterInput]),
-        el('label', { class:'field', style:'max-width:150px' },
+          [el('span', { text:'عنوان دستور کار' }), titleInput]),
+        el('label', { class:'field agenda-status' },
           [el('span', { text:'وضعیت' }), statusSel])
       ];
       if(!locked){
         headChildren.push(el('button', {
-          type:'button', class:'icon-btn danger', text:'×',
+          type:'button', class:'icon-btn danger', text:'×', title:'حذف دستور کار',
           onclick: function(){
             m.agendas.splice(idx, 1); saveToStorage(); renderRows();
           }
@@ -4212,21 +4270,23 @@ function buildAgendasCard(m){
       }
 
       var cardChildren = [
-        el('div', { class:'item-row' }, headChildren),
-        el('div', { class:'item-row' }, [
+        el('div', { class:'agenda-head' }, headChildren),
+        el('div', { class:'agenda-body' }, [
+          el('label', { class:'field' },
+            [el('span', { text:'ارائه‌دهنده' }), presenterInput]),
           el('label', { class:'field' },
             [el('span', { text:'توضیح' }), noteInput])
         ])
       ];
 
       if(!Array.isArray(ag.attachments)) ag.attachments = [];
-      cardChildren.push(el('div', { style:'padding:0 12px 10px' }, [
+      cardChildren.push(el('div', { class:'agenda-att' }, [
         el('div', { style:'font-size:11px;color:var(--muted);font-weight:600;margin-bottom:4px', text:'پیوست‌های دستور کار' }),
         attachmentEditor(ag.attachments, { meetingId:m.id, targetKind:'agenda', targetId:ag.id, locked:locked })
       ]));
 
       if(ag.status === 'approved' && !locked){
-        cardChildren.push(el('div', { style:'padding:0 12px 10px' }, [
+        cardChildren.push(el('div', { class:'agenda-foot' }, [
           el('button', { type:'button', class:'ghost',
             text:'↳ تبدیل به مصوبه',
             onclick: function(){
@@ -4243,7 +4303,7 @@ function buildAgendasCard(m){
         ]));
       }
 
-      list.appendChild(el('div', {}, cardChildren));
+      list.appendChild(el('div', { class:'agenda-card' }, cardChildren));
     });
 
     if(!locked){
@@ -4328,26 +4388,62 @@ function buildMeetingAttachmentsCard(m){
   ]);
 }
 
-var openHistories = new Set();
+/* ---------- پیشرفت/وضعیت مصوبه از اقدامات ----------
+   درصد پیشرفت مصوبه از «آخرین اقدام ثبت‌شده» (بر اساس تاریخ) مشتق می‌شود و
+   وضعیت هم بر اساس همان درصد تنظیم می‌گردد؛ بنابراین پس از «نهایی و ابلاغ»
+   هم با ثبت اقدام جدید، پیشرفت و وضعیت مصوبه قابل کنترل است و قفل نمی‌شود. */
+function clampPct(v){
+  var n = Number(v);
+  if(!isFinite(n)) n = 0;
+  return Math.max(0, Math.min(100, Math.round(n)));
+}
+function resolutionProgressFromHistory(rs){
+  var hist = (rs && rs.history) || [];
+  if(!hist.length) return null;
+  var best = hist[hist.length - 1];
+  var bestKey = dateKey(best.date);
+  for(var i = hist.length - 2; i >= 0; i--){
+    var k = dateKey(hist[i].date);
+    if(k && (!bestKey || k > bestKey)){ best = hist[i]; bestKey = k; }
+  }
+  return clampPct(best.progress);
+}
+function resolutionStatusFromProgress(rs, pct){
+  if(rs && rs.status === 'cancelled') return 'cancelled';
+  if(pct >= 100) return 'done';
+  if(pct > 0) return 'in_progress';
+  return 'open';
+}
+function syncResolutionFromHistory(rs){
+  var p = resolutionProgressFromHistory(rs);
+  if(p === null) return null;
+  rs.progress = p;
+  rs.status = resolutionStatusFromProgress(rs, p);
+  return p;
+}
+
 function buildResolutionItem(m, rs, idx, rerender){
   rs.history = rs.history || [];
   var locked = isLockedMeeting(m);
+  var curPct = clampPct(rs.progress);
+  var curStatus = rs.status || 'open';
 
+  /* --- سرصفحه: شماره + عنوان + حذف --- */
   var titleInput = el('input', {
-    type:'text', value: rs.title || '', placeholder:'عنوان مصوبه'
+    type:'text', class:'res-title', value: rs.title || '', placeholder:'عنوان مصوبه'
   });
   titleInput.addEventListener('input', function(){
     rs.title = titleInput.value; saveToStorage();
   });
+  if(locked) titleInput.disabled = true;
 
   var headChildren = [
     el('span', { class:'row-num', text: String(idx+1) }),
-    el('label', { class:'field' },
-      [el('span', { text:'عنوان' }), titleInput])
+    titleInput
   ];
   if(!locked){
     headChildren.push(el('button', {
-      type:'button', class:'icon-btn danger', text:'×',
+      type:'button', class:'icon-btn danger', text:'×', title:'حذف مصوبه',
       onclick: async function(){
         if(!(await uiConfirm('این مصوبه حذف شود؟', { danger:true }))) return;
         m.resolutions.splice(idx, 1); saveToStorage(); rerender();
@@ -4355,6 +4451,33 @@ function buildResolutionItem(m, rs, idx, rerender){
     }));
   }
   var head = el('div', { class:'resolution-head' }, headChildren);
+
+  /* --- نوار خلاصه: نوار پیشرفت + وضعیت + مسئولان + مهلت --- */
+  var statusPill = el('span', { class:'pill ' + curStatus, text: labelOf(RESOLUTION_STATUS, curStatus) });
+  var pctText = el('span', { class:'res-pct-text', text: curPct + '٪' });
+  var barFill = el('div', { class:'res-bar-fill' });
+  barFill.style.width = curPct + '%';
+  var bar = el('div', { class:'res-bar' }, [barFill]);
+  var metaOwners = el('span', { class:'res-meta-item' });
+  var metaDue = el('span', { class:'res-meta-item' });
+  function refreshSummary(){
+    var p = clampPct(rs.progress);
+    var st = rs.status || 'open';
+    statusPill.className = 'pill ' + st;
+    statusPill.textContent = labelOf(RESOLUTION_STATUS, st);
+    pctText.textContent = p + '٪';
+    barFill.style.width = p + '%';
+    var lbl = resOwnersLabel(rs);
+    metaOwners.textContent = lbl ? ('👤 ' + lbl) : 'بدون مسئول';
+    metaDue.textContent = rs.due ? ('⏰ مهلت: ' + rs.due) : 'بدون مهلت';
+  }
+  refreshSummary();
+  var summary = el('div', { class:'resolution-summary' }, [
+    el('div', { class:'res-progress' }, [bar, pctText]),
+    statusPill,
+    metaOwners,
+    metaDue
+  ]);
 
   /* ویرایشگر مسئولان چندگانه: چیپ برای هر مسئول + ورودی افزودن با پیشنهاد چارت. */
   var owners = resOwners(rs);
@@ -4366,6 +4489,7 @@ function buildResolutionItem(m, rs, idx, rerender){
   var ownerHint = el('div', { style:'font-size:11px;margin-top:4px;color:var(--warn-ink);display:none' });
   function syncOwnerFields(){
     resSetOwners(rs, owners);
+    refreshSummary();
     saveToStorage();
   }
   function refreshOwnerChips(){
@@ -4441,21 +4565,29 @@ function buildResolutionItem(m, rs, idx, rerender){
   });
   attachDateInput(dueInput);
   dueInput.addEventListener('change', function(){
-    rs.due = dueInput.value; saveToStorage();
+    rs.due = dueInput.value; refreshSummary(); saveToStorage();
   });
 
   var statusSel = el('select');
-  fillSelect(statusSel, RESOLUTION_STATUS, rs.status || 'open');
+  fillSelect(statusSel, RESOLUTION_STATUS, curStatus);
   statusSel.addEventListener('change', function(){
-    rs.status = statusSel.value; saveToStorage();
+    rs.status = statusSel.value;
+    if(rs.status === 'done'){ rs.progress = 100; progressInput.value = '100'; }
+    else if(rs.status === 'open'){ rs.progress = 0; progressInput.value = '0'; }
+    refreshSummary(); saveToStorage();
   });
 
   var progressInput = el('input', {
     type:'number', min:'0', max:'100',
-    value: String(rs.progress == null ? 0 : rs.progress)
+    value: String(curPct)
   });
   progressInput.addEventListener('input', function(){
-    rs.progress = Number(progressInput.value) || 0; saveToStorage();
+    rs.progress = clampPct(progressInput.value);
+    if(rs.status !== 'cancelled'){
+      rs.status = resolutionStatusFromProgress(rs, rs.progress);
+      statusSel.value = rs.status;
+    }
+    refreshSummary(); saveToStorage();
   });
 
   /* توضیحات مصوبه (در چاپ زیر عنوان مصوبه می‌آید) */
@@ -4467,57 +4599,134 @@ function buildResolutionItem(m, rs, idx, rerender){
   noteInput.addEventListener('input', function(){
     rs.note = noteInput.value; saveToStorage();
   });
-  if(locked){
-    titleInput.disabled = true;
-    dueInput.disabled = true; statusSel.disabled = true; progressInput.disabled = true;
-    noteInput.disabled = true;
+
+  if(!Array.isArray(rs.attachments)) rs.attachments = [];
+
+  var body = el('div', { class:'resolution-body' });
+
+  if(!locked){
+    body.appendChild(el('div', { class:'resolution-fields' }, [
+      el('label', { class:'field', style:'grid-column:1/-1' },
+        [el('span', { text:'توضیحات' }), noteInput]),
+      el('div', { class:'field', style:'grid-column:1/-1' },
+        [el('span', { text:'مسئولان' }), ownerEditor]),
+      el('div', { class:'field', style:'grid-column:1/-1' }, [
+        el('span', { text:'پیوست‌های مصوبه' }),
+        attachmentEditor(rs.attachments, { meetingId:m.id, targetKind:'resolution', targetId:rs.id, locked:false })
+      ]),
+      el('label', { class:'field' },
+        [el('span', { text:'مهلت' }), dueInput]),
+      el('label', { class:'field' },
+        [el('span', { text:'وضعیت' }), statusSel]),
+      el('label', { class:'field' },
+        [el('span', { text:'پیشرفت٪' }), progressInput])
+    ]));
+  } else {
+    if(rs.note && String(rs.note).trim()){
+      body.appendChild(el('div', { class:'res-note-ro', text: rs.note }));
+    }
+    body.appendChild(el('div', { class:'field', style:'grid-column:1/-1;margin-bottom:10px' }, [
+      el('span', { text:'مسئولان' }), ownerEditor
+    ]));
+    if(rs.attachments.length){
+      body.appendChild(el('div', { class:'field', style:'margin-bottom:10px' }, [
+        el('span', { text:'پیوست‌های مصوبه' }),
+        attachmentEditor(rs.attachments, { meetingId:m.id, targetKind:'resolution', targetId:rs.id, locked:true })
+      ]));
+    }
   }
 
-  var fields = el('div', { class:'resolution-fields' }, [
-    el('label', { class:'field', style:'grid-column:1/-1' },
-      [el('span', { text:'توضیحات' }), noteInput]),
-    el('div', { class:'field', style:'grid-column:1/-1' },
-      [el('span', { text:'مسئولان' }), ownerEditor]),
-    (function(){
-      if(!Array.isArray(rs.attachments)) rs.attachments = [];
-      return el('div', { class:'field', style:'grid-column:1/-1' }, [
-        el('span', { text:'پیوست‌های مصوبه' }),
-        attachmentEditor(rs.attachments, { meetingId:m.id, targetKind:'resolution', targetId:rs.id, locked:locked })
-      ]);
-    })(),
-    el('label', { class:'field' },
-      [el('span', { text:'مهلت' }), dueInput]),
-    el('label', { class:'field' },
-      [el('span', { text:'وضعیت' }), statusSel]),
-    el('label', { class:'field' },
-      [el('span', { text:'پیشرفت٪' }), progressInput])
-  ]);
-
-  var body = el('div', { class:'resolution-body' }, [fields]);
-
-  var histWrap = el('details', { class:'history' });
-  var historyKey = m.id + ':' + (rs.id || idx);
-  histWrap.open = openHistories.has(historyKey);
-  histWrap.addEventListener('toggle', function(){
-    if(histWrap.open) openHistories.add(historyKey);
-    else openHistories.delete(historyKey);
-  });
-  histWrap.appendChild(el('summary', { class:'history-title' }, [
-    el('span', { text:'تاریخچه اقدامات' }),
+  /* ---------- بخش اقدامات: همیشه باز و در دسترس (حتی پس از ابلاغ) ---------- */
+  var actionsWrap = el('div', { class:'actions-block' });
+  actionsWrap.appendChild(el('div', { class:'actions-head' }, [
+    el('span', { class:'actions-title', text:'اقدامات' }),
     el('span', { class:'badge open', text: String(rs.history.length) })
   ]));
 
+  /* فرم ثبت سریع اقدام */
+  var newDate = el('input', {
+    type:'text', value: formatJalali(todayJalali()),
+    placeholder:'1405/10/01'
+  });
+  attachDateInput(newDate);
+  var newPct = el('input', {
+    type:'number', min:'0', max:'100',
+    value: String(curPct)
+  });
+  var newActor = el('input', { type:'text', placeholder:'نام انجام‌دهنده' });
+  if(syncState.loggedIn){ newActor.value = currentActorName(); }
+  attachPersonPicker(newActor, function(){});
+  var newNote = el('input', { type:'text', placeholder:'شرح اقدام انجام‌شده…' });
+  var addHistBtn = el('button', { type:'button', class:'primary', text:'＋ ثبت اقدام' });
+
+  function submitAction(){
+    if(!dateKey(newDate.value) || !newActor.value.trim() || !newNote.value.trim()){
+      uiAlert('تاریخ معتبر، نام انجام‌دهنده و شرح اقدام را وارد کنید.'); return;
+    }
+    var person = findPersonByName(newActor.value.trim());
+    rs.history.push({
+      actor: newActor.value.trim(),
+      actorId: person ? person.id : '',
+      date: newDate.value.trim(),
+      progress: clampPct(newPct.value),
+      note: newNote.value.trim()
+    });
+    syncResolutionFromHistory(rs);
+    saveToStorage();
+    rerender();
+  }
+  addHistBtn.addEventListener('click', submitAction);
+  newNote.addEventListener('keydown', function(e){
+    if(e.key === 'Enter'){ e.preventDefault(); submitAction(); }
+  });
+
+  actionsWrap.appendChild(el('div', { class:'action-add' }, [
+    el('label', { class:'field' }, [el('span', { text:'تاریخ' }), newDate]),
+    el('label', { class:'field' }, [el('span', { text:'پیشرفت٪' }), newPct]),
+    el('label', { class:'field' }, [el('span', { text:'انجام‌دهنده' }), newActor]),
+    el('label', { class:'field field-note' }, [el('span', { text:'شرح اقدام' }), newNote]),
+    el('div', { class:'action-add-actions' }, [addHistBtn])
+  ]));
+
+  /* تایم‌لاین اقدامات: جدیدترین بالا */
+  var order = rs.history.map(function(h, i){ return i; });
+  order.sort(function(a, b){
+    var ka = dateKey(rs.history[a].date), kb = dateKey(rs.history[b].date);
+    if(ka && kb && ka !== kb) return ka < kb ? 1 : -1;
+    return b - a;
+  });
+
   if(!rs.history.length){
-    histWrap.appendChild(el('div', { class:'history-empty',
-      text:'هنوز اقدامی ثبت نشده.' }));
+    actionsWrap.appendChild(el('div', { class:'action-empty', text:'هنوز اقدامی ثبت نشده.' }));
   } else {
-    rs.history.forEach(function(h, hIdx){
+    order.forEach(function(hIdx){
+      var h = rs.history[hIdx];
+      if(!Array.isArray(h.attachments)) h.attachments = [];
+
+      if(locked){
+        actionsWrap.appendChild(el('div', { class:'action-card locked' }, [
+          el('div', { class:'action-card-head' }, [
+            el('span', { class:'action-date', text: h.date || '—' }),
+            el('span', { class:'action-pct', text: clampPct(h.progress) + '٪' }),
+            el('span', { class:'action-actor', text: h.actor || 'ثبت نشده' })
+          ]),
+          (h.note ? el('div', { class:'action-note', text: h.note }) : null),
+          (h.attachments.length ? el('div', { class:'action-att' }, [
+            attachmentEditor(h.attachments, { meetingId:m.id, targetKind:'action', targetId:rs.id + ':' + (h.id || hIdx), locked:true })
+          ]) : null)
+        ]));
+        return;
+      }
+
       var hDate = el('input', {
         type:'text', value: h.date || '', placeholder:'1405/10/01'
       });
       attachDateInput(hDate);
       hDate.addEventListener('change', function(){
-        h.date = hDate.value; saveToStorage();
+        h.date = hDate.value.trim();
+        syncResolutionFromHistory(rs);
+        refreshSummary();
+        saveToStorage();
       });
 
       var hPct = el('input', {
@@ -4525,7 +4734,10 @@ function buildResolutionItem(m, rs, idx, rerender){
         value: String(h.progress == null ? 0 : h.progress)
       });
       hPct.addEventListener('input', function(){
-        h.progress = Number(hPct.value) || 0; saveToStorage();
+        h.progress = clampPct(hPct.value);
+        syncResolutionFromHistory(rs);
+        refreshSummary();
+        saveToStorage();
       });
 
       var hNote = el('input', {
@@ -4535,87 +4747,39 @@ function buildResolutionItem(m, rs, idx, rerender){
         h.note = hNote.value; saveToStorage();
       });
 
-      var actor = el('input', {type:'text', value:h.actor || '', placeholder:'ثبت نشده'});
-      attachPersonPicker(actor, function(v, p){ h.actor = v; h.actorId = p ? p.id : ''; saveToStorage(); });
-      var hChildren = [
-        el('label', { class:'field' },
-          [el('span', { text:'تاریخ' }), hDate]),
-        el('label', { class:'field' },
-          [el('span', { text:'٪' }), hPct]),
-        el('label', { class:'field' },
-          [el('span', { text:'توضیح' }), hNote]),
-        el('label', { class:'field' }, [el('span', {text:'انجام‌دهنده'}), actor])
-      ];
-      if(locked){
-        hDate.disabled = true; hPct.disabled = true; hNote.disabled = true; actor.disabled = true;
-      } else {
-        hChildren.push(el('button', {
-          type:'button', class:'icon-btn danger', text:'×',
-          style:'width:28px;height:28px',
-          onclick: function(){
-            rs.history.splice(hIdx, 1); saveToStorage(); rerender();
-          }
-        }));
-      }
+      var actor = el('input', { type:'text', value: h.actor || '', placeholder:'ثبت نشده' });
+      attachPersonPicker(actor, function(v, p){
+        h.actor = v; h.actorId = p ? p.id : ''; saveToStorage();
+      });
 
-      if(!Array.isArray(h.attachments)) h.attachments = [];
-      hChildren.push(el('div', { style:'grid-column:1/-1' }, [
-        el('div', { style:'font-size:11px;color:var(--muted);font-weight:600;margin-bottom:4px', text:'پیوست اقدام' }),
-        attachmentEditor(h.attachments, { meetingId:m.id, targetKind:'action', targetId:rs.id + ':' + (h.id || hIdx), locked:locked })
+      var delBtn = el('button', {
+        type:'button', class:'icon-btn danger', text:'×', title:'حذف اقدام',
+        style:'width:28px;height:28px',
+        onclick: function(){
+          rs.history.splice(hIdx, 1);
+          syncResolutionFromHistory(rs);
+          saveToStorage(); rerender();
+        }
+      });
+
+      actionsWrap.appendChild(el('div', { class:'action-card' }, [
+        el('div', { class:'action-edit-grid' }, [
+          el('label', { class:'field' }, [el('span', { text:'تاریخ' }), hDate]),
+          el('label', { class:'field' }, [el('span', { text:'پیشرفت٪' }), hPct]),
+          el('label', { class:'field' }, [el('span', { text:'انجام‌دهنده' }), actor]),
+          delBtn,
+          el('label', { class:'field field-note' }, [el('span', { text:'شرح اقدام' }), hNote])
+        ]),
+        el('div', { class:'action-att' }, [
+          attachmentEditor(h.attachments, { meetingId:m.id, targetKind:'action', targetId:rs.id + ':' + (h.id || hIdx), locked:false })
+        ])
       ]));
-
-      histWrap.appendChild(el('div', { class:'history-entry' }, hChildren));
     });
   }
 
-  var newDate = el('input', {
-    type:'text', value: formatJalali(todayJalali()),
-    placeholder:'1405/10/01'
-  });
-  attachDateInput(newDate);
-  var newPct = el('input', {
-    type:'number', min:'0', max:'100',
-    value: String(rs.progress || 0)
-  });
-  var newNote = el('input', {
-    type:'text', placeholder:'شرح اقدام…'
-  });
-  var newActor = el('input', {type:'text', placeholder:'نام انجام‌دهنده'});
-  attachPersonPicker(newActor, function(){});
-  var addHistBtn = el('button', {
-    type:'button', class:'primary', text:'+ ثبت',
-    style:'padding:6px 12px;font-size:12px',
-    onclick: function(){
-      if(!newActor.value.trim() || !newNote.value.trim() || !dateKey(newDate.value)){
-        uiAlert('تاریخ معتبر، نام انجام‌دهنده و شرح اقدام را وارد کنید.'); return;
-      }
-      openHistories.add(historyKey);
-      rs.history.push({
-        actor: newActor.value.trim(),
-        actorId: (findPersonByName(newActor.value) || {}).id || '',
-        date: newDate.value,
-        progress: Number(newPct.value) || 0,
-        note: newNote.value
-      });
-      rs.progress = Number(newPct.value) || 0;
-      saveToStorage(); rerender();
-    }
-  });
+  body.appendChild(actionsWrap);
 
-  histWrap.appendChild(el('div', { class:'history-add' }, [
-    el('label', { class:'field' },
-      [el('span', { text:'تاریخ' }), newDate]),
-    el('label', { class:'field' },
-      [el('span', { text:'٪' }), newPct]),
-    el('label', { class:'field' },
-      [el('span', { text:'توضیح' }), newNote]),
-    el('label', { class:'field' }, [el('span', {text:'انجام‌دهنده'}), newActor]),
-    addHistBtn
-  ]));
-
-  body.appendChild(histWrap);
-
-  return el('div', { class:'resolution-card' }, [head, body]);
+  return el('div', { class:'resolution-card' }, [head, summary, body]);
 }
 
 /* ============================================================
@@ -6284,10 +6448,29 @@ async function doServerLogout(){
   showLoginOverlay();
 }
 
+/* دکمهٔ بروزرسانی در صفحهٔ ورود: اگر کاربر چند نسخه عقب باشد و نتواند وارد شود،
+   باید بتواند پیش از ورود، برنامه را از گیت‌هاب بروزرسانی کند. */
+function refreshLoginUpdateBadge(){
+  var btn = $('#login-update-btn');
+  var verEl = $('#login-version');
+  if(verEl) verEl.textContent = 'نسخهٔ ' + APP_VERSION;
+  if(!btn || !window.electronAPI || !window.electronAPI.updateCheck) return;
+  try{
+    window.electronAPI.updateCheck().then(function(r){
+      if(r && r.configured && r.updateAvailable && r.latest && r.latest !== APP_VERSION){
+        btn.textContent = '🔄 بروزرسانی موجود (نسخهٔ ' + r.latest + ')';
+        btn.classList.add('primary');
+        btn.classList.remove('ghost');
+      }
+    }).catch(function(){});
+  }catch(e){}
+}
+
 function showLoginOverlay(){
   var ov = $('#login-overlay');
   if(!ov) return;
   ov.classList.remove('hidden');
+  refreshLoginUpdateBadge();
   var urlInput = $('#login-server');
   if(urlInput && !urlInput.value) urlInput.value = localStorage.getItem(SERVER_URL_KEY) || syncState.serverUrl || '';
   var err = $('#login-error');
@@ -6359,6 +6542,8 @@ function bindLoginOverlay(){
   });
   $('#login-username').addEventListener('keydown', function(e){ if(e.key === 'Enter') btn.click(); });
   $('#login-password').addEventListener('keydown', function(e){ if(e.key === 'Enter') btn.click(); });
+  var updBtn = $('#login-update-btn');
+  if(updBtn) updBtn.addEventListener('click', function(){ openAppUpdateModal(); });
 }
 
 function openChangePasswordModal(){
