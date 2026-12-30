@@ -1278,7 +1278,7 @@
 var PERSIAN_MONTHS = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور',
                      'مهر','آبان','آذر','دی','بهمن','اسفند'];
 var PERSIAN_WEEKDAYS = ['ش','ی','د','س','چ','پ','ج'];
-var APP_VERSION = '2.11.6';
+var APP_VERSION = '2.11.7';
 
 var MEETING_STATUS = [
   ['planned','برنامه‌ریزی‌شده'],
@@ -3689,7 +3689,7 @@ function renderDashboard(root){
     if(dashboardFilter && dashboardFilter !== 'late' && dashboardFilter !== 'none' && (x.r.status || 'open') !== dashboardFilter) return false;
     if(dashboardLate && !x.late) return false;
     if(q){
-      var hay = [x.r.title, x.owners.join(' '), x.m.title].concat(x.hist.map(function(h){ return (h.actor || '') + ' ' + (h.note || ''); })).join(' ').toLowerCase();
+      var hay = [x.r.title, x.r.note || '', x.owners.join(' '), x.m.title].concat(x.hist.map(function(h){ return (h.actor || '') + ' ' + (h.note || ''); })).join(' ').toLowerCase();
       if(hay.indexOf(q) === -1) return false;
     }
     return true;
@@ -4176,6 +4176,7 @@ function buildAgendasCard(m){
               m.resolutions.push({
                 id: newId('rs'),
                 title: ag.title || 'مصوبه',
+                note: ag.note || '',
                 owner:'', owners:[], due:'', status:'open', progress:0, history:[]
               });
               saveToStorage();
@@ -4231,7 +4232,7 @@ function buildResolutionsCard(m){
         onclick: function(){
           m.resolutions.push({
             id: newId('rs'), title:'', owner:'', owners:[], due:'',
-            status:'open', progress:0, history:[]
+            status:'open', progress:0, note:'', history:[]
           });
           saveToStorage(); renderRows();
         }
@@ -4381,12 +4382,25 @@ function buildResolutionItem(m, rs, idx, rerender){
   progressInput.addEventListener('input', function(){
     rs.progress = Number(progressInput.value) || 0; saveToStorage();
   });
+
+  /* توضیحات مصوبه (در چاپ زیر عنوان مصوبه می‌آید) */
+  var noteInput = el('textarea', {
+    placeholder:'توضیحات مصوبه (اختیاری)…',
+    style:'width:100%;min-height:54px;height:54px'
+  });
+  noteInput.value = rs.note || '';
+  noteInput.addEventListener('input', function(){
+    rs.note = noteInput.value; saveToStorage();
+  });
   if(locked){
     titleInput.disabled = true;
     dueInput.disabled = true; statusSel.disabled = true; progressInput.disabled = true;
+    noteInput.disabled = true;
   }
 
   var fields = el('div', { class:'resolution-fields' }, [
+    el('label', { class:'field', style:'grid-column:1/-1' },
+      [el('span', { text:'توضیحات' }), noteInput]),
     el('div', { class:'field', style:'grid-column:1/-1' },
       [el('span', { text:'مسئولان' }), ownerEditor]),
     el('label', { class:'field' },
@@ -6524,7 +6538,10 @@ function buildMeetingDetail(x){
     ags.length
       ? el('div', { class:'item-list' }, ags.map(function(a){
           return el('div', { class:'item-row', style:'align-items:center;padding:7px 9px' }, [
-            el('div', { style:'flex:1;min-width:0', text: a.title || 'بدون عنوان' }),
+            el('div', { style:'flex:1;min-width:0' }, [
+              el('div', { text: a.title || 'بدون عنوان' }),
+              a.note ? el('div', { class:'muted', style:'font-size:11px;margin-top:2px;white-space:pre-wrap', text: a.note }) : null
+            ]),
             el('span', { class:'pill ' + agendaStatusPill(a.status || 'open'), text: labelOf(AGENDA_STATUS, a.status || 'open') })
           ]);
         }))
@@ -6547,6 +6564,7 @@ function buildMeetingDetail(x){
           return el('div', { class:'item-row', style:'align-items:center;padding:7px 9px' }, [
             el('div', { style:'flex:1;min-width:0' }, [
               el('div', { text: r.title || 'بدون عنوان' }),
+              r.note ? el('div', { class:'muted', style:'font-size:11px;margin-top:2px;white-space:pre-wrap', text: r.note }) : null,
               el('div', { class:'muted', style:'font-size:11px;margin-top:2px',
                 text: [adminResOwners(r).map(function(o){ return o.name; }).filter(Boolean).join('، ') || 'بدون مسئول',
                        r.due ? ('مهلت: ' + r.due) : '',
@@ -6840,7 +6858,7 @@ function renderAdminDashboard(){
     if(adminState.filterStatus && (x.r.status || 'open') !== adminState.filterStatus) return false;
     if(adminState.filterLate && !x.late) return false;
     if(q){
-      var hay = [x.r.title, x.owners.join(' '), x.m.title, x.ws.displayName, x.ws.username].join(' ').toLowerCase();
+      var hay = [x.r.title, x.r.note || '', x.owners.join(' '), x.m.title, x.ws.displayName, x.ws.username].join(' ').toLowerCase();
       if(hay.indexOf(q) === -1) return false;
     }
     return true;
@@ -7397,7 +7415,7 @@ function buildManagerCtx(rerender){
     if(managerState.filterStatus && (x.r.status || 'open') !== managerState.filterStatus) return false;
     if(managerState.filterLate && !x.late) return false;
     if(q){
-      var hay = [x.r.title, x.owners.join(' '), x.m.title, x.ws.displayName, x.ws.username].join(' ').toLowerCase();
+      var hay = [x.r.title, x.r.note || '', x.owners.join(' '), x.m.title, x.ws.displayName, x.ws.username].join(' ').toLowerCase();
       if(hay.indexOf(q) === -1) return false;
     }
     return true;
@@ -7984,6 +8002,12 @@ function openResolutionDetailModal(x){
         box('کاربر', x.ws.displayName || x.ws.username),
         box('آخرین همگام‌سازی', fmtSyncDateTime(x.ws.updatedAt))
       ]),
+      (x.r.note
+        ? el('div', { style:'background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:8px 11px;margin-bottom:12px' }, [
+            el('div', { style:'font-size:10.5px;color:var(--muted);font-weight:700', text:'توضیحات مصوبه' }),
+            el('div', { style:'font-size:12.5px;margin-top:2px;white-space:pre-wrap;line-height:1.8', text: x.r.note })
+          ])
+        : null),
       el('div', { style:'font-size:11.5px;color:var(--muted);font-weight:700;margin-bottom:6px', text:'تاریخچهٔ اقدامات (' + (x.hist || []).length + ')' }),
       hist,
       el('div', { style:'margin-top:16px;display:flex;justify-content:flex-end' }, [
@@ -9386,7 +9410,7 @@ function renderActionsView(root){
       if(st === 'done' || st === 'cancelled') return false;
       if(actState.person && x.owners.indexOf(actState.person) === -1 && x.hist.every(function(h){ return canonicalPersonName(h.actor, h.actorId) !== actState.person; })) return false;
       if(q){
-        var hay = [x.r.title, x.owners.join(' '), x.m.title].join(' ').toLowerCase();
+        var hay = [x.r.title, x.r.note || '', x.owners.join(' '), x.m.title].join(' ').toLowerCase();
         if(hay.indexOf(q) === -1) return false;
       }
       return x.late || (x.due && x.hist.length === 0) || st === 'open';

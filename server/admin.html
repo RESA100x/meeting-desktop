@@ -450,7 +450,8 @@ function collectMeetings(){
       var att = m.attendees || [];
       var ags = m.agendas || [];
       var hay = [userName, m.title, m.number, m.location, m.minutes].join(' ').toLowerCase();
-      res.forEach(function(r){ hay += ' ' + clean(r.title) + ' ' + clean(r.owner); });
+      res.forEach(function(r){ hay += ' ' + clean(r.title) + ' ' + clean(r.owner) + ' ' + clean(r.note); });
+      ags.forEach(function(a){ hay += ' ' + clean(a.title) + ' ' + clean(a.note); });
       if(q && hay.indexOf(q) < 0) return;
       var late = 0;
       res.forEach(function(r){
@@ -497,7 +498,9 @@ function meetingDetailHtml(x){
     ? x.ags.map(function(a){
         var st = a.status || 'open';
         return '<div style="display:flex;align-items:center;gap:8px;padding:6px 9px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px">' +
-          '<div style="flex:1;min-width:0">' + esc(a.title || 'بدون عنوان') + '</div>' +
+          '<div style="flex:1;min-width:0"><div>' + esc(a.title || 'بدون عنوان') + '</div>' +
+            (a.note ? '<div class="muted" style="font-size:11px;margin-top:2px;white-space:pre-wrap">' + esc(a.note) + '</div>' : '') +
+          '</div>' +
           '<span class="pill ' + agendaStatusPill(st) + '">' + esc(labelOf(AGENDA_STATUS, st)) + '</span></div>';
       }).join('')
     : '<div class="muted" style="margin-bottom:10px">دستور جلسه‌ای ثبت نشده است.</div>';
@@ -513,6 +516,7 @@ function meetingDetailHtml(x){
         var st = r.status || 'open';
         return '<div style="display:flex;align-items:center;gap:8px;padding:6px 9px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px">' +
           '<div style="flex:1;min-width:0"><div>' + esc(r.title || 'بدون عنوان') + '</div>' +
+          (r.note ? '<div class="muted" style="font-size:11px;margin-top:2px;white-space:pre-wrap">' + esc(r.note) + '</div>' : '') +
           '<div class="muted" style="font-size:11px;margin-top:2px">' +
           [clean(r.owner) || 'بدون مسئول', r.due ? ('مهلت: ' + esc(r.due)) : '', (Number(r.progress) || 0) + '٪'].join('   •   ') + '</div></div>' +
           '<span class="pill ' + esc(st) + '">' + esc(labelOf(RESOLUTION_STATUS, st)) + '</span></div>';
@@ -747,7 +751,7 @@ function renderAll(){
     if(filters.status && (x.r.status || 'open') !== filters.status) return false;
     if(filters.late && !x.late) return false;
     if(q){
-      var hay = [x.r.title, x.r.owner, x.m.title, x.ws.displayName, x.ws.username].join(' ').toLowerCase();
+      var hay = [x.r.title, x.r.owner, x.r.note, x.m.title, x.ws.displayName, x.ws.username].join(' ').toLowerCase();
       if(hay.indexOf(q) === -1) return false;
     }
     return true;

@@ -109,6 +109,7 @@
     '.rp-table tr { break-inside: avoid; page-break-inside: avoid; }',
     '.rp-num { text-align: center; color: #666; }',
     '.rp-center { text-align: center; }',
+    '.rp-desc { margin-top: 2px; font-size: 7.9pt; font-weight: 400; color: #4b5563; line-height: 1.6; white-space: pre-wrap; }',
     '.rp-badge { display: inline-block; padding: 1px 6px; border: 1px solid #bbb; border-radius: 999px; font-size: 7.3pt; white-space: nowrap; }',
     '.rp-progress { height: 5px; background: #e9e9e9; border-radius: 99px; overflow: hidden; margin-bottom: 2px; }',
     '.rp-progress > i { display: block; height: 100%; background: #111; }',
@@ -155,6 +156,13 @@
       '<div class="rp-progress-text">' + faPct(v) + '</div>';
   }
 
+  /* توضیحات زیر عنوان (دستور کار / مصوبه) — اگر خالی باشد چیزی چاپ نمی‌شود */
+  function descLine(v) {
+    var s = String(v == null ? '' : v).trim();
+    if (!s) return '';
+    return '<div class="rp-desc">' + T(s) + '</div>';
+  }
+
   function typeName(ws, m) {
     var types = (ws && ws.meetingTypes) || [];
     for (var i = 0; i < types.length; i++) if (types[i] && types[i].id === m.meetingTypeId) return types[i].name || '';
@@ -172,7 +180,7 @@
     var rows = (m.agendas || []).map(function (a, i) {
       return '<tr>' +
         '<td class="rp-num">' + faNum(i + 1) + '</td>' +
-        '<td>' + T(a.title || '') + '</td>' +
+        '<td>' + T(a.title || '') + descLine(a.note || a.description) + '</td>' +
         '<td class="rp-center">' + T(a.presenter || '—') + '</td>' +
         '<td class="rp-center"><span class="rp-badge">' + T(agendaStatusLabel(a.status)) + '</span></td>' +
         '</tr>';
@@ -189,7 +197,7 @@
     var rows = (m.resolutions || []).map(function (r, i) {
       return '<tr>' +
         '<td class="rp-num">' + faNum(i + 1) + '</td>' +
-        '<td>' + T(r.title || '') + '</td>' +
+        '<td>' + T(r.title || '') + descLine(r.note || r.description) + '</td>' +
         '<td class="rp-center">' + T(ownersText(r) || '—') + '</td>' +
         '<td class="rp-center">' + T(r.due || '—') + '</td>' +
         '<td class="rp-center"><span class="rp-badge">' + T(resolutionStatusLabel(r.status)) + '</span></td>' +
