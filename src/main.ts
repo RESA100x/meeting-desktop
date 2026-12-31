@@ -1701,8 +1701,9 @@ ipcMain.handle('tasks-workspace', async () => {
   return resp.data.tasks || [];
 });
 
-ipcMain.handle('tasks-assignable', async () => {
-  const resp = await serverRequest('GET', '/api/tasks/assignable-users');
+ipcMain.handle('tasks-assignable', async (_event, payload?: { taskId?: string }) => {
+  const q = payload && payload.taskId ? ('?taskId=' + encodeURIComponent(payload.taskId)) : '';
+  const resp = await serverRequest('GET', '/api/tasks/assignable-users' + q);
   if (!resp.ok) throw new Error(serverErrorText(resp));
   return resp.data.users || [];
 });
@@ -1774,4 +1775,22 @@ ipcMain.handle('admin-tasks', async () => {
   const resp = await serverRequest('GET', '/api/admin/tasks');
   if (!resp.ok) throw new Error(serverErrorText(resp));
   return resp.data.tasks || [];
+});
+
+ipcMain.handle('admin-task-delete', async (_event, payload: { id: string }) => {
+  const resp = await serverRequest('DELETE', '/api/admin/tasks/' + encodeURIComponent(payload.id));
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  return { ok: true };
+});
+
+ipcMain.handle('admin-task-update', async (_event, payload: { id: string; patch: any }) => {
+  const resp = await serverRequest('PATCH', '/api/admin/tasks/' + encodeURIComponent(payload.id), payload.patch);
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  return resp.data.task;
+});
+
+ipcMain.handle('admin-task-action-delete', async (_event, payload: { taskId: string; actionId: string }) => {
+  const resp = await serverRequest('DELETE', '/api/admin/tasks/' + encodeURIComponent(payload.taskId) + '/actions/' + encodeURIComponent(payload.actionId));
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  return resp.data.task;
 });

@@ -91,7 +91,7 @@ const api: Record<string, (...args: any[]) => any> = {
   adminFeedbackDelete: (id: number) => ipcRenderer.invoke('admin-feedback-delete', { id }),
   tasksMy: () => ipcRenderer.invoke('tasks-my'),
   tasksWorkspace: () => ipcRenderer.invoke('tasks-workspace'),
-  tasksAssignable: () => ipcRenderer.invoke('tasks-assignable'),
+  tasksAssignable: (taskId?: string) => ipcRenderer.invoke('tasks-assignable', { taskId }),
   tasksApproved: () => ipcRenderer.invoke('tasks-approved'),
   taskCreate: (payload: any) => ipcRenderer.invoke('task-create', payload),
   taskActionSubmit: (payload: any) => ipcRenderer.invoke('task-action-submit', payload),
@@ -104,6 +104,10 @@ const api: Record<string, (...args: any[]) => any> = {
   adminAccountRequestReview: (payload: { id: number; decision: 'approve' | 'reject'; username?: string; password?: string; role?: string }) =>
     ipcRenderer.invoke('admin-account-request-review', payload),
   adminTasks: () => ipcRenderer.invoke('admin-tasks'),
+  adminTaskDelete: (id: string) => ipcRenderer.invoke('admin-task-delete', { id }),
+  adminTaskUpdate: (id: string, patch: any) => ipcRenderer.invoke('admin-task-update', { id, patch }),
+  adminTaskActionDelete: (taskId: string, actionId: string) =>
+    ipcRenderer.invoke('admin-task-action-delete', { taskId, actionId }),
   onUpdateProgress: (func: (progress: { percent: number; transferred: number; total: number }) => void) => {
     const handler = (_event: any, progress: any) => func(progress);
     ipcRenderer.on('update-progress', handler);

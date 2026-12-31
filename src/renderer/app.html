@@ -254,18 +254,38 @@
   .resolution-card{
     border:1px solid var(--line);border-radius:12px;
     background:var(--card2);overflow:hidden;
-    margin-bottom:12px;
+    margin-bottom:16px;
+    border-inline-start:5px solid var(--line);
+    transition:border-color .15s,box-shadow .15s;
+    box-shadow:0 1px 3px rgba(38,59,53,.06);
   }
+  /* رنگ‌بندی وضعیت مصوبه‌ها: با یک نگاه معلوم باشد باز/در جریان/انجام‌شده/لغو و از مهلت‌گذشته */
+  .resolution-card.st-open{border-inline-start-color:var(--gray-ink)}
+  .resolution-card.st-in_progress{border-inline-start-color:var(--info)}
+  .resolution-card.st-done{border-inline-start-color:var(--ok)}
+  .resolution-card.st-cancelled{border-inline-start-color:var(--bad);opacity:.86}
+  .resolution-card.overdue{border-inline-start-color:var(--warn);box-shadow:0 0 0 1px var(--warn-soft)}
+  .resolution-card.overdue .resolution-head{background:var(--warn-soft)}
+  .resolution-card.st-done .resolution-head{background:var(--ok-soft)}
+  .resolution-card.st-cancelled .resolution-head{background:var(--bad-soft)}
+  .resolution-card.st-in_progress .resolution-head{background:var(--info-soft)}
+  .resolution-card.no-actions .resolution-summary{background:var(--card)}
+  .res-meta-item.overdue-text{color:var(--warn-ink);font-weight:700}
   .resolution-head{
     padding:10px 12px;background:var(--card);
     border-bottom:1px solid var(--line);
     display:flex;gap:8px;align-items:center;
   }
   .resolution-head .row-num{
-    flex:0 0 26px;height:30px;display:flex;align-items:center;
-    justify-content:center;font-size:11px;font-weight:700;
-    color:var(--muted);
+    flex:0 0 34px;height:34px;display:flex;align-items:center;
+    justify-content:center;font-size:15px;font-weight:800;
+    color:var(--accent);background:var(--soft);border:1px solid var(--soft-line);
+    border-radius:10px;
   }
+  .resolution-card.st-done .row-num{color:var(--ok-ink);background:var(--ok-soft);border-color:#BFE8D8}
+  .resolution-card.st-cancelled .row-num{color:var(--bad-ink);background:var(--bad-soft);border-color:#F2C9CB}
+  .resolution-card.st-in_progress .row-num{color:var(--info-ink);background:var(--info-soft);border-color:#BFD9EA}
+  .resolution-card.overdue .row-num{color:var(--warn-ink);background:var(--warn-soft);border-color:#F0D9AE}
   .resolution-head input.res-title{
     flex:1;min-width:0;font-size:14px;font-weight:700;
     padding:8px 10px;border:1px solid var(--line);border-radius:9px;
@@ -313,7 +333,11 @@
   .action-card{
     background:var(--card);border:1px solid var(--line2);border-radius:10px;
     padding:9px 10px;margin-bottom:6px;
+    border-inline-start:3px solid var(--line);
   }
+  .action-card.pct-done{border-inline-start-color:var(--ok)}
+  .action-card.pct-mid{border-inline-start-color:var(--info)}
+  .action-card.pct-zero{border-inline-start-color:var(--gray-ink)}
   .action-card-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
   .action-date{font-weight:700;font-size:12px;color:var(--ink);direction:ltr}
   .action-pct{
@@ -333,7 +357,14 @@
   .agenda-card{
     border:1px solid var(--line);border-radius:12px;background:var(--card2);
     overflow:hidden;margin-bottom:10px;
+    border-inline-start:4px solid var(--line);
   }
+  .agenda-card.ag-open{border-inline-start-color:var(--gray-ink)}
+  .agenda-card.ag-presented{border-inline-start-color:var(--info)}
+  .agenda-card.ag-approved{border-inline-start-color:var(--ok)}
+  .agenda-card.ag-rejected{border-inline-start-color:var(--bad)}
+  .agenda-card.ag-dropped{border-inline-start-color:var(--bad)}
+  .agenda-card.ag-deferred{border-inline-start-color:var(--warn)}
   .agenda-head{
     padding:10px 12px;background:var(--card);border-bottom:1px solid var(--line);
     display:flex;gap:8px;align-items:center;
@@ -1103,7 +1134,16 @@
   .inbox-account-name{display:flex;flex-direction:column;gap:2px;font-size:12.5px}
   .res-referral-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0 4px}
   .res-referrals{display:flex;gap:6px;flex-wrap:wrap}
-  .res-ref-chip{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;background:var(--soft);border:1px solid var(--soft-line);border-radius:99px;padding:3px 6px 3px 12px;color:var(--accent)}
+  .res-ref-chip{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11.5px;background:var(--card);border:1px solid var(--line);border-radius:99px;padding:3px 6px 3px 12px;color:var(--ink)}
+  .res-ref-chip .res-ref-name{font-weight:700}
+  .inbox-task-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+  .inbox-res-meeting{font-size:11.5px;font-weight:700;color:var(--muted);margin-bottom:4px}
+  .inbox-agenda-list{display:flex;flex-direction:column;gap:4px;margin-top:5px}
+  .inbox-agenda-row{display:flex;gap:8px;align-items:flex-start;background:var(--card);border:1px solid var(--line);border-radius:9px;padding:6px 8px}
+  .inbox-agenda-num{flex:0 0 20px;height:20px;border-radius:6px;background:var(--soft);color:var(--accent);font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center}
+  .inbox-agenda-body{flex:1;min-width:0}
+  .inbox-agenda-title{font-size:12px;font-weight:700}
+  .inbox-agenda-note{font-size:11.5px;color:var(--muted);line-height:1.8;white-space:pre-wrap}
 
   @media (max-width:820px){
     .filter-bar{grid-template-columns:1fr !important}
@@ -1408,7 +1448,7 @@
 var PERSIAN_MONTHS = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور',
                      'مهر','آبان','آذر','دی','بهمن','اسفند'];
 var PERSIAN_WEEKDAYS = ['ش','ی','د','س','چ','پ','ج'];
-var APP_VERSION = '2.14.0';
+var APP_VERSION = '2.15.0';
 
 /* نگه‌داشتن آخرین خطاهای رابط کاربری برای پیوست خودکار به «گزارش خطا» */
 window.__rpRecentErrors = [];
@@ -3717,6 +3757,11 @@ function taskResolutionBlock(task){
   var r = task.resolution;
   var hist = task.resolutionHistory || [];
   var box = el('div', { class:'inbox-res' });
+  var mt = task.meeting || null;
+  if(mt && (mt.title || mt.date)){
+    box.appendChild(el('div', { class:'inbox-res-meeting',
+      text: '📋 جلسه: ' + [mt.title || task.meetingTitle || '', mt.date || task.meetingDate || ''].filter(Boolean).join(' — ') }));
+  }
   if(r){
     box.appendChild(el('div', { class:'inbox-res-title', text:'مصوبه: ' + (r.title || task.resolutionTitle || '—') }));
     if(r.note) box.appendChild(el('div', { class:'inbox-res-note', text: r.note }));
@@ -3728,6 +3773,22 @@ function taskResolutionBlock(task){
     box.appendChild(el('div', { class:'inbox-res-meta', text: meta.join('  ·  ') }));
   } else {
     box.appendChild(el('div', { class:'inbox-res-title', text:'مصوبه: ' + (task.resolutionTitle || '—') }));
+  }
+  /* دستور کارهای جلسه و توضیحاتشان */
+  var agendas = task.agendas || [];
+  if(agendas.length){
+    box.appendChild(el('div', { class:'inbox-res-sub', text:'دستور کارهای جلسه (' + agendas.length + ')' }));
+    var agList = el('div', { class:'inbox-agenda-list' });
+    agendas.forEach(function(a, i){
+      agList.appendChild(el('div', { class:'inbox-agenda-row' }, [
+        el('span', { class:'inbox-agenda-num', text: String(i + 1) }),
+        el('div', { class:'inbox-agenda-body' }, [
+          el('div', { class:'inbox-agenda-title', text: a.title || '—' }),
+          a.note ? el('div', { class:'inbox-agenda-note', text: a.note }) : null
+        ])
+      ]));
+    });
+    box.appendChild(agList);
   }
   if(hist.length){
     box.appendChild(el('div', { class:'inbox-res-sub', text:'تاریخچهٔ اقدامات مصوبه (' + hist.length + ')' }));
@@ -3842,6 +3903,7 @@ function inboxMyTaskCard(task){
   card.appendChild(el('div', { class:'inbox-card-head' }, [
     el('div', { class:'inbox-card-title' }, [
       el('b', { text: task.title || task.resolutionTitle || 'ارجاع مصوبه' }),
+      task.source === 'owner' ? el('span', { class:'pill in_progress', text:'مسئول پیگیری مصوبه' }) : null,
       el('span', { class:'pill ' + inboxStatusClass(task.status), text: inboxStatusLabel(task.status) })
     ]),
     el('div', { class:'inbox-card-meta', text: [task.meetingTitle, task.meetingDate].filter(Boolean).join(' — ') })
@@ -3851,6 +3913,12 @@ function inboxMyTaskCard(task){
   if(task.due) range += '  ·  ⏰ مهلت: ' + task.due;
   range += '  ·  ارجاع‌دهنده: ' + (task.creatorName || '—');
   card.appendChild(el('div', { class:'inbox-task-meta', text: range }));
+  if(task.status === 'open'){
+    card.appendChild(el('div', { class:'inbox-task-actions' }, [
+      el('button', { type:'button', class:'ghost', text:'↪ ارجاع ادامهٔ کار به زیرمجموعه / دبیر',
+        onclick: function(){ openTaskForwardModal(task, function(){ render(); }); } })
+    ]));
+  }
   card.appendChild(taskResolutionBlock(task));
 
   var actions = task.actions || [];
@@ -4028,32 +4096,28 @@ function renderInboxView(root){
   else renderInboxReview(listBox, wsTasks);
 }
 
-async function openTaskReferralModal(m, rs, onDone){
-  if(!syncState.loggedIn || !syncState.online){
-    uiAlert('برای ارجاع مصوبه باید به سرور متصل باشید.'); return;
-  }
-  var users = [];
-  try{ users = await refreshAssignableUsers(true); }
-  catch(e){ uiAlert('دریافت فهرست کاربران ناموفق بود: ' + errText(e)); return; }
-  var myId = syncState.user && syncState.user.id;
-  var choices = (users || []).filter(function(u){ return u.id !== myId; });
+/* مودال مشترک ارجاع: هم دبیر (ارجاع مصوبه) و هم گیرندهٔ تسک (ارجاع به زیرمجموعه/دبیر). */
+function openReferralModal(opts){
+  var choices = opts.users || [];
   var sel = el('select');
   if(!choices.length){
-    sel.appendChild(el('option', { value:'', text:'کاربر دیگری وجود ندارد' }));
+    sel.appendChild(el('option', { value:'', text:'فرد مجازی برای ارجاع نیست' }));
   } else {
     choices.forEach(function(u){
       var o = document.createElement('option');
       o.value = String(u.id);
-      o.textContent = (u.displayName || u.username) + ' (' + u.username + ')';
+      o.textContent = (u.displayName || u.username) + (u.username ? ' (' + u.username + ')' : '');
       sel.appendChild(o);
     });
   }
-  var titleInput = el('input', { type:'text', value: rs.title || '', placeholder:'عنوان کار' });
+  var d = opts.defaults || {};
+  var titleInput = el('input', { type:'text', value: d.title || '', placeholder:'عنوان کار' });
   var descInput = el('textarea', { placeholder:'شرح کار / توضیح ارجاع…', style:'min-height:70px' });
-  var dueInput = el('input', { type:'text', value: rs.due || '', placeholder:'1405/10/01' });
+  descInput.value = d.description || '';
+  var dueInput = el('input', { type:'text', value: d.due || '', placeholder:'1405/10/01' });
   attachDateInput(dueInput);
-  var fromInput = el('input', { type:'number', min:'0', max:'100', value: String(clampPct(rs.progress)) });
-  var toInput = el('input', { type:'number', min:'0', max:'100', value:'100' });
+  var fromInput = el('input', { type:'number', min:'0', max:'100', value: String(clampPct(d.progressFrom)) });
+  var toInput = el('input', { type:'number', min:'0', max:'100', value: String(clampPct(d.progressTo == null ? 100 : d.progressTo)) });
   var msg = el('div', { class:'inbox-form-msg' });
   var sendBtn = el('button', { type:'button', class:'primary', text:'↪ ارجاع به این فرد' });
   sendBtn.addEventListener('click', async function(){
@@ -4063,23 +4127,17 @@ async function openTaskReferralModal(m, rs, onDone){
     sendBtn.disabled = true; sendBtn.textContent = 'در حال ارجاع…';
     msg.textContent = '';
     try{
-      await window.electronAPI.taskCreate({
-        meetingId: m.id,
-        resolutionId: rs.id,
+      await opts.submit({
         assignedToUserId: Number(sel.value),
-        title: titleInput.value.trim() || rs.title || '',
+        title: titleInput.value.trim() || d.title || '',
         description: descInput.value.trim(),
         due: dueInput.value.trim(),
         progressFrom: from,
-        progressTo: to,
-        resolutionTitle: rs.title || '',
-        meetingTitle: m.title || '',
-        meetingDate: m.date || ''
+        progressTo: to
       });
       closeModal();
-      toast('مصوبه ارجاع شد و در کارتابل فرد قرار گرفت.', 'ok');
-      try{ await refreshWorkspaceTasks(); }catch(e){}
-      if(onDone) onDone();
+      toast(opts.successText || 'ارجاع ثبت شد و در کارتابل فرد قرار گرفت.', 'ok');
+      if(opts.onDone) await opts.onDone();
       if(state.module === 'inbox') render();
     }catch(e){
       msg.textContent = 'ارجاع ناموفق بود: ' + errText(e);
@@ -4087,21 +4145,21 @@ async function openTaskReferralModal(m, rs, onDone){
     }
   });
   modalLayer.replaceChildren(el('div', { class:'modal-backdrop' }, [el('div', { class:'modal', role:'dialog', 'aria-modal':'true' }, [
-    el('h2', { text:'ارجاع مصوبه به فرد دیگر' }),
-    el('p', { class:'sub', text:'فرد گیرنده فقط همین مصوبه و تاریخچهٔ اقداماتش را در کارتابل می‌بیند، اقدام ثبت می‌کند و پس از تأیید شما در مصوبه ثبت می‌شود.' }),
+    el('h2', { text: opts.heading || 'ارجاع مصوبه به فرد دیگر' }),
+    el('p', { class:'sub', text: opts.sub || '' }),
     el('div', { class:'meta-grid' }, [
-      el('label', { class:'field' }, [el('span', { text:'فرد گیرنده (دارای حساب کاربری)' }), sel]),
+      el('label', { class:'field' }, [el('span', { text: opts.targetLabel || 'فرد گیرنده (دارای حساب کاربری)' }), sel]),
       el('label', { class:'field' }, [el('span', { text:'عنوان کار' }), titleInput]),
       el('label', { class:'field' }, [el('span', { text:'مهلت' }), dueInput]),
       el('label', { class:'field' }, [el('span', { text:'از پیشرفت٪' }), fromInput]),
       el('label', { class:'field' }, [el('span', { text:'تا پیشرفت٪' }), toInput]),
       el('label', { class:'field', style:'grid-column:1/-1' }, [el('span', { text:'شرح کار' }), descInput])
     ]),
-    el('div', { class:'inbox-account-hint' }, [
+    opts.showAccountRequest ? el('div', { class:'inbox-account-hint' }, [
       el('span', { text:'فرد موردنظر حساب کاربری ندارد؟ ' }),
       el('button', { type:'button', class:'ghost', text:'درخواست باز شدن حساب برای مدیر',
         onclick: function(){ openAccountRequestModal(); } })
-    ]),
+    ]) : null,
     el('div', { style:'margin-top:14px;display:flex;gap:8px;flex-wrap:wrap' }, [
       sendBtn,
       el('button', { type:'button', text:'انصراف', onclick: closeModal })
@@ -4109,6 +4167,68 @@ async function openTaskReferralModal(m, rs, onDone){
     msg
   ])]));
   modalLayer.classList.remove('hidden');
+}
+
+async function openTaskReferralModal(m, rs, onDone){
+  if(!syncState.loggedIn || !syncState.online){
+    uiAlert('برای ارجاع مصوبه باید به سرور متصل باشید.'); return;
+  }
+  var users = [];
+  try{ users = await refreshAssignableUsers(true); }
+  catch(e){ uiAlert('دریافت فهرست کاربران ناموفق بود: ' + errText(e)); return; }
+  var myId = syncState.user && syncState.user.id;
+  var choices = (users || []).filter(function(u){ return u.id !== myId; });
+  openReferralModal({
+    heading: 'ارجاع مصوبه به فرد دیگر',
+    sub: 'فرد گیرنده فقط همین مصوبه و تاریخچهٔ اقداماتش را در کارتابل می‌بیند، اقدام ثبت می‌کند و پس از تأیید شما در مصوبه ثبت می‌شود.',
+    users: choices,
+    defaults: { title: rs.title || '', due: rs.due || '', progressFrom: clampPct(rs.progress), progressTo: 100 },
+    showAccountRequest: true,
+    submit: function(v){
+      return window.electronAPI.taskCreate({
+        meetingId: m.id, resolutionId: rs.id,
+        assignedToUserId: v.assignedToUserId,
+        title: v.title || rs.title || '',
+        description: v.description, due: v.due,
+        progressFrom: v.progressFrom, progressTo: v.progressTo,
+        resolutionTitle: rs.title || '', meetingTitle: m.title || '', meetingDate: m.date || ''
+      });
+    },
+    onDone: async function(){
+      try{ await refreshWorkspaceTasks(); }catch(e){}
+      if(onDone) onDone();
+    }
+  });
+}
+
+/* ارجاع از طرف گیرندهٔ تسک: فقط به زیرمجموعهٔ واحد خودش یا دبیر جلسه. */
+async function openTaskForwardModal(task, onDone){
+  if(!syncState.loggedIn || !syncState.online){
+    uiAlert('برای ارجاع باید به سرور متصل باشید.'); return;
+  }
+  var users = [];
+  try{ users = await window.electronAPI.tasksAssignable(task.id); }
+  catch(e){ uiAlert('دریافت فهرست افراد مجاز ناموفق بود: ' + errText(e)); return; }
+  openReferralModal({
+    heading: 'ارجاع ادامهٔ کار',
+    sub: 'شما می‌توانید کار را به افراد زیرمجموعهٔ واحد خودتان یا به دبیر جلسه (برای برگرداندن کار) ارجاع دهید. برای افراد بیرون از واحد، کار را به دبیر برگردانید تا او ارجاع دهد.',
+    targetLabel: 'فرد گیرنده (زیرمجموعهٔ واحد شما یا دبیر جلسه)',
+    users: users || [],
+    defaults: { title: task.title || task.resolutionTitle || '', description: '', due: task.due || '', progressFrom: clampPct(task.progressFrom), progressTo: 100 },
+    showAccountRequest: false,
+    submit: function(v){
+      return window.electronAPI.taskCreate({
+        fromTaskId: task.id,
+        assignedToUserId: v.assignedToUserId,
+        title: v.title, description: v.description, due: v.due,
+        progressFrom: v.progressFrom, progressTo: v.progressTo
+      });
+    },
+    onDone: async function(){
+      try{ await refreshInbox(); }catch(e){}
+      if(onDone) onDone();
+    }
+  });
 }
 
 function openAccountRequestModal(){
@@ -4931,7 +5051,7 @@ function buildAgendasCard(m){
         ]));
       }
 
-      list.appendChild(el('div', { class:'agenda-card' }, cardChildren));
+      list.appendChild(el('div', { class:'agenda-card ag-' + (ag.status || 'open') }, cardChildren));
     });
 
     if(!locked){
@@ -5050,11 +5170,28 @@ function syncResolutionFromHistory(rs){
   return p;
 }
 
+/* آیا مهلت مصوبه گذشته و هنوز تمام/لغو نشده است؟ */
+function isResolutionOverdue(rs){
+  if(!rs) return false;
+  if(rs.status === 'done' || rs.status === 'cancelled') return false;
+  var due = dateKey(rs.due);
+  if(!due) return false;
+  return due < formatJalali(todayJalali());
+}
+
+function actionPctClass(p){
+  var v = clampPct(p);
+  if(v >= 100) return 'pct-done';
+  if(v > 0) return 'pct-mid';
+  return 'pct-zero';
+}
+
 function buildResolutionItem(m, rs, idx, rerender){
   rs.history = rs.history || [];
   var locked = isLockedMeeting(m);
   var curPct = clampPct(rs.progress);
   var curStatus = rs.status || 'open';
+  var cardEl = el('div', { class:'resolution-card' });
 
   /* --- سرصفحه: شماره + عنوان + حذف --- */
   var titleInput = el('input', {
@@ -5088,21 +5225,29 @@ function buildResolutionItem(m, rs, idx, rerender){
   var bar = el('div', { class:'res-bar' }, [barFill]);
   var metaOwners = el('span', { class:'res-meta-item' });
   var metaDue = el('span', { class:'res-meta-item' });
+  var metaActions = el('span', { class:'pill' });
   function refreshSummary(){
     var p = clampPct(rs.progress);
     var st = rs.status || 'open';
+    var overdue = isResolutionOverdue(rs);
+    var hasActions = (rs.history || []).length > 0;
+    cardEl.className = 'resolution-card st-' + st + (overdue ? ' overdue' : '') + (hasActions ? ' has-actions' : ' no-actions');
     statusPill.className = 'pill ' + st;
     statusPill.textContent = labelOf(RESOLUTION_STATUS, st);
     pctText.textContent = p + '٪';
     barFill.style.width = p + '%';
     var lbl = resOwnersLabel(rs);
     metaOwners.textContent = lbl ? ('👤 ' + lbl) : 'بدون مسئول';
-    metaDue.textContent = rs.due ? ('⏰ مهلت: ' + rs.due) : 'بدون مهلت';
+    metaDue.textContent = rs.due ? ('⏰ مهلت: ' + rs.due + (overdue ? ' — گذشته' : '')) : 'بدون مهلت';
+    metaDue.className = 'res-meta-item' + (overdue ? ' overdue-text' : '');
+    metaActions.className = 'pill ' + (hasActions ? 'done' : 'open');
+    metaActions.textContent = hasActions ? ('اقدام: ' + rs.history.length) : 'بدون اقدام';
   }
   refreshSummary();
   var summary = el('div', { class:'resolution-summary' }, [
     el('div', { class:'res-progress' }, [bar, pctText]),
     statusPill,
+    metaActions,
     metaOwners,
     metaDue
   ]);
@@ -5279,8 +5424,10 @@ function buildResolutionItem(m, rs, idx, rerender){
       mine.forEach(function(t){
         var pendingCount = (t.actions || []).filter(function(a){ return a.status === 'pending'; }).length;
         refList.appendChild(el('div', { class:'res-ref-chip' }, [
-          el('span', { text:'↪ ' + (t.assigneeName || '—') + ' — ' + inboxStatusLabel(t.status) +
-            (pendingCount ? (' (' + pendingCount + ' اقدام در انتظار تأیید)') : '') }),
+          el('span', { class:'res-ref-name', text:'↪ ' + (t.assigneeName || '—') }),
+          t.source === 'owner' ? el('span', { class:'pill in_progress', text:'مسئول پیگیری' }) : null,
+          el('span', { class:'pill ' + inboxStatusClass(t.status), text: inboxStatusLabel(t.status) }),
+          pendingCount ? el('span', { class:'pill late', text: pendingCount + ' در انتظار تأیید' }) : null,
           el('button', { type:'button', class:'ghost', text:'کارتابل تأیید',
             style:'padding:2px 8px;font-size:11px',
             onclick: function(){ inboxState.tab = 'review'; setModule('inbox'); } })
@@ -5426,7 +5573,7 @@ function buildResolutionItem(m, rs, idx, rerender){
       if(!Array.isArray(h.attachments)) h.attachments = [];
 
       if(locked){
-        actionsWrap.appendChild(el('div', { class:'action-card locked' }, [
+        actionsWrap.appendChild(el('div', { class:'action-card locked ' + actionPctClass(h.progress) }, [
           el('div', { class:'action-card-head' }, [
             el('span', { class:'action-date', text: h.date || '—' }),
             el('span', { class:'action-pct', text: clampPct(h.progress) + '٪' }),
@@ -5484,7 +5631,7 @@ function buildResolutionItem(m, rs, idx, rerender){
         }
       });
 
-      actionsWrap.appendChild(el('div', { class:'action-card' }, [
+      actionsWrap.appendChild(el('div', { class:'action-card ' + actionPctClass(h.progress) }, [
         el('div', { class:'action-edit-grid' }, [
           el('label', { class:'field' }, [el('span', { text:'تاریخ' }), hDate]),
           el('label', { class:'field' }, [el('span', { text:'پیشرفت٪' }), hPct]),
@@ -5501,7 +5648,10 @@ function buildResolutionItem(m, rs, idx, rerender){
 
   body.appendChild(actionsWrap);
 
-  return el('div', { class:'resolution-card' }, [head, summary, body]);
+  cardEl.appendChild(head);
+  cardEl.appendChild(summary);
+  cardEl.appendChild(body);
+  return cardEl;
 }
 
 /* ============================================================
@@ -6795,7 +6945,14 @@ function isAdminUser(){
 }
 
 function currentActorName(){
-  return (syncState.user && (syncState.user.displayName || syncState.user.username)) || 'آفلاین';
+  var u = syncState.user;
+  if(u){
+    for(var i = 0; i < peopleState.list.length; i++){
+      if(peopleState.list[i] && peopleState.list[i].userId === u.id) return peopleState.list[i].fullName;
+    }
+    return u.displayName || u.username;
+  }
+  return 'آفلاین';
 }
 
 function pushAudit(action, detail, extra){

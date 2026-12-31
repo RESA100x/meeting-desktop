@@ -926,6 +926,41 @@ function meetingDetailHtml(x){
     }).join('');
   }
 
+  /* ارجاع‌های کارتابل این جلسه — مدیر سیستم می‌تواند ویرایش/حذف کند. */
+  var mtasks = (state.tasks || []).filter(function(t){ return t.meetingId === m.id; });
+  var tStLabel = { open:'در انتظار اقدام', submitted:'در انتظار تأیید دبیر', approved:'تأیید شد', cancelled:'لغو شد' };
+  var tPill = function(st){ return st === 'approved' ? 'done' : (st === 'cancelled' ? 'cancelled' : (st === 'submitted' ? 'in_progress' : 'open')); };
+  out += '<div style="font-weight:700;font-size:12.5px;margin:10px 0 6px">ارجاع‌های کارتابل (' + mtasks.length + ')</div>';
+  if(mtasks.length){
+    out += mtasks.map(function(t){
+      var acts = (t.actions || []).map(function(a){
+        var aPill = a.status === 'approved' ? 'done' : (a.status === 'returned' ? 'cancelled' : 'in_progress');
+        var aLbl = a.status === 'approved' ? 'تأیید' : (a.status === 'returned' ? 'برگشت' : 'در انتظار');
+        return '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:4px 7px;border:1px dashed var(--line);border-radius:7px;margin-top:4px;font-size:11.5px">' +
+          '<span style="flex:1;min-width:0">' + esc(a.date || '—') + ' — ' + esc(a.actorName || '—') + ' — ' + (Number(a.progress) || 0) + '٪' +
+            (a.note ? ' — ' + esc(a.note) : '') + '</span>' +
+          '<span class="pill ' + aPill + '">' + aLbl + '</span>' +
+          (isAdminUser() ? '<button type="button" class="mini bad" data-tad="' + esc(t.id) + '" data-ta="' + esc(a.id) + '">حذف اقدام</button>' : '') +
+          '</div>';
+      }).join('');
+      return '<div style="border:1px solid var(--line);border-radius:8px;padding:7px 9px;margin-bottom:6px">' +
+        '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">' +
+          '<b>' + esc(t.title || t.resolutionTitle || 'ارجاع') + '</b>' +
+          '<span class="pill ' + tPill(t.status) + '">' + esc(tStLabel[t.status] || t.status) + '</span>' +
+          (t.source === 'owner' ? '<span class="pill in_progress">مسئول پیگیری</span>' : '') +
+          '<span class="muted" style="font-size:11px">دبیر: ' + esc(t.creatorName || '—') + ' · گیرنده: ' + esc(t.assigneeName || '—') + '</span>' +
+          (isAdminUser() ? '<span style="margin-right:auto;display:flex;gap:6px">' +
+            '<button type="button" class="mini" data-tedit="' + esc(t.id) + '">ویرایش</button>' +
+            '<button type="button" class="mini bad" data-tdel="' + esc(t.id) + '">حذف ارجاع</button></span>' : '') +
+        '</div>' +
+        (t.description ? '<div class="muted" style="font-size:11.5px;margin-top:3px;white-space:pre-wrap">' + esc(t.description) + '</div>' : '') +
+        acts +
+      '</div>';
+    }).join('');
+  } else {
+    out += '<div class="muted">ارجاعی برای این جلسه ثبت نشده است.</div>';
+  }
+
   return '<div style="display:grid;gap:2px;padding:4px 2px 2px">' + out + '</div>';
 }
 
@@ -2030,6 +2065,39 @@ $('#meetings-table').addEventListener('click', function(e){
   var att = e.target && e.target.closest ? e.target.closest('button[data-att]') : null;
   if(att){
     adminAttachmentDownload(att.getAttribute('data-att'), att.getAttribute('data-attname'));
+    return;
+  }
+  var tdel = e.target && e.target.closest ? e.target.closest('button[data-tdel]') : null;
+  if(tdel){
+    if(!confirm('این ارجاع و همهٔ اقدام‌هایش حذف شود؟')) return;
+    api('/api/admin/tasks/' + encodeURIComponent(tdel.getAttribute('data-tdel')), { method:'DELETE' })
+      .then(function(){ return loadAll(); })
+      .catch(function(err){ alert('حذف ارجاع ناموفق بود: ' + err.message); });
+    return;
+  }
+  var tad = e.target && e.target.closest ? e.target.closest('button[data-tad]') : null;
+  if(tad){
+    if(!confirm('این اقدام حذف شود؟')) return;
+    api('/api/admin/tasks/' + encodeURIComponent(tad.getAttribute('data-tad')) + '/actions/' + encodeURIComponent(tad.getAttribute('data-ta')), { method:'DELETE' })
+      .then(function(){ return loadAll(); })
+      .catch(function(err){ alert('حذف اقدام ناموفق بود: ' + err.message); });
+    return;
+  }
+  var tedit = e.target && e.target.closest ? e.target.closest('button[data-tedit]') : null;
+  if(tedit){
+    var tid = tedit.getAttribute('data-tedit');
+    var task = null;
+    (state.tasks || []).forEach(function(t){ if(t.id === tid) task = t; });
+    if(!task) return;
+    var title = prompt('عنوان کار:', task.title || '');
+    if(title === null) return;
+    var desc = prompt('شرح کار:', task.description || '');
+    if(desc === null) return;
+    var due = prompt('مهلت (مثلاً 1405/11/01):', task.due || '');
+    if(due === null) return;
+    api('/api/admin/tasks/' + encodeURIComponent(tid), { method:'PATCH', body:{ title: title, description: desc, due: due } })
+      .then(function(){ return loadAll(); })
+      .catch(function(err){ alert('ویرایش ارجاع ناموفق بود: ' + err.message); });
     return;
   }
   var tr = e.target && e.target.closest ? e.target.closest('tr.m-row') : null;
