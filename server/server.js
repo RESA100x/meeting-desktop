@@ -69,8 +69,9 @@ const DEFAULT_CONFIG = {
   loginRateIpWindowMs: 10 * 60 * 1000,
 };
 
-/* secretary = «دبیر جلسه»: کاربر عادی است که اجازهٔ ثبت/مدیریت صورت‌جلسه دارد. */
-const ROLES = ['user', 'secretary', 'manager', 'admin'];
+/* secretary = «دبیر جلسه»: کاربر عادی است که اجازهٔ ثبت/مدیریت صورت‌جلسه دارد.
+   pr = «روابط عمومی»: اجازهٔ مدیریت ماژول اخبار و بنرهای مناسبتی را دارد. */
+const ROLES = ['user', 'secretary', 'pr', 'manager', 'admin'];
 const USERNAME_RE = /^[a-zA-Z0-9_.-]{3,32}$/;
 
 function loadConfig() {
@@ -138,7 +139,7 @@ function openDb(cfg) {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       username TEXT NOT NULL UNIQUE COLLATE NOCASE,
       display_name TEXT NOT NULL DEFAULT '',
-      role TEXT NOT NULL DEFAULT 'user' CHECK(role IN ('user','secretary','manager','admin')),
+      role TEXT NOT NULL DEFAULT 'user' CHECK(role IN ('user','secretary','pr','manager','admin')),
       password_hash TEXT NOT NULL,
       password_salt TEXT NOT NULL,
       disabled INTEGER NOT NULL DEFAULT 0,
@@ -337,6 +338,22 @@ function openDb(cfg) {
       reviewed_by INTEGER
     );
     CREATE INDEX IF NOT EXISTS idx_account_requests_status ON account_requests(status);
+    /* اخبار و رویدادها و بنرهای مناسبتی — برای اسلایدر صفحهٔ ورود و ماژول اخبار.
+       kind: news = خبر/رویداد، banner = بنر مناسبتی. بازهٔ نمایش (starts_at/ends_at) تاریخ جلالی 'YYYY/MM/DD' است. */
+    CREATE TABLE IF NOT EXISTS news (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      title TEXT NOT NULL DEFAULT '',
+      body TEXT NOT NULL DEFAULT '',
+      image TEXT NOT NULL DEFAULT '',
+      kind TEXT NOT NULL DEFAULT 'news',
+      active INTEGER NOT NULL DEFAULT 1,
+      pinned INTEGER NOT NULL DEFAULT 0,
+      starts_at TEXT NOT NULL DEFAULT '',
+      ends_at TEXT NOT NULL DEFAULT '',
+      created_by TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
   `);
   ensureColumn(db, 'people', 'unit_id', 'unit_id INTEGER');
   ensureColumn(db, 'people', 'position_id', 'position_id INTEGER');
@@ -368,13 +385,13 @@ function ensureColumn(db, table, column, ddl) {
   if (!cols.includes(column)) db.exec('ALTER TABLE ' + table + ' ADD COLUMN ' + ddl);
 }
 
-/* مهاجرت یک‌باره: محدودیت CHECK ستون role در جدول users باید نقش «secretary» (دبیر جلسه)
-   را هم بپذیرد. SQLite امکان تغییر CHECK را نمی‌دهد، پس جدول بازسازی می‌شود؛
+/* مهاجرت یک‌باره: محدودیت CHECK ستون role در جدول users باید نقش‌های «secretary» (دبیر جلسه)
+   و «pr» (روابط عمومی) را هم بپذیرد. SQLite امکان تغییر CHECK را نمی‌دهد، پس جدول بازسازی می‌شود؛
    کلیدهای خارجی موقتاً خاموش می‌شوند تا داده‌های وابسته (sessions/workspaces) پاک نشوند. */
 function migrateUsersRoleCheck(db) {
   try {
     const row = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'users'").get();
-    if (!row || !row.sql || row.sql.includes("'secretary'")) return;
+    if (!row || !row.sql || (row.sql.includes("'secretary'") && row.sql.includes("'pr'"))) return;
     db.exec('PRAGMA foreign_keys = OFF');
     db.exec('BEGIN');
     try {
@@ -383,7 +400,7 @@ function migrateUsersRoleCheck(db) {
           id INTEGER PRIMARY KEY AUTOINCREMENT,
           username TEXT NOT NULL UNIQUE COLLATE NOCASE,
           display_name TEXT NOT NULL DEFAULT '',
-          role TEXT NOT NULL DEFAULT 'user' CHECK(role IN ('user','secretary','manager','admin')),
+          role TEXT NOT NULL DEFAULT 'user' CHECK(role IN ('user','secretary','pr','manager','admin')),
           password_hash TEXT NOT NULL,
           password_salt TEXT NOT NULL,
           disabled INTEGER NOT NULL DEFAULT 0,
@@ -414,17 +431,18 @@ function migrateUsersRoleCheck(db) {
 const MODULE_ACCESS_KEY = 'module_access';
 const MODULE_ACCESS_VERSION_KEY = 'module_access_v';
 const MODULE_ACCESS_VERSION = '2';
-const ROLE_VALUES = ['user', 'secretary', 'manager', 'admin'];
+const ROLE_VALUES = ['user', 'secretary', 'pr', 'manager', 'admin'];
 /* پیش‌فرض‌ها همان چیزی است که در رجیستری برنامه هم هست؛ مدیر سیستم می‌تواند آن‌ها را ویرایش کند. */
 const MODULE_DEFAULTS = {
   /* جلسه‌ساز فقط برای مدیر سیستم، مدیرعامل و «دبیر جلسه» باز است؛ کاربران عادی فقط
      در صورت افزوده‌شدن نامشان به فهرست حساب‌های مجاز به آن دسترسی پیدا می‌کنند. */
   meeting: { title: 'جلسه‌ساز', roles: ['admin', 'manager', 'secretary'] },
-  inbox: { title: 'کارتابل', roles: ['admin', 'manager', 'user', 'secretary'] },
-  phonebook: { title: 'دفتر تلفن', roles: ['admin', 'manager', 'user', 'secretary'] },
-  tools: { title: 'ابزارها', roles: ['admin', 'manager', 'user', 'secretary'] },
+  inbox: { title: 'کارتابل', roles: ['admin', 'manager', 'user', 'secretary', 'pr'] },
+  phonebook: { title: 'دفتر تلفن', roles: ['admin', 'manager', 'user', 'secretary', 'pr'] },
+  tools: { title: 'ابزارها', roles: ['admin', 'manager', 'user', 'secretary', 'pr'] },
   hr: { title: 'منابع انسانی', roles: ['admin', 'manager'] },
-  settings: { title: 'تنظیمات', roles: ['admin', 'user', 'secretary'] },
+  settings: { title: 'تنظیمات', roles: ['admin', 'user', 'secretary', 'pr'] },
+  news: { title: 'اخبار و روابط عمومی', roles: ['admin', 'manager', 'pr'] },
   manage: { title: 'مدیریت و جمع‌بندی', roles: ['admin'], locked: true },
 };
 
@@ -458,6 +476,41 @@ function readOrgProfile(db) {
     companyTitle: typeof obj.companyTitle === 'string' ? obj.companyTitle.slice(0, 200) : '',
     companyLogo: typeof obj.companyLogo === 'string' ? obj.companyLogo : '',
   };
+}
+
+/* ---------------- اخبار و روابط عمومی ----------------
+   اخبار/رویدادها و بنرهای مناسبتی روی سرور ذخیره می‌شوند. صفحهٔ ورود (بدون ورود)
+   فقط موارد فعال را می‌بیند؛ مدیریت آن‌ها در ماژول «اخبار و روابط عمومی» است. */
+function newsRowToJson(row) {
+  return {
+    id: row.id,
+    title: row.title || '',
+    body: row.body || '',
+    image: row.image || '',
+    kind: row.kind === 'banner' ? 'banner' : 'news',
+    active: !!row.active,
+    pinned: !!row.pinned,
+    startsAt: row.starts_at || '',
+    endsAt: row.ends_at || '',
+    createdBy: row.created_by || '',
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+function normalizeNewsInput(body, prev) {
+  const src = body && typeof body === 'object' ? body : {};
+  const base = prev || {};
+  const pick = (key, fallback) => (src[key] !== undefined ? src[key] : fallback);
+  const title = String(pick('title', base.title || '') || '').trim().slice(0, 200);
+  const bodyText = String(pick('body', base.body || '') || '').trim().slice(0, 5000);
+  let image = String(pick('image', base.image || '') || '').trim();
+  if (image.length > 900000) image = '';
+  const kind = String(pick('kind', base.kind || 'news') || 'news') === 'banner' ? 'banner' : 'news';
+  const active = pick('active', base.active !== undefined ? base.active : true) ? 1 : 0;
+  const pinned = pick('pinned', base.pinned !== undefined ? base.pinned : false) ? 1 : 0;
+  const startsAt = String(pick('startsAt', base.startsAt || '') || '').trim().slice(0, 20);
+  const endsAt = String(pick('endsAt', base.endsAt || '') || '').trim().slice(0, 20);
+  return { title, body: bodyText, image, kind, active, pinned, startsAt, endsAt };
 }
 
 /* ورودی دلخواه را به یک سیاست کامل و امن تبدیل می‌کند. */
@@ -1957,6 +2010,16 @@ function makeApp(cfg, db, tlsInfo) {
       });
     }
 
+    /* اخبار عمومی برای اسلایدر صفحهٔ ورود (بدون نیاز به ورود). فقط موارد فعال. */
+    if (method === 'GET' && pathname === '/api/news/public') {
+      try {
+        const rows = db.prepare('SELECT * FROM news WHERE active = 1 ORDER BY pinned DESC, created_at DESC LIMIT 50').all();
+        return sendJson(res, 200, { news: rows.map(newsRowToJson) });
+      } catch {
+        return sendJson(res, 200, { news: [] });
+      }
+    }
+
     /* دارایی‌های پنل مدیریت: فونت‌ها + قالب چاپ مشترک (همراه سرور بسته‌بندی می‌شوند
        تا روی هر سیستمی و در همهٔ کاربران یکسان دیده شوند). */
     if (method === 'GET' && pathname.indexOf('/admin-assets/') === 0) {
@@ -2046,6 +2109,50 @@ function makeApp(cfg, db, tlsInfo) {
       const user = requireAuth(req, res);
       if (!user) return;
       return sendJson(res, 200, readOrgProfile(db));
+    }
+
+    /* ---------------- اخبار و روابط عمومی (مدیریت) ---------------- */
+    if (method === 'GET' && pathname === '/api/news') {
+      const user = requireRoleOrModule(req, res, ['admin', 'manager'], 'news');
+      if (!user) return;
+      const rows = db.prepare('SELECT * FROM news ORDER BY pinned DESC, created_at DESC LIMIT 200').all();
+      return sendJson(res, 200, { news: rows.map(newsRowToJson) });
+    }
+    if (method === 'POST' && pathname === '/api/news') {
+      const user = requireRoleOrModule(req, res, ['admin', 'manager'], 'news');
+      if (!user) return;
+      const body = await readJson(req, maxBody);
+      const n = normalizeNewsInput(body, null);
+      if (!n.title) return sendJson(res, 400, { error: 'عنوان خبر لازم است.' });
+      const ts = nowIso();
+      const info = db.prepare(`
+        INSERT INTO news (title, body, image, kind, active, pinned, starts_at, ends_at, created_by, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(n.title, n.body, n.image, n.kind, n.active, n.pinned, n.startsAt, n.endsAt, user.displayName || user.username, ts, ts);
+      const row = db.prepare('SELECT * FROM news WHERE id = ?').get(info.lastInsertRowid);
+      return sendJson(res, 201, { news: newsRowToJson(row) });
+    }
+    const newsMatch = /^\/api\/news\/(\d+)$/.exec(pathname);
+    if (newsMatch) {
+      const user = requireRoleOrModule(req, res, ['admin', 'manager'], 'news');
+      if (!user) return;
+      const row = db.prepare('SELECT * FROM news WHERE id = ?').get(Number(newsMatch[1]));
+      if (!row) return sendJson(res, 404, { error: 'خبر پیدا نشد.' });
+      if (method === 'PATCH') {
+        const body = await readJson(req, maxBody);
+        const n = normalizeNewsInput(body, newsRowToJson(row));
+        if (!n.title) return sendJson(res, 400, { error: 'عنوان خبر لازم است.' });
+        db.prepare(`
+          UPDATE news SET title = ?, body = ?, image = ?, kind = ?, active = ?, pinned = ?,
+            starts_at = ?, ends_at = ?, updated_at = ? WHERE id = ?
+        `).run(n.title, n.body, n.image, n.kind, n.active, n.pinned, n.startsAt, n.endsAt, nowIso(), row.id);
+        return sendJson(res, 200, { news: newsRowToJson(db.prepare('SELECT * FROM news WHERE id = ?').get(row.id)) });
+      }
+      if (method === 'DELETE') {
+        db.prepare('DELETE FROM news WHERE id = ?').run(row.id);
+        return sendJson(res, 200, { ok: true });
+      }
+      return sendJson(res, 405, { error: 'Method not allowed' });
     }
 
     if (method === 'POST' && pathname === '/api/me/password') {

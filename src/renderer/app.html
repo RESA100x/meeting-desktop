@@ -449,6 +449,43 @@
   .login-version{font-size:11.5px;color:var(--muted)}
   .login-update button{padding:6px 12px;font-size:12px}
   .login-foot{margin-top:16px;font-size:11.5px;color:var(--muted);line-height:1.8;border-top:1px dashed var(--line);padding-top:12px}
+  /* صفحهٔ ورود: چیدمان دوستونه — کارت ورود (راست) + اسلایدر اخبار (چپ) */
+  .login-shell{position:relative;z-index:2;display:flex;align-items:stretch;justify-content:center;gap:22px;
+    width:100%;max-width:920px;max-height:100%}
+  .login-news{flex:1 1 420px;min-width:0;max-width:480px;background:var(--card);border:1px solid var(--line);
+    border-radius:18px;box-shadow:0 24px 60px rgba(38,59,53,.12);overflow:hidden;display:flex;flex-direction:column}
+  .login-news-head{display:flex;align-items:center;gap:8px;padding:14px 18px 10px;font-size:13px;font-weight:800;color:var(--ink)}
+  .login-news-head .ln-ico{font-size:16px}
+  .login-news-stage{position:relative;flex:1;min-height:300px;overflow:hidden}
+  .login-news-slide{position:absolute;inset:0;display:flex;flex-direction:column;opacity:0;transform:translateX(14px);
+    transition:opacity .45s ease, transform .45s ease;pointer-events:none}
+  .login-news-slide.active{opacity:1;transform:none;pointer-events:auto}
+  .login-news-img{height:186px;flex:0 0 auto;background-size:cover;background-position:center;background-color:var(--card2)}
+  .login-news-body{padding:14px 18px 16px;overflow-y:auto;flex:1}
+  .login-news-kind{display:inline-block;font-size:10.5px;font-weight:700;border-radius:999px;padding:2px 10px;
+    background:var(--soft);color:var(--accent);border:1px solid var(--soft-line);margin-bottom:8px}
+  .login-news-kind.banner{background:var(--warn-soft);color:var(--warn-ink);border-color:#F0D9AE}
+  .login-news-body h3{margin:0 0 6px;font-size:15px;line-height:1.7}
+  .login-news-body p{margin:0;font-size:12.5px;color:var(--muted);line-height:2;white-space:pre-wrap}
+  .login-news-date{margin-top:10px;font-size:11px;color:var(--muted)}
+  .login-news-nav{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 14px;
+    border-top:1px solid var(--line);background:var(--card)}
+  .login-news-nav button{width:30px;height:30px;border-radius:9px;border:1px solid var(--line);background:var(--card);
+    color:var(--ink);cursor:pointer;font-size:16px;line-height:1;display:flex;align-items:center;justify-content:center}
+  .login-news-nav button:hover{background:var(--hover)}
+  .login-news-dots{display:flex;gap:6px;flex:1;justify-content:center;flex-wrap:wrap}
+  .login-news-dots i{width:7px;height:7px;border-radius:50%;background:var(--line);cursor:pointer;transition:background .2s}
+  .login-news-dots i.active{background:var(--accent);width:18px;border-radius:99px}
+  @media (max-width:860px){
+    .login-shell{flex-direction:column;max-width:460px;overflow-y:auto}
+    .login-news{order:2;max-width:100%;flex:0 0 auto}
+    .login-news-stage{min-height:200px}
+    .login-news-img{height:130px}
+  }
+  /* ماژول اخبار */
+  .news-list{display:flex;flex-direction:column;gap:10px}
+  .news-thumb{height:150px;border-radius:12px;background-size:cover;background-position:center;
+    background-color:var(--card2);border:1px solid var(--line);margin-top:10px}
   .modal-backdrop{
     position:absolute;inset:0;background:rgba(38,59,53,.32);
     display:flex;align-items:center;justify-content:center;
@@ -1328,6 +1365,20 @@
         <p class="module-soon">ابزارهای کاربردی سازمان (تبدیل تاریخ، ماشین‌حساب، …) — به‌زودی.</p>
         <button type="button" class="nav-btn" data-module-open="tools"><span class="nav-ico">🧰</span><span>مشاهدهٔ ماژول</span></button>
       </div>
+      <div id="module-menu-news" class="module-menu hidden">
+        <div class="nav-group">
+          <div class="nav-label">اخبار و روابط عمومی</div>
+          <button type="button" class="nav-btn nav-new" data-news-action="new"><span class="nav-ico">➕</span><span>خبر / بنر جدید</span></button>
+          <button type="button" class="nav-btn" data-news-filter="all"><span class="nav-ico">📰</span><span>همهٔ اخبار</span></button>
+          <button type="button" class="nav-btn" data-news-filter="news"><span class="nav-ico">📝</span><span>اخبار و رویدادها</span></button>
+          <button type="button" class="nav-btn" data-news-filter="banner"><span class="nav-ico">🎉</span><span>بنرهای مناسبتی</span></button>
+          <button type="button" class="nav-btn" data-news-action="refresh"><span class="nav-ico">🔄</span><span>به‌روزرسانی از سرور</span></button>
+        </div>
+        <div class="nav-group">
+          <div class="nav-label">راهنما</div>
+          <p class="module-soon">موارد فعال در اسلایدر صفحهٔ ورود نمایش داده می‌شوند. بنر مناسبتی برای اطلاع‌رسانی رویدادها و مناسبت‌هاست.</p>
+        </div>
+      </div>
       <div id="module-menu-settings" class="module-menu hidden">
         <div class="nav-label">تنظیمات</div>
         <button id="btn-settings" class="nav-btn" data-stab="general"><span class="nav-ico">🏢</span><span>عمومی</span></button>
@@ -1438,6 +1489,7 @@
     <div class="login-blob b3"></div>
     <div class="login-pattern" id="login-pattern"></div>
   </div>
+  <div class="login-shell">
   <div class="login-card">
     <div class="login-logo"><svg aria-hidden="true"><use href="#rezvan-mark"/></svg></div>
     <h1>ورود به رضوان</h1>
@@ -1454,7 +1506,9 @@
       <span id="login-version" class="login-version"></span>
       <button id="login-update-btn" type="button" class="ghost">🔄 بروزرسانی برنامه</button>
     </div>
-    <div class="login-foot">اطلاعات شما روی همین سیستم ذخیره می‌شود و پس از ورود، در صورت اتصال به سرور به‌صورت خودکار همگام می‌شود. نام کاربری و رمز را از مدیر سیستم دریافت کنید.</div>
+<div class="login-foot">اطلاعات شما روی همین سیستم ذخیره می‌شود و پس از ورود، در صورت اتصال به سرور به‌صورت خودکار همگام می‌شود. نام کاربری و رمز را از مدیر سیستم دریافت کنید.</div>
+  </div>
+  <div class="login-news" id="login-news" aria-live="polite"></div>
   </div>
 </div>
 
@@ -1481,7 +1535,7 @@
 var PERSIAN_MONTHS = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور',
                      'مهر','آبان','آذر','دی','بهمن','اسفند'];
 var PERSIAN_WEEKDAYS = ['ش','ی','د','س','چ','پ','ج'];
-var APP_VERSION = '2.18.0';
+var APP_VERSION = '2.19.0';
 
 /* نگه‌داشتن آخرین خطاهای رابط کاربری برای پیوست خودکار به «گزارش خطا» */
 window.__rpRecentErrors = [];
@@ -1843,6 +1897,8 @@ var MODULES = [
     desc:'دفتر تلفن مشترک سازمان — ثبت، ویرایش و جستجوی شماره‌ها و اطلاعات تماس، بدون ثبت تکراری.' },
   { id:'inbox', title:'کارتابل', icon:'📥', access:'public', implemented:true,
     desc:'کارهای ارجاع‌شده به شما و اقدام‌های در انتظار تأیید دبیر جلسه.' },
+  { id:'news', title:'اخبار', icon:'📰', access:'roles', defaultRoles:['admin','manager','pr'], implemented:true,
+    desc:'اخبار و رویدادها و بنرهای مناسبتی — نمایش در اسلایدر صفحهٔ ورود و اطلاع‌رسانی به کاربران.' },
   { id:'tools', title:'ابزارها', icon:'🧰', access:'public', implemented:false,
     desc:'ابزارهای کاربردی سازمان مانند تبدیل تاریخ، ماشین‌حساب و … — در نسخه‌های بعدی رضوان اضافه می‌شود.' },
   { id:'hr', title:'منابع انسانی', icon:'👤', access:'manager', implemented:true,
@@ -3541,7 +3597,7 @@ function updateNavUI(){
   document.body.classList.toggle('manager-mode', manager);
   /* مدیرعامل منوی مخصوص خودش را برای ماژول جلسه‌ساز می‌بیند. */
   var wantedMenu = (manager && state.module === 'meeting') ? 'mgr-meeting' : state.module;
-  ['meeting','mgr-meeting','phonebook','inbox','tools','hr','settings','manage'].forEach(function(id){
+  ['meeting','mgr-meeting','phonebook','inbox','tools','news','hr','settings','manage'].forEach(function(id){
     var m = document.getElementById('module-menu-' + id);
     if(m) m.classList.toggle('hidden', id !== wantedMenu);
   });
@@ -3644,6 +3700,7 @@ function renderModuleView(){
   var mod = currentModule();
   if(mod.id === 'phonebook'){ renderPhonebookView(viewModule); return; }
   if(mod.id === 'inbox'){ renderInboxView(viewModule); return; }
+  if(mod.id === 'news'){ renderNewsView(viewModule); return; }
   viewModule.innerHTML = '';
   viewModule.appendChild(el('div', { class:'module-hero' }, [
     el('div', { class:'mh-ico', text: mod.icon }),
@@ -3656,6 +3713,176 @@ function renderModuleView(){
         ])
       : null
   ]));
+}
+
+/* ============================================================
+   ماژول اخبار و روابط عمومی
+   ============================================================ */
+var newsState = { items: [], loaded: false, loading: false, error: '', filter: 'all' };
+function newsKindLabel(kind){ return kind === 'banner' ? 'بنر مناسبتی' : 'خبر / رویداد'; }
+function refreshNews(){
+  if(!window.electronAPI || !window.electronAPI.newsList) return Promise.resolve([]);
+  newsState.loading = true;
+  return window.electronAPI.newsList().then(function(list){
+    newsState.items = list || [];
+    newsState.loaded = true;
+    newsState.loading = false;
+    newsState.error = '';
+    return newsState.items;
+  }).catch(function(e){
+    newsState.loading = false;
+    newsState.error = errText(e);
+    throw e;
+  });
+}
+function newsAdminCard(n){
+  var card = el('div', { class:'inbox-card news-card' });
+  card.appendChild(el('div', { class:'inbox-card-head' }, [
+    el('div', { class:'inbox-card-title' }, [
+      el('b', { text: n.title || 'بدون عنوان' }),
+      el('span', { class:'pill ' + (n.kind === 'banner' ? 'late' : 'in_progress'), text: newsKindLabel(n.kind) }),
+      n.active ? el('span', { class:'pill done', text:'فعال' }) : el('span', { class:'pill cancelled', text:'غیرفعال' }),
+      n.pinned ? el('span', { class:'pill in_progress', text:'سنجاق‌شده' }) : null
+    ]),
+    el('div', { class:'inbox-card-meta', text: [
+      n.startsAt ? ('از ' + n.startsAt) : '', n.endsAt ? ('تا ' + n.endsAt) : '',
+      n.createdBy ? ('ثبت: ' + n.createdBy) : ''
+    ].filter(Boolean).join(' · ') })
+  ]));
+  if(n.image) card.appendChild(el('div', { class:'news-thumb', style:'background-image:url(' + JSON.stringify(n.image) + ')' }));
+  if(n.body) card.appendChild(el('div', { class:'inbox-task-desc', text: n.body }));
+  card.appendChild(el('div', { class:'inbox-task-actions', style:'margin-top:10px' }, [
+    el('button', { type:'button', class:'ghost', text:'ویرایش', onclick: function(){ openNewsEditor(n); } }),
+    el('button', { type:'button', class:'ghost', text:'حذف', onclick: async function(){
+      if(!(await uiConfirm('این مورد حذف شود؟', { danger:true }))) return;
+      try{
+        await window.electronAPI.newsDelete(n.id);
+        toast('حذف شد.', 'ok');
+        await refreshNews();
+        render();
+      }catch(e){ uiAlert('حذف ناموفق بود: ' + errText(e)); }
+    } })
+  ]));
+  return card;
+}
+function renderNewsView(root){
+  root.replaceChildren();
+  var online = !!(syncState.loggedIn && syncState.online);
+  root.appendChild(pageHead('اخبار و روابط عمومی', 'مدیریت اخبار، رویدادها و بنرهای مناسبتی برای نمایش در اسلایدر صفحهٔ ورود', [
+    el('button', { type:'button', class:'primary', text:'➕ خبر / بنر جدید', onclick: function(){ openNewsEditor(null); } }),
+    el('button', { type:'button', text:'🔄 به‌روزرسانی', onclick: function(){
+      refreshNews().then(function(){ render(); toast('اخبار به‌روز شد.', 'ok'); })
+        .catch(function(e){ toast('به‌روزرسانی ناموفق بود: ' + errText(e), 'bad'); });
+    } })
+  ]));
+  if(!online) root.appendChild(el('div', { class:'pb-banner', text:'برای مدیریت اخبار باید به سرور متصل باشید.' }));
+  if(newsState.error) root.appendChild(el('div', { class:'pb-banner', text:'آخرین به‌روزرسانی ناموفق بود: ' + newsState.error }));
+  if(online && !newsState.loaded && !newsState.loading){
+    refreshNews().then(function(){ render(); }).catch(function(){ render(); });
+  }
+  if(newsState.loading && !newsState.loaded){
+    root.appendChild(loadingState('در حال بارگیری اخبار…'));
+    return;
+  }
+  var items = (newsState.items || []).filter(function(n){ return newsState.filter === 'all' || n.kind === newsState.filter; });
+  if(!items.length){
+    root.appendChild(emptyState('هنوز خبر یا بنری ثبت نشده است. با دکمهٔ «خبر / بنر جدید» اولین مورد را بسازید.', '📰'));
+    return;
+  }
+  var list = el('div', { class:'news-list' });
+  items.forEach(function(n){ list.appendChild(newsAdminCard(n)); });
+  root.appendChild(list);
+}
+function openNewsEditor(n){
+  var editing = !!n;
+  var titleInput = el('input', { type:'text', value: n ? (n.title || '') : '', placeholder:'عنوان خبر یا بنر' });
+  var bodyInput = el('textarea', { placeholder:'متن خبر / توضیحات…', style:'min-height:90px' });
+  bodyInput.value = n ? (n.body || '') : '';
+  var kindSel = el('select');
+  fillSelect(kindSel, [['news','خبر / رویداد'],['banner','بنر مناسبتی']], n ? (n.kind || 'news') : 'news');
+  var activeCb = el('input', { type:'checkbox' });
+  activeCb.checked = n ? (n.active !== false) : true;
+  var pinnedCb = el('input', { type:'checkbox' });
+  pinnedCb.checked = n ? !!n.pinned : false;
+  var startInput = el('input', { type:'text', value: n ? (n.startsAt || '') : '', placeholder:'1405/10/01 (اختیاری)' });
+  var endInput = el('input', { type:'text', value: n ? (n.endsAt || '') : '', placeholder:'1405/10/30 (اختیاری)' });
+  attachDateInput(startInput);
+  attachDateInput(endInput);
+  var imageData = n ? (n.image || '') : '';
+  var imgPreview = el('div', { class:'news-thumb', style: imageData ? ('background-image:url(' + JSON.stringify(imageData) + ')') : 'display:none' });
+  var imgFile = el('input', { type:'file', accept:'image/*' });
+  var imgClear = el('button', { type:'button', class:'ghost', text:'حذف تصویر' });
+  imgFile.addEventListener('change', function(){
+    var f = imgFile.files && imgFile.files[0];
+    if(!f) return;
+    if(f.size > 700 * 1024){ uiAlert('حجم تصویر باید کمتر از ۷۰۰ کیلوبایت باشد.'); imgFile.value = ''; return; }
+    var reader = new FileReader();
+    reader.onload = function(){
+      imageData = String(reader.result || '');
+      imgPreview.style.display = '';
+      imgPreview.style.backgroundImage = 'url(' + JSON.stringify(imageData) + ')';
+    };
+    reader.readAsDataURL(f);
+  });
+  imgClear.addEventListener('click', function(){
+    imageData = '';
+    imgPreview.style.display = 'none';
+    imgPreview.style.backgroundImage = '';
+    imgFile.value = '';
+  });
+  var msg = el('div', { class:'inbox-form-msg' });
+  var saveBtn = el('button', { type:'button', class:'primary', text: editing ? 'ذخیرهٔ تغییرات' : 'ثبت خبر / بنر' });
+  saveBtn.addEventListener('click', async function(){
+    var payload = {
+      title: titleInput.value.trim(),
+      body: bodyInput.value.trim(),
+      kind: kindSel.value,
+      active: activeCb.checked,
+      pinned: pinnedCb.checked,
+      startsAt: startInput.value.trim(),
+      endsAt: endInput.value.trim(),
+      image: imageData
+    };
+    if(!payload.title){ msg.textContent = 'عنوان لازم است.'; return; }
+    saveBtn.disabled = true;
+    msg.textContent = 'در حال ذخیره…';
+    try{
+      if(editing) await window.electronAPI.newsUpdate(n.id, payload);
+      else await window.electronAPI.newsCreate(payload);
+      closeModal();
+      toast(editing ? 'تغییرات ذخیره شد.' : 'خبر / بنر ثبت شد.', 'ok');
+      await refreshNews();
+      render();
+    }catch(e){
+      msg.textContent = 'ذخیره ناموفق بود: ' + errText(e);
+      saveBtn.disabled = false;
+    }
+  });
+  modalLayer.replaceChildren(el('div', { class:'modal-backdrop' }, [el('div', { class:'modal', role:'dialog', 'aria-modal':'true' }, [
+    el('h2', { text: editing ? 'ویرایش خبر / بنر' : 'خبر / بنر جدید' }),
+    el('p', { class:'sub', text:'موارد فعال در اسلایدر صفحهٔ ورود نمایش داده می‌شوند.' }),
+    el('div', { class:'meta-grid' }, [
+      el('label', { class:'field' }, [el('span', { text:'عنوان' }), titleInput]),
+      el('label', { class:'field' }, [el('span', { text:'نوع' }), kindSel])
+    ]),
+    el('label', { class:'field', style:'margin-top:10px' }, [el('span', { text:'متن' }), bodyInput]),
+    el('div', { class:'meta-grid', style:'margin-top:10px' }, [
+      el('label', { class:'field' }, [el('span', { text:'شروع نمایش (اختیاری)' }), startInput]),
+      el('label', { class:'field' }, [el('span', { text:'پایان نمایش (اختیاری)' }), endInput])
+    ]),
+    el('div', { style:'display:flex;gap:16px;flex-wrap:wrap;margin-top:10px;align-items:center' }, [
+      el('label', { style:'display:flex;gap:6px;align-items:center;font-size:12.5px' }, [activeCb, el('span', { text:'فعال (نمایش در صفحهٔ ورود)' })]),
+      el('label', { style:'display:flex;gap:6px;align-items:center;font-size:12.5px' }, [pinnedCb, el('span', { text:'سنجاق در ابتدای اسلایدر' })])
+    ]),
+    el('div', { style:'margin-top:12px' }, [
+      el('span', { style:'font-size:12px;color:var(--muted);display:block;margin-bottom:6px', text:'تصویر (اختیاری، حداکثر ۷۰۰ کیلوبایت)' }),
+      imgPreview,
+      el('div', { style:'display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px' }, [imgFile, imgClear])
+    ]),
+    el('div', { style:'margin-top:14px;display:flex;gap:8px' }, [saveBtn, el('button', { type:'button', text:'بستن', onclick: closeModal })]),
+    msg
+  ])]));
+  modalLayer.classList.remove('hidden');
 }
 
 /* ============================================================
@@ -7287,7 +7514,7 @@ var syncTimer = null;
 var syncInFlight = false;
 
 function syncRoleLabel(role){
-  return role === 'admin' ? 'مدیر سیستم' : role === 'manager' ? 'مدیرعامل' : role === 'secretary' ? 'دبیر جلسه' : 'کاربر';
+  return role === 'admin' ? 'مدیر سیستم' : role === 'manager' ? 'مدیرعامل' : role === 'secretary' ? 'دبیر جلسه' : role === 'pr' ? 'روابط عمومی' : 'کاربر';
 }
 
 function fmtSyncDateTime(iso){
@@ -7756,10 +7983,34 @@ async function doServerLogout(){
   state.view = 'editor';
   inboxState.loaded = false; inboxState.workspaceLoaded = false; inboxState.assignableLoaded = false;
   inboxState.myTasks = []; inboxState.workspaceTasks = [];
+  newsState.loaded = false; newsState.items = [];
   resetManagerState();
   renderContacts();
   render();
   showLoginOverlay();
+}
+
+/* ---------- خروج خودکار پس از بی‌کاری ----------
+   اگر کاربر به مدت یک ساعت هیچ فعالیتی (ماوس/کیبورد/لمس/اسکرول) نداشته باشد،
+   به‌صورت خودکار از حساب خارج و به صفحهٔ ورود برمی‌گردد. */
+var IDLE_LOGOUT_MS = 60 * 60 * 1000;
+var idleLastActivity = Date.now();
+var idleTimer = null;
+function markUserActivity(){ idleLastActivity = Date.now(); }
+function startIdleWatch(){
+  if(idleTimer) return;
+  ['mousemove','mousedown','pointerdown','keydown','wheel','touchstart','scroll'].forEach(function(ev){
+    document.addEventListener(ev, markUserActivity, { passive: true, capture: true });
+  });
+  idleTimer = setInterval(function(){
+    if(!syncState.loggedIn || loginOverlayVisible()){ idleLastActivity = Date.now(); return; }
+    if(Date.now() - idleLastActivity >= IDLE_LOGOUT_MS){
+      idleLastActivity = Date.now();
+      doServerLogout().then(function(){
+        toast('به دلیل عدم فعالیت از حساب خارج شدید. لطفاً دوباره وارد شوید.', 'warn');
+      }).catch(function(){});
+    }
+  }, 30000);
 }
 
 /* دکمهٔ بروزرسانی در صفحهٔ ورود: اگر کاربر چند نسخه عقب باشد و نتواند وارد شود،
@@ -7778,6 +8029,86 @@ function refreshLoginUpdateBadge(){
       }
     }).catch(function(){});
   }catch(e){}
+}
+
+/* ---------- اسلایدر اخبار صفحهٔ ورود ---------- */
+var loginNewsState = { items: [], index: 0, timer: null, showSlide: null };
+function loginNewsVisible(n){
+  var today = formatJalali(todayJalali());
+  var s = dateKey(n.startsAt), e = dateKey(n.endsAt);
+  if(s && today < s) return false;
+  if(e && today > e) return false;
+  return true;
+}
+function restartLoginNewsTimer(){
+  if(loginNewsState.timer){ clearInterval(loginNewsState.timer); loginNewsState.timer = null; }
+  if(!loginNewsState.items || loginNewsState.items.length < 2) return;
+  loginNewsState.timer = setInterval(function(){
+    if(!loginOverlayVisible()) return;
+    if(loginNewsState.showSlide) loginNewsState.showSlide(loginNewsState.index + 1);
+  }, 6000);
+}
+function renderLoginNews(items){
+  var box = $('#login-news');
+  if(!box) return;
+  box.replaceChildren();
+  var list = (items || []).filter(loginNewsVisible);
+  if(!list.length){
+    list = [{ kind:'news', title:'به رضوان خوش آمدید', body:'سامانهٔ هوشمند مدیریت جلسات، مصوبات و پیگیری اقدامات سازمان.', image:'', startsAt:'', endsAt:'' }];
+  }
+  loginNewsState.items = list;
+  loginNewsState.index = 0;
+  var head = el('div', { class:'login-news-head' }, [el('span', { class:'ln-ico', text:'📰' }), el('span', { text:'اخبار و رویدادها' })]);
+  var stage = el('div', { class:'login-news-stage' });
+  var slides = [];
+  list.forEach(function(n, i){
+    var slide = el('div', { class:'login-news-slide' + (i === 0 ? ' active' : '') });
+    if(n.image) slide.appendChild(el('div', { class:'login-news-img', style:'background-image:url(' + JSON.stringify(n.image) + ')' }));
+    var body = el('div', { class:'login-news-body' });
+    body.appendChild(el('span', { class:'login-news-kind' + (n.kind === 'banner' ? ' banner' : ''), text: n.kind === 'banner' ? 'بنر مناسبتی' : 'خبر / رویداد' }));
+    body.appendChild(el('h3', { text: n.title || '' }));
+    if(n.body) body.appendChild(el('p', { text: n.body }));
+    var dates = [];
+    if(n.startsAt) dates.push('از ' + n.startsAt);
+    if(n.endsAt) dates.push('تا ' + n.endsAt);
+    if(dates.length) body.appendChild(el('div', { class:'login-news-date', text: dates.join(' — ') }));
+    slide.appendChild(body);
+    stage.appendChild(slide);
+    slides.push(slide);
+  });
+  var dots = el('div', { class:'login-news-dots' });
+  var dotEls = [];
+  function showLoginNewsSlide(i){
+    if(!slides.length) return;
+    loginNewsState.index = ((i % slides.length) + slides.length) % slides.length;
+    slides.forEach(function(s, k){ s.classList.toggle('active', k === loginNewsState.index); });
+    dotEls.forEach(function(d, k){ d.classList.toggle('active', k === loginNewsState.index); });
+  }
+  loginNewsState.showSlide = showLoginNewsSlide;
+  list.forEach(function(n, i){
+    var d = el('i', { class: i === 0 ? 'active' : '', title: n.title || '' });
+    d.addEventListener('click', function(){ showLoginNewsSlide(i); restartLoginNewsTimer(); });
+    dots.appendChild(d);
+    dotEls.push(d);
+  });
+  var prevBtn = el('button', { type:'button', title:'قبلی', text:'‹' });
+  var nextBtn = el('button', { type:'button', title:'بعدی', text:'›' });
+  prevBtn.addEventListener('click', function(){ showLoginNewsSlide(loginNewsState.index - 1); restartLoginNewsTimer(); });
+  nextBtn.addEventListener('click', function(){ showLoginNewsSlide(loginNewsState.index + 1); restartLoginNewsTimer(); });
+  box.appendChild(head);
+  box.appendChild(stage);
+  box.appendChild(el('div', { class:'login-news-nav' }, [prevBtn, dots, nextBtn]));
+  restartLoginNewsTimer();
+}
+function refreshLoginNews(){
+  var box = $('#login-news');
+  if(!box) return;
+  if(!window.electronAPI || !window.electronAPI.newsPublic) return;
+  var urlInput = $('#login-server');
+  var url = urlInput ? urlInput.value.trim() : '';
+  window.electronAPI.newsPublic(url || undefined).then(function(res){
+    renderLoginNews((res && res.news) || []);
+  }).catch(function(){ renderLoginNews([]); });
 }
 
 function showLoginOverlay(){
@@ -7812,6 +8143,7 @@ function showLoginOverlay(){
       focusLogin();
     }).catch(focusLogin);
   } else focusLogin();
+  refreshLoginNews();
 }
 
 function loginOverlayVisible(){
@@ -7836,6 +8168,7 @@ function focusFirstLoginField(){
 function hideLoginOverlay(){
   var ov = $('#login-overlay');
   if(ov) ov.classList.add('hidden');
+  markUserActivity();
 }
 
 function bindLoginOverlay(){
@@ -7856,6 +8189,8 @@ function bindLoginOverlay(){
   });
   $('#login-username').addEventListener('keydown', function(e){ if(e.key === 'Enter') btn.click(); });
   $('#login-password').addEventListener('keydown', function(e){ if(e.key === 'Enter') btn.click(); });
+  var srvInput = $('#login-server');
+  if(srvInput) srvInput.addEventListener('change', function(){ refreshLoginNews(); });
   var updBtn = $('#login-update-btn');
   if(updBtn) updBtn.addEventListener('click', function(){ openAppUpdateModal(); });
 }
@@ -10771,7 +11106,7 @@ function openPersonAccountModal(person){
   var msg = el('div', { style:'font-size:12px;margin-top:10px;color:var(--muted)' });
   var roleSel = el('select');
   fillSelect(roleSel, canSetRole
-    ? [['user','کاربر عادی (ورک‌اسپیس خودش)'],['secretary','دبیر جلسه (ثبت و مدیریت صورت‌جلسه)'],['manager','مدیرعامل (فقط داشبورد مدیریتی)'],['admin','مدیر سیستم']]
+? [['user','کاربر عادی (ورک‌اسپیس خودش)'],['secretary','دبیر جلسه (ثبت و مدیریت صورت‌جلسه)'],['pr','روابط عمومی (مدیریت اخبار و بنرها)'],['manager','مدیرعامل (فقط داشبورد مدیریتی)'],['admin','مدیر سیستم']]
     : [['user','کاربر عادی (ورک‌اسپیس خودش)']], person.userRole || 'user');
 
   if(hasAccount && !canSetRole){
@@ -11210,7 +11545,7 @@ function buildModuleAccessCard(){
   });
   var drafts = {};
   var list = el('div');
-  var roleLabels = [['user','کاربر عادی'],['secretary','دبیر جلسه'],['manager','مدیرعامل'],['admin','مدیر سیستم']];
+var roleLabels = [['user','کاربر عادی'],['secretary','دبیر جلسه'],['pr','روابط عمومی'],['manager','مدیرعامل'],['admin','مدیر سیستم']];
   Object.keys(policy).forEach(function(id){
     var entry = policy[id] || {};
     var m = moduleById(id);
@@ -11315,7 +11650,7 @@ function renderAdminManage(){
       (function(){
         if(syncState.user && syncState.user.role === 'admin' && syncState.user.username !== u.username){
           var roleSel = el('select', { style:'font-size:12px' });
-          fillSelect(roleSel, [['user','کاربر'],['secretary','دبیر جلسه'],['manager','مدیرعامل'],['admin','مدیر سیستم']], u.role || 'user');
+fillSelect(roleSel, [['user','کاربر'],['secretary','دبیر جلسه'],['pr','روابط عمومی'],['manager','مدیرعامل'],['admin','مدیر سیستم']], u.role || 'user');
           roleSel.onchange = async function(){
             try{
               await window.electronAPI.adminUpdateUser(u.id, { role: roleSel.value });
@@ -11374,7 +11709,7 @@ function renderAdminManage(){
     var nu = el('input', { type:'text', placeholder:'نام کاربری (لاتین)' });
     var nd = el('input', { type:'text', placeholder:'نام نمایشی' });
     var nr = el('select');
-    fillSelect(nr, [['user','کاربر'],['secretary','دبیر جلسه'],['manager','مدیرعامل'],['admin','مدیر سیستم']], 'user');
+fillSelect(nr, [['user','کاربر'],['secretary','دبیر جلسه'],['pr','روابط عمومی'],['manager','مدیرعامل'],['admin','مدیر سیستم']], 'user');
     var np = el('input', { type:'password', placeholder:'رمز عبور (حداقل ۶ کاراکتر)' });
     var nmsg = el('div', { style:'font-size:12px;margin-top:8px;color:var(--muted)' });
     var addBtn = el('button', { class:'primary', text:'ساخت کاربر', onclick: async function(){
@@ -12067,6 +12402,25 @@ async function init(){
         render();
         return;
       }
+      var newsAction = t.closest('[data-news-action]');
+      if(newsAction){
+        var na = newsAction.getAttribute('data-news-action');
+        state.module = 'news'; state.view = 'module'; persistModule();
+        render();
+        if(na === 'new') openNewsEditor(null);
+        else if(na === 'refresh'){
+          refreshNews().then(function(){ render(); toast('اخبار به‌روز شد.', 'ok'); })
+            .catch(function(e){ toast('به‌روزرسانی ناموفق بود: ' + errText(e), 'bad'); });
+        }
+        return;
+      }
+      var newsFilter = t.closest('[data-news-filter]');
+      if(newsFilter){
+        state.module = 'news'; state.view = 'module'; persistModule();
+        newsState.filter = newsFilter.getAttribute('data-news-filter');
+        render();
+        return;
+      }
       var atab = t.closest('[data-atab]');
       if(atab && canManageChart()){
         var atabKey = atab.getAttribute('data-atab');
@@ -12107,6 +12461,7 @@ async function init(){
   }catch(e){}
 
   bindLoginOverlay();
+  startIdleWatch();
 
   /* بستن پاپاور/مودال با Escape — پیش‌تر هیچ راه صفحه‌کلیدی برای بستن نبود و
      اگر کاربر متوجه نمی‌شد باید با ماوس بیرون را می‌زد. */

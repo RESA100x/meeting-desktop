@@ -1495,6 +1495,51 @@ ipcMain.handle('org-profile-set', async (_event, payload: { companyTitle: string
   return resp.data;
 });
 
+/* اخبار و روابط عمومی */
+ipcMain.handle('news-public', async (_event, payload?: { serverUrl?: string }) => {
+  const cfg = readSyncConfig();
+  const rawUrl = payload && payload.serverUrl ? String(payload.serverUrl) : (cfg.serverUrl || '');
+  let url = normalizeServerUrl(rawUrl);
+  if (!url) return { news: [] };
+  if (/^http:\/\//i.test(url) && /^https:\/\//i.test(cfg.serverUrl || '') &&
+      cfg.serverUrl.replace(/^https:\/\//i, 'http://') === url) {
+    url = cfg.serverUrl;
+  }
+  cfg.serverUrl = url;
+  writeSyncConfig(cfg);
+  try {
+    const resp = await serverRequest('GET', '/api/news/public', undefined, '', 8000);
+    if (!resp.ok) return { news: [] };
+    return resp.data || { news: [] };
+  } catch {
+    return { news: [] };
+  }
+});
+
+ipcMain.handle('news-list', async () => {
+  const resp = await serverRequest('GET', '/api/news');
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  return resp.data.news || [];
+});
+
+ipcMain.handle('news-create', async (_event, payload: any) => {
+  const resp = await serverRequest('POST', '/api/news', payload);
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  return resp.data.news;
+});
+
+ipcMain.handle('news-update', async (_event, payload: { id: number; patch: any }) => {
+  const resp = await serverRequest('PATCH', '/api/news/' + encodeURIComponent(String(payload.id)), payload.patch);
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  return resp.data.news;
+});
+
+ipcMain.handle('news-delete', async (_event, payload: { id: number }) => {
+  const resp = await serverRequest('DELETE', '/api/news/' + encodeURIComponent(String(payload.id)));
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  return { ok: true };
+});
+
 ipcMain.handle('people-refresh', async () => {
   const resp = await serverRequest('GET', '/api/people');
   if (!resp.ok) throw new Error(serverErrorText(resp));

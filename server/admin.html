@@ -406,7 +406,7 @@ var AGENDA_STATUS = [
 var ATTENDEE_STATUS = [
   ['present','حاضر'],['absent','غایب'],['excused','معذور'],['late','با تأخیر']
 ];
-var ROLE_LABELS = { admin:'مدیر سیستم', manager:'مدیرعامل', secretary:'دبیر جلسه', user:'کاربر' };
+var ROLE_LABELS = { admin:'مدیر سیستم', manager:'مدیرعامل', secretary:'دبیر جلسه', pr:'روابط عمومی', user:'کاربر' };
 var PERSIAN_MONTHS = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور',
                       'مهر','آبان','آذر','دی','بهمن','اسفند'];
 
@@ -1775,7 +1775,7 @@ function renderResolutions(){
 function roleCellHtml(u){
   if(!me || me.role !== 'admin' || Number(me.id) === Number(u.id)) return esc(ROLE_LABELS[u.role] || u.role);
   return '<select data-user-role="' + esc(u.id) + '" title="تغییر نقش کاربر" style="padding:5px 8px;border:1px solid var(--line);border-radius:8px;font-family:inherit;font-size:12px">' +
-    ['user','secretary','manager','admin'].map(function(r){
+    ['user','secretary','pr','manager','admin'].map(function(r){
       return '<option value="' + r + '"' + (u.role === r ? ' selected' : '') + '>' + esc(ROLE_LABELS[r] || r) + '</option>';
     }).join('') + '</select>';
 }
@@ -1860,7 +1860,7 @@ function renderAccountRequestsCard(){
       actions = '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:8px">' +
         '<input type="text" data-ar-username="' + r.id + '" placeholder="نام کاربری (لاتین)" dir="ltr" style="padding:6px 8px;border:1px solid var(--line);border-radius:8px;font-family:inherit;font-size:12px;width:150px">' +
         '<input type="password" data-ar-password="' + r.id + '" placeholder="رمز عبور" dir="ltr" style="padding:6px 8px;border:1px solid var(--line);border-radius:8px;font-family:inherit;font-size:12px;width:130px">' +
-        '<select data-ar-role="' + r.id + '" style="padding:6px 8px;border:1px solid var(--line);border-radius:8px;font-family:inherit;font-size:12px"><option value="user">کاربر</option><option value="secretary">دبیر جلسه</option><option value="manager">مدیرعامل</option><option value="admin">مدیر سیستم</option></select>' +
+        '<select data-ar-role="' + r.id + '" style="padding:6px 8px;border:1px solid var(--line);border-radius:8px;font-family:inherit;font-size:12px"><option value="user">کاربر</option><option value="secretary">دبیر جلسه</option><option value="pr">روابط عمومی</option><option value="manager">مدیرعامل</option><option value="admin">مدیر سیستم</option></select>' +
         '<button type="button" class="mini" data-ar-approve="' + r.id + '">ایجاد حساب</button>' +
         '<button type="button" class="mini bad" data-ar-reject="' + r.id + '">رد درخواست</button>' +
       '</div>';
