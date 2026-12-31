@@ -1128,6 +1128,39 @@
   .inbox-ws-row{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;border:1px solid var(--line);border-radius:11px;padding:9px 12px;background:var(--card)}
   .inbox-ws-main{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px}
   .inbox-ws-meta{font-size:11px;color:var(--muted)}
+  /* آرشیو و گزارش شخصی کارتابل */
+  .inbox-filters{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+  .inbox-filters input,.inbox-filters select{font-family:inherit;font-size:12px;padding:6px 9px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--ink)}
+  .inbox-filters input{flex:1;min-width:170px}
+  .inbox-archive-meta{display:flex;gap:6px 16px;flex-wrap:wrap;margin-top:8px;font-size:11.5px;color:var(--muted)}
+  .inbox-archive-meta b{color:var(--ink);font-weight:700}
+  .inbox-archive-details{margin-top:8px;border-top:1px dashed var(--line);padding-top:8px;display:flex;flex-direction:column;gap:6px}
+  .inbox-kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+  .inbox-kpi{border:1px solid var(--line);border-radius:14px;background:var(--card);padding:12px 14px}
+  .inbox-kpi .k-val{font-size:22px;font-weight:800;color:var(--ink);line-height:1.35}
+  .inbox-kpi .k-lbl{font-size:11.5px;color:var(--muted);margin-top:2px;line-height:1.7}
+  .inbox-kpi.ok .k-val{color:var(--ok-ink)}
+  .inbox-kpi.warn .k-val{color:var(--warn-ink)}
+  .inbox-kpi.bad .k-val{color:var(--bad-ink)}
+  .inbox-kpi.accent .k-val{color:var(--accent)}
+  .inbox-report-section{margin-top:16px}
+  .inbox-report-title{font-size:12.5px;font-weight:800;margin-bottom:8px}
+  .inbox-bars{display:flex;flex-direction:column;gap:8px}
+  .inbox-bar-row{display:grid;grid-template-columns:96px 1fr 46px;gap:8px;align-items:center;font-size:11.5px}
+  .inbox-bar-track{height:10px;border-radius:99px;background:var(--card2);border:1px solid var(--line);overflow:hidden}
+  .inbox-bar-fill{height:100%;background:var(--accent);border-radius:99px}
+  .inbox-bar-fill.alt{background:#7aa7c7}
+  .inbox-bar-fill.warn{background:#d9a441}
+  .inbox-bar-num{font-weight:800;color:var(--ink);direction:ltr;text-align:left}
+  .inbox-month-chart{display:flex;gap:10px;align-items:flex-end;height:132px;padding:0 2px}
+  .inbox-month-col{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;height:100%;justify-content:flex-end}
+  .inbox-month-bars{display:flex;gap:4px;align-items:flex-end;height:92px}
+  .inbox-month-bar{width:14px;border-radius:5px 5px 0 0;background:var(--accent);min-height:2px}
+  .inbox-month-bar.alt{background:#7aa7c7}
+  .inbox-month-lbl{font-size:10.5px;color:var(--muted);white-space:nowrap}
+  .inbox-legend{display:flex;gap:14px;flex-wrap:wrap;font-size:11.5px;color:var(--muted);margin-top:6px}
+  .inbox-legend i{display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--accent);margin-left:5px;vertical-align:middle}
+  .inbox-legend i.alt{background:#7aa7c7}
   .inbox-account-hint{margin-top:10px;font-size:12px;color:var(--muted);display:flex;gap:6px;align-items:center;flex-wrap:wrap}
   .inbox-account-list{max-height:300px;overflow:auto;display:flex;flex-direction:column;gap:6px;margin-top:10px}
   .inbox-account-row{display:flex;justify-content:space-between;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:7px 10px}
@@ -1448,7 +1481,7 @@
 var PERSIAN_MONTHS = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور',
                      'مهر','آبان','آذر','دی','بهمن','اسفند'];
 var PERSIAN_WEEKDAYS = ['ش','ی','د','س','چ','پ','ج'];
-var APP_VERSION = '2.16.0';
+var APP_VERSION = '2.17.0';
 
 /* نگه‌داشتن آخرین خطاهای رابط کاربری برای پیوست خودکار به «گزارش خطا» */
 window.__rpRecentErrors = [];
@@ -3637,7 +3670,10 @@ var inboxState = {
   workspaceTasks: [],
   workspaceLoaded: false,
   assignable: [],
-  assignableLoaded: false
+  assignableLoaded: false,
+  archiveDir: 'all',
+  archiveStatus: 'all',
+  archiveQ: ''
 };
 function inboxOnline(){ return !!(syncState.loggedIn && syncState.online); }
 function inboxStatusLabel(st){
@@ -4017,29 +4053,343 @@ function inboxReviewCard(task, action){
   return card;
 }
 
-function inboxWorkspaceTaskRow(task){
-  var row = el('div', { class:'inbox-ws-row' }, [
-    el('div', { class:'inbox-ws-main' }, [
+/* ---- آرشیو ارجاعات و گزارش شخصی کارتابل ---- */
+function inboxIsoDate(iso){
+  if(!iso) return '';
+  var d = new Date(iso);
+  if(isNaN(d.getTime())) return '';
+  return formatJalali(toJalaali(d.getFullYear(), d.getMonth()+1, d.getDate()));
+}
+function inboxDaysBetween(aIso, bIso){
+  if(!aIso || !bIso) return null;
+  var a = new Date(aIso).getTime(), b = new Date(bIso).getTime();
+  if(isNaN(a) || isNaN(b)) return null;
+  return Math.max(0, (b - a) / 86400000);
+}
+function fmtInboxDuration(v){
+  if(v === null || v === undefined || isNaN(v)) return '—';
+  if(v < 1) return Math.max(1, Math.round(v * 24)) + ' ساعت';
+  var r = Math.round(v * 10) / 10;
+  return (r === Math.round(r) ? String(Math.round(r)) : r.toFixed(1)) + ' روز';
+}
+function inboxTaskClosed(t){ return !!t && (t.status === 'approved' || t.status === 'cancelled'); }
+function inboxTaskActive(t){ return !!t && (t.status === 'open' || t.status === 'submitted'); }
+function inboxTaskFirstAction(t){ var a = (t && t.actions) || []; return a.length ? a[0] : null; }
+function inboxTaskApprovedAt(t){
+  var acts = (t && t.actions) || [];
+  for(var i = acts.length - 1; i >= 0; i--){
+    if(acts[i].status === 'approved' && acts[i].reviewedAt) return acts[i].reviewedAt;
+  }
+  return null;
+}
+function inboxTaskArchivedAt(t){
+  if(!t) return null;
+  if(t.status === 'approved') return inboxTaskApprovedAt(t) || t.updatedAt || null;
+  if(t.status === 'cancelled') return t.updatedAt || null;
+  return null;
+}
+function inboxTaskResponseDays(t){
+  var first = inboxTaskFirstAction(t);
+  if(!first) return null;
+  return inboxDaysBetween(t.createdAt, first.createdAt);
+}
+function inboxTaskOverdue(t){
+  if(!t || inboxTaskClosed(t)) return false;
+  var due = dateKey(t.due);
+  if(!due) return false;
+  return due < formatJalali(todayJalali());
+}
+function inboxActionStatusLabel(st){
+  return st === 'approved' ? 'تأیید شد' : (st === 'returned' ? 'برگشت خورد' : 'در انتظار تأیید');
+}
+function inboxActionStatusClass(st){
+  return st === 'approved' ? 'done' : (st === 'returned' ? 'cancelled' : 'in_progress');
+}
+function inboxArchiveItems(myTasks, wsTasks){
+  var items = [];
+  (myTasks || []).forEach(function(t){ if(inboxTaskClosed(t)) items.push({ task: t, dir: 'in' }); });
+  (wsTasks || []).forEach(function(t){ if(inboxTaskClosed(t)) items.push({ task: t, dir: 'out' }); });
+  items.sort(function(a, b){
+    var da = String(inboxTaskArchivedAt(a.task) || a.task.updatedAt || '');
+    var db = String(inboxTaskArchivedAt(b.task) || b.task.updatedAt || '');
+    return db.localeCompare(da);
+  });
+  return items;
+}
+function inboxArchiveCard(item){
+  var t = item.task;
+  var card = el('div', { class:'inbox-card' });
+  var respDays = inboxTaskResponseDays(t);
+  var archivedAt = inboxTaskArchivedAt(t);
+  var acts = t.actions || [];
+  var returned = acts.filter(function(a){ return a.status === 'returned'; }).length;
+  var approvedActs = acts.filter(function(a){ return a.status === 'approved'; }).length;
+  card.appendChild(el('div', { class:'inbox-card-head' }, [
+    el('div', { class:'inbox-card-title' }, [
+      el('b', { text: t.title || t.resolutionTitle || 'ارجاع' }),
+      el('span', { class:'pill ' + (item.dir === 'in' ? 'in_progress' : 'open'), text: item.dir === 'in' ? 'دریافتی' : 'ارسالی' }),
+      el('span', { class:'pill ' + inboxStatusClass(t.status), text: inboxStatusLabel(t.status) })
+    ]),
+    el('div', { class:'inbox-card-meta', text: [t.meetingTitle, t.meetingDate].filter(Boolean).join(' — ') })
+  ]));
+  var meta = [
+    el('span', {}, [el('span', { text:'تاریخ ارجاع: ' }), el('b', { text: inboxIsoDate(t.createdAt) || '—' })]),
+    el('span', {}, [el('span', { text: item.dir === 'in' ? 'ارجاع‌دهنده: ' : 'گیرنده: ' }),
+      el('b', { text: (item.dir === 'in' ? t.creatorName : t.assigneeName) || '—' })]),
+    archivedAt ? el('span', {}, [el('span', { text:'بسته شد: ' }), el('b', { text: inboxIsoDate(archivedAt) || '—' })]) : null,
+    el('span', {}, [el('span', { text:'زمان پاسخ: ' }), el('b', { text: fmtInboxDuration(respDays) })]),
+    el('span', {}, [el('span', { text:'اقدام‌ها: ' }), el('b', { text: String(acts.length) })]),
+    approvedActs ? el('span', {}, [el('span', { text:'تأییدشده: ' }), el('b', { text: String(approvedActs) })]) : null,
+    returned ? el('span', {}, [el('span', { text:'برگشتی: ' }), el('b', { text: String(returned) })]) : null
+  ];
+  card.appendChild(el('div', { class:'inbox-archive-meta' }, meta));
+  if(acts.length){
+    var details = el('div', { class:'inbox-archive-details', style:'display:none' });
+    acts.slice().reverse().forEach(function(a){
+      details.appendChild(el('div', { class:'inbox-action-row' }, [
+        el('div', { class:'inbox-action-head' }, [
+          el('span', { class:'inbox-hist-date', text: a.date || inboxIsoDate(a.createdAt) || '—' }),
+          el('span', { class:'inbox-hist-pct', text: clampPct(a.progress) + '٪' }),
+          el('span', { class:'inbox-hist-actor', text: a.actorName || '—' }),
+          el('span', { class:'pill ' + inboxActionStatusClass(a.status), text: inboxActionStatusLabel(a.status) })
+        ]),
+        a.note ? el('div', { class:'inbox-action-note', text: a.note }) : null,
+        a.reviewNote ? el('div', { class:'inbox-review-note', text:'↩ یادداشت دبیر: ' + a.reviewNote }) : null,
+        a.reviewedAt ? el('div', { class:'inbox-card-meta',
+          text:'بررسی‌شده در ' + inboxIsoDate(a.reviewedAt) + ' — فاصلهٔ ثبت تا بررسی: ' + fmtInboxDuration(inboxDaysBetween(a.createdAt, a.reviewedAt)) }) : null,
+        taskAttachmentList(a.attachments)
+      ]));
+    });
+    var toggle = el('button', { type:'button', class:'ghost', text:'نمایش اقدام‌ها (' + acts.length + ')',
+      onclick: function(){
+        var open = details.style.display === 'none';
+        details.style.display = open ? '' : 'none';
+        toggle.textContent = open ? 'بستن اقدام‌ها' : ('نمایش اقدام‌ها (' + acts.length + ')');
+      } });
+    card.appendChild(el('div', { style:'margin-top:8px' }, [toggle]));
+    card.appendChild(details);
+  }
+  return card;
+}
+function renderInboxArchive(box, myTasks, wsTasks){
+  var items = inboxArchiveItems(myTasks, wsTasks);
+  var qInput = el('input', { type:'text', placeholder:'جست‌وجو در عنوان، مصوبه، فرد، جلسه…', value: inboxState.archiveQ || '' });
+  var dirSel = el('select');
+  fillSelect(dirSel, [['all','همه (دریافتی و ارسالی)'],['in','دریافتی'],['out','ارسالی']], inboxState.archiveDir || 'all');
+  var stSel = el('select');
+  fillSelect(stSel, [['all','همهٔ وضعیت‌ها'],['approved','تأیید و بسته‌شده'],['cancelled','لغوشده']], inboxState.archiveStatus || 'all');
+  var summary = el('div', { class:'inbox-card-meta', style:'margin-bottom:8px' });
+  var listBox = el('div', { class:'inbox-list' });
+  function renderList(){
+    var q = String(inboxState.archiveQ || '').trim().toLowerCase();
+    var dir = inboxState.archiveDir || 'all';
+    var st = inboxState.archiveStatus || 'all';
+    var shown = items.filter(function(it){
+      var t = it.task;
+      if(dir !== 'all' && it.dir !== dir) return false;
+      if(st !== 'all' && t.status !== st) return false;
+      if(q){
+        var hay = [t.title, t.resolutionTitle, t.assigneeName, t.creatorName, t.meetingTitle, t.description].join(' ').toLowerCase();
+        if(hay.indexOf(q) === -1) return false;
+      }
+      return true;
+    });
+    var approvedCount = shown.filter(function(it){ return it.task.status === 'approved'; }).length;
+    var cancelledCount = shown.filter(function(it){ return it.task.status === 'cancelled'; }).length;
+    summary.textContent = items.length
+      ? ('آرشیو: ' + shown.length + ' مورد از ' + items.length + ' — تأییدشده: ' + approvedCount + ' · لغوشده: ' + cancelledCount)
+      : '';
+    listBox.replaceChildren();
+    if(!shown.length){
+      listBox.appendChild(emptyState(items.length ? 'موردی مطابق این فیلتر در آرشیو نیست.' : 'هنوز ارجاع بسته‌شده‌ای در آرشیو نیست.', '🗄️'));
+      return;
+    }
+    shown.forEach(function(it){ listBox.appendChild(inboxArchiveCard(it)); });
+  }
+  qInput.addEventListener('input', function(){ inboxState.archiveQ = qInput.value; renderList(); });
+  dirSel.addEventListener('change', function(){ inboxState.archiveDir = dirSel.value; renderList(); });
+  stSel.addEventListener('change', function(){ inboxState.archiveStatus = stSel.value; renderList(); });
+  box.appendChild(el('div', { class:'inbox-filters' }, [qInput, dirSel, stSel]));
+  box.appendChild(summary);
+  box.appendChild(listBox);
+  renderList();
+}
+function inboxKpi(value, label, cls){
+  return el('div', { class:'inbox-kpi' + (cls ? ' ' + cls : '') }, [
+    el('div', { class:'k-val', text: String(value) }),
+    el('div', { class:'k-lbl', text: label })
+  ]);
+}
+function inboxBarRow(label, value, max, cls){
+  var pct = max > 0 ? Math.round((value / max) * 100) : 0;
+  return el('div', { class:'inbox-bar-row' }, [
+    el('span', { text: label }),
+    el('div', { class:'inbox-bar-track' }, [el('div', { class:'inbox-bar-fill' + (cls ? ' ' + cls : ''), style:'width:' + pct + '%' })]),
+    el('span', { class:'inbox-bar-num', text: String(value) })
+  ]);
+}
+function inboxReportStats(myTasks, wsTasks){
+  var mine = myTasks || [], sent = wsTasks || [];
+  var s = {
+    mineTotal: mine.length,
+    mineOpen: mine.filter(function(t){ return t.status === 'open'; }).length,
+    mineSubmitted: mine.filter(function(t){ return t.status === 'submitted'; }).length,
+    mineApproved: mine.filter(function(t){ return t.status === 'approved'; }).length,
+    mineCancelled: mine.filter(function(t){ return t.status === 'cancelled'; }).length,
+    sentTotal: sent.length,
+    sentActive: sent.filter(inboxTaskActive).length,
+    sentApproved: sent.filter(function(t){ return t.status === 'approved'; }).length,
+    sentCancelled: sent.filter(function(t){ return t.status === 'cancelled'; }).length,
+    overdue: mine.filter(inboxTaskOverdue).length,
+    actApproved: 0, actReturned: 0, actPending: 0,
+    respDays: [], reviewDays: [], sentReviewDays: []
+  };
+  mine.forEach(function(t){
+    var d = inboxTaskResponseDays(t);
+    if(d !== null) s.respDays.push(d);
+    (t.actions || []).forEach(function(a){
+      if(a.status === 'approved') s.actApproved++;
+      else if(a.status === 'returned') s.actReturned++;
+      else s.actPending++;
+      if(a.reviewedAt){
+        var rd = inboxDaysBetween(a.createdAt, a.reviewedAt);
+        if(rd !== null) s.reviewDays.push(rd);
+      }
+    });
+  });
+  sent.forEach(function(t){
+    (t.actions || []).forEach(function(a){
+      if(a.reviewedAt){
+        var rd = inboxDaysBetween(a.createdAt, a.reviewedAt);
+        if(rd !== null) s.sentReviewDays.push(rd);
+      }
+    });
+  });
+  return s;
+}
+function inboxAvg(arr){
+  if(!arr || !arr.length) return null;
+  var sum = 0;
+  arr.forEach(function(v){ sum += v; });
+  return sum / arr.length;
+}
+function inboxMonthChart(myTasks, wsTasks){
+  var months = mgrMonthWindow(todayJalali(), 6);
+  var inCount = {}, outCount = {};
+  function keyOf(iso){
+    var d = new Date(iso);
+    if(isNaN(d.getTime())) return '';
+    var j = toJalaali(d.getFullYear(), d.getMonth()+1, d.getDate());
+    return j.jy + '/' + pad2(j.jm);
+  }
+  (myTasks || []).forEach(function(t){ var k = keyOf(t.createdAt); if(k) inCount[k] = (inCount[k] || 0) + 1; });
+  (wsTasks || []).forEach(function(t){ var k = keyOf(t.createdAt); if(k) outCount[k] = (outCount[k] || 0) + 1; });
+  var max = 1;
+  months.forEach(function(m){ max = Math.max(max, inCount[m.key] || 0, outCount[m.key] || 0); });
+  var chart = el('div', { class:'inbox-month-chart' });
+  months.forEach(function(m){
+    var a = inCount[m.key] || 0, b = outCount[m.key] || 0;
+    chart.appendChild(el('div', { class:'inbox-month-col' }, [
+      el('div', { class:'inbox-month-bars' }, [
+        el('div', { class:'inbox-month-bar', style:'height:' + Math.max(2, Math.round((a / max) * 100)) + '%', title:'دریافتی: ' + a }),
+        el('div', { class:'inbox-month-bar alt', style:'height:' + Math.max(2, Math.round((b / max) * 100)) + '%', title:'ارسالی: ' + b })
+      ]),
+      el('span', { class:'inbox-month-lbl', text: m.label })
+    ]));
+  });
+  return chart;
+}
+function renderInboxReport(box, myTasks, wsTasks){
+  var s = inboxReportStats(myTasks, wsTasks);
+  var avgResp = inboxAvg(s.respDays);
+  var avgRev = inboxAvg(s.reviewDays);
+  var avgSentRev = inboxAvg(s.sentReviewDays);
+  box.appendChild(el('div', { class:'inbox-report-section' }, [
+    el('div', { class:'inbox-report-title', text:'ارجاعات دریافتی من' }),
+    el('div', { class:'inbox-kpi-grid' }, [
+      inboxKpi(s.mineTotal, 'کل ارجاع دریافتی', 'accent'),
+      inboxKpi(s.mineOpen, 'در انتظار اقدام', 'warn'),
+      inboxKpi(s.mineSubmitted, 'در انتظار تأیید دبیر', 'warn'),
+      inboxKpi(s.mineApproved, 'تأیید و بسته‌شده', 'ok'),
+      inboxKpi(s.mineCancelled, 'لغوشده'),
+      inboxKpi(s.overdue, 'از مهلت گذشته', s.overdue ? 'bad' : '')
+    ])
+  ]));
+  box.appendChild(el('div', { class:'inbox-report-section' }, [
+    el('div', { class:'inbox-report-title', text:'زمان‌های پاسخ و تأیید' }),
+    el('div', { class:'inbox-kpi-grid' }, [
+      inboxKpi(fmtInboxDuration(avgResp), 'میانگین فاصلهٔ ارجاع تا اولین اقدام' + (s.respDays.length ? ' (' + s.respDays.length + ' مورد)' : ''), 'accent'),
+      inboxKpi(fmtInboxDuration(avgRev), 'میانگین فاصلهٔ ثبت اقدام تا تأیید دبیر' + (s.reviewDays.length ? ' (' + s.reviewDays.length + ' مورد)' : '')),
+      inboxKpi(fmtInboxDuration(avgSentRev), 'میانگین زمان بررسی اقدام‌ها در ارجاعات من' + (s.sentReviewDays.length ? ' (' + s.sentReviewDays.length + ' مورد)' : ''))
+    ])
+  ]));
+  var actTotal = s.actApproved + s.actReturned + s.actPending;
+  box.appendChild(el('div', { class:'inbox-report-section' }, [
+    el('div', { class:'inbox-report-title', text:'نتیجهٔ اقدام‌های ثبت‌شدهٔ من (' + actTotal + ')' }),
+    el('div', { class:'inbox-bars' }, [
+      inboxBarRow('تأییدشده', s.actApproved, actTotal),
+      inboxBarRow('برگشت‌خورده', s.actReturned, actTotal, 'warn'),
+      inboxBarRow('در انتظار تأیید', s.actPending, actTotal, 'alt')
+    ])
+  ]));
+  box.appendChild(el('div', { class:'inbox-report-section' }, [
+    el('div', { class:'inbox-report-title', text:'ارجاعات ارسالی من' }),
+    el('div', { class:'inbox-kpi-grid' }, [
+      inboxKpi(s.sentTotal, 'کل ارجاع ارسالی', 'accent'),
+      inboxKpi(s.sentActive, 'در جریان', 'warn'),
+      inboxKpi(s.sentApproved, 'تأیید و بسته‌شده', 'ok'),
+      inboxKpi(s.sentCancelled, 'لغوشده')
+    ])
+  ]));
+  box.appendChild(el('div', { class:'inbox-report-section' }, [
+    el('div', { class:'inbox-report-title', text:'روند ۶ ماه اخیر' }),
+    inboxMonthChart(myTasks, wsTasks),
+    el('div', { class:'inbox-legend' }, [
+      el('span', {}, [el('i'), el('span', { text:' دریافتی' })]),
+      el('span', {}, [el('i', { class:'alt' }), el('span', { text:' ارسالی' })])
+    ])
+  ]));
+}
+
+function inboxSentCard(task){
+  var card = el('div', { class:'inbox-card' });
+  var acts = task.actions || [];
+  var last = acts.length ? acts[acts.length - 1] : null;
+  card.appendChild(el('div', { class:'inbox-card-head' }, [
+    el('div', { class:'inbox-card-title' }, [
       el('b', { text: task.title || task.resolutionTitle || 'ارجاع' }),
       el('span', { class:'pill ' + inboxStatusClass(task.status), text: inboxStatusLabel(task.status) }),
-      el('span', { class:'inbox-ws-meta',
-        text: 'گیرنده: ' + (task.assigneeName || '—') + (task.due ? '  ·  مهلت: ' + task.due : '') })
-    ])
-  ]);
-  row.appendChild(el('button', { type:'button', class:'ghost', text:'لغو ارجاع', onclick: async function(){
-    if(!(await uiConfirm('این ارجاع لغو شود؟', { danger:true }))) return;
-    try{
-      await window.electronAPI.taskCancel(task.id);
-      toast('ارجاع لغو شد.', 'ok');
-      await refreshInbox();
-    }catch(e){ uiAlert('لغو ناموفق بود: ' + errText(e)); }
-  } }));
-  return row;
+      task.source === 'owner' ? el('span', { class:'pill in_progress', text:'مسئول پیگیری مصوبه' }) : null,
+      inboxTaskOverdue(task) ? el('span', { class:'pill late', text:'از مهلت گذشته' }) : null
+    ]),
+    el('div', { class:'inbox-card-meta', text: [task.meetingTitle, task.meetingDate].filter(Boolean).join(' — ') })
+  ]));
+  var meta = [
+    'گیرنده: ' + (task.assigneeName || '—'),
+    'تاریخ ارجاع: ' + (inboxIsoDate(task.createdAt) || '—'),
+    task.due ? ('مهلت: ' + task.due) : '',
+    'اقدام‌ها: ' + acts.length,
+    last ? ('آخرین اقدام: ' + (last.date || inboxIsoDate(last.createdAt) || '—') + ' — ' + (last.actorName || '—') + ' — ' + clampPct(last.progress) + '٪') : 'هنوز اقدامی ثبت نشده است'
+  ].filter(Boolean);
+  card.appendChild(el('div', { class:'inbox-task-meta', text: meta.join('  ·  ') }));
+  if(last && last.note) card.appendChild(el('div', { class:'inbox-action-note', text: last.note }));
+  if(task.description) card.appendChild(el('div', { class:'inbox-task-desc', text: task.description }));
+  card.appendChild(el('div', { class:'inbox-task-actions', style:'margin-top:10px' }, [
+    el('button', { type:'button', class:'ghost', text:'لغو ارجاع', onclick: async function(){
+      if(!(await uiConfirm('این ارجاع لغو شود؟', { danger:true }))) return;
+      try{
+        await window.electronAPI.taskCancel(task.id);
+        toast('ارجاع لغو شد.', 'ok');
+        await refreshInbox();
+      }catch(e){ uiAlert('لغو ناموفق بود: ' + errText(e)); }
+    } })
+  ]));
+  return card;
 }
 
 function renderInboxMine(box, tasks){
   if(!tasks.length){
-    box.appendChild(emptyState('هنوز کار ارجاع‌شده‌ای به شما ندارید.', '📥'));
+    box.appendChild(emptyState('کار بازی ندارید؛ موارد بسته‌شده در «آرشیو» دیده می‌شوند.', '📥'));
     return;
   }
   tasks.forEach(function(task){ box.appendChild(inboxMyTaskCard(task)); });
@@ -4055,17 +4405,21 @@ function renderInboxReview(box, tasks){
   } else {
     pending.forEach(function(item){ box.appendChild(inboxReviewCard(item.task, item.action)); });
   }
-  var active = tasks.filter(function(t){ return t.status === 'open' || t.status === 'submitted'; });
-  if(active.length){
-    box.appendChild(el('div', { class:'inbox-section-title', text:'ارجاعات فعال (' + active.length + ')' }));
-    active.forEach(function(t){ box.appendChild(inboxWorkspaceTaskRow(t)); });
+}
+
+function renderInboxSent(box, tasks){
+  var active = (tasks || []).filter(inboxTaskActive);
+  if(!active.length){
+    box.appendChild(emptyState('ارجاع فعالی ندارید؛ ارجاع‌های بسته‌شده در «آرشیو» دیده می‌شوند.', '📤'));
+    return;
   }
+  active.forEach(function(t){ box.appendChild(inboxSentCard(t)); });
 }
 
 function renderInboxView(root){
   root.replaceChildren();
   var online = inboxOnline();
-  root.appendChild(pageHead('کارتابل', 'کارهای ارجاع‌شده به شما و اقدام‌های در انتظار تأیید دبیر', [
+  root.appendChild(pageHead('کارتابل', 'کارهای ارجاع‌شده به شما، تأیید اقدام‌ها، آرشیو و گزارش شخصی', [
     el('button', { type:'button', text:'🔄 به‌روزرسانی', onclick: function(){
       refreshInbox().then(function(){ toast('کارتابل به‌روز شد.', 'ok'); })
         .catch(function(e){ toast('به‌روزرسانی ناموفق بود: ' + errText(e), 'bad'); });
@@ -4085,24 +4439,33 @@ function renderInboxView(root){
 
   var myTasks = inboxState.myTasks || [];
   var wsTasks = inboxState.workspaceTasks || [];
+  var mineActive = myTasks.filter(inboxTaskActive);
+  var sentActive = wsTasks.filter(inboxTaskActive);
   var pendingReviewCount = 0;
   wsTasks.forEach(function(t){ (t.actions || []).forEach(function(a){ if(a.status === 'pending') pendingReviewCount++; }); });
-  root.appendChild(el('div', { class:'pb-chips', style:'margin-bottom:12px' }, [
-    el('button', { type:'button', class:'pb-chip' + (inboxState.tab === 'mine' ? ' active' : ''),
-      text:'📥 کارهای من (' + myTasks.length + ')',
-      onclick: function(){ inboxState.tab = 'mine'; render(); } }),
-    el('button', { type:'button', class:'pb-chip' + (inboxState.tab === 'review' ? ' active' : ''),
-      text:'✅ تأیید اقدامات (' + pendingReviewCount + ')',
-      onclick: function(){ inboxState.tab = 'review'; render(); } })
-  ]));
+  var archiveCount = inboxArchiveItems(myTasks, wsTasks).length;
+  var tabs = [
+    ['mine', '📥 کارهای من (' + mineActive.length + ')'],
+    ['review', '✅ تأیید اقدامات (' + pendingReviewCount + ')'],
+    ['sent', '📤 ارجاعات من (' + sentActive.length + ')'],
+    ['archive', '🗄️ آرشیو (' + archiveCount + ')'],
+    ['report', '📊 گزارش من']
+  ];
+  root.appendChild(el('div', { class:'pb-chips', style:'margin-bottom:12px' }, tabs.map(function(tb){
+    return el('button', { type:'button', class:'pb-chip' + (inboxState.tab === tb[0] ? ' active' : ''), text: tb[1],
+      onclick: function(){ inboxState.tab = tb[0]; render(); } });
+  })));
   var listBox = el('div', { class:'inbox-list' });
   root.appendChild(listBox);
   if(inboxState.loading && !inboxState.loaded){
     listBox.appendChild(loadingState('در حال بارگیری کارتابل…'));
     return;
   }
-  if(inboxState.tab === 'mine') renderInboxMine(listBox, myTasks);
-  else renderInboxReview(listBox, wsTasks);
+  if(inboxState.tab === 'mine') renderInboxMine(listBox, mineActive);
+  else if(inboxState.tab === 'review') renderInboxReview(listBox, wsTasks);
+  else if(inboxState.tab === 'sent') renderInboxSent(listBox, wsTasks);
+  else if(inboxState.tab === 'archive') renderInboxArchive(listBox, myTasks, wsTasks);
+  else renderInboxReport(listBox, myTasks, wsTasks);
 }
 
 /* مودال مشترک ارجاع: هم دبیر (ارجاع مصوبه) و هم گیرندهٔ تسک (ارجاع به زیرمجموعه/دبیر). */
