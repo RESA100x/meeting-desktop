@@ -1686,3 +1686,92 @@ ipcMain.handle('admin-feedback-delete', async (_event, payload: { id: number }) 
   if (!resp.ok) throw new Error(serverErrorText(resp));
   return { ok: true };
 });
+
+/* ---------------- کارتابل و ارجاع مصوبه ---------------- */
+
+ipcMain.handle('tasks-my', async () => {
+  const resp = await serverRequest('GET', '/api/tasks/my');
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  return resp.data.tasks || [];
+});
+
+ipcMain.handle('tasks-workspace', async () => {
+  const resp = await serverRequest('GET', '/api/tasks/workspace');
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  return resp.data.tasks || [];
+});
+
+ipcMain.handle('tasks-assignable', async () => {
+  const resp = await serverRequest('GET', '/api/tasks/assignable-users');
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  return resp.data.users || [];
+});
+
+ipcMain.handle('tasks-approved', async () => {
+  const resp = await serverRequest('GET', '/api/tasks/approved');
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  return resp.data.actions || [];
+});
+
+ipcMain.handle('task-create', async (_event, payload: any) => {
+  const resp = await serverRequest('POST', '/api/tasks', payload);
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  return resp.data.task;
+});
+
+ipcMain.handle('task-action-submit', async (_event, payload: any) => {
+  const resp = await serverRequest('POST', '/api/tasks/' + encodeURIComponent(payload.taskId) + '/actions', payload);
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  return resp.data.task;
+});
+
+ipcMain.handle('task-action-review', async (_event, payload: { taskId: string; actionId: string; decision: 'approve' | 'return'; progress?: number; note?: string }) => {
+  const decision = payload.decision === 'approve' ? 'approve' : 'return';
+  const resp = await serverRequest('POST', '/api/tasks/' + encodeURIComponent(payload.taskId) + '/actions/' + encodeURIComponent(payload.actionId) + '/' + decision, {
+    progress: payload.progress,
+    note: payload.note,
+  });
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  return resp.data.task;
+});
+
+ipcMain.handle('task-cancel', async (_event, payload: { id: string }) => {
+  const resp = await serverRequest('POST', '/api/tasks/' + encodeURIComponent(payload.id) + '/cancel', {});
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  return resp.data.task;
+});
+
+ipcMain.handle('task-action-applied', async (_event, payload: { id: string }) => {
+  const resp = await serverRequest('POST', '/api/tasks/actions/' + encodeURIComponent(payload.id) + '/applied', {});
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  return { ok: true };
+});
+
+ipcMain.handle('account-request', async (_event, payload: any) => {
+  const resp = await serverRequest('POST', '/api/account-requests', payload);
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  return resp.data;
+});
+
+ipcMain.handle('admin-account-requests', async () => {
+  const resp = await serverRequest('GET', '/api/admin/account-requests');
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  return resp.data.requests || [];
+});
+
+ipcMain.handle('admin-account-request-review', async (_event, payload: { id: number; decision: 'approve' | 'reject'; username?: string; password?: string; role?: string }) => {
+  const decision = payload.decision === 'approve' ? 'approve' : 'reject';
+  const resp = await serverRequest('POST', '/api/admin/account-requests/' + payload.id + '/' + decision, {
+    username: payload.username,
+    password: payload.password,
+    role: payload.role,
+  });
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  return resp.data;
+});
+
+ipcMain.handle('admin-tasks', async () => {
+  const resp = await serverRequest('GET', '/api/admin/tasks');
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  return resp.data.tasks || [];
+});

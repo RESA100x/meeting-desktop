@@ -80,6 +80,7 @@
   /* ---------- CSS قالب (همهٔ سلکتورها با پیشوند rp- تا با رابط برنامه تداخل نکند) ---------- */
   var CSS = [
     '@page { size: A4 portrait; margin: 12mm 12mm 14mm; }',
+    '.rp-sheet, .rp-sheet * { box-sizing: border-box; }',
     '.rp-doc { background: #eef1f5; padding: 14px 10px 26px; }',
     '.rp-sheet {',
     '  width: 210mm; min-height: 297mm; margin: 0 auto; padding: 14mm 12mm 16mm;',
@@ -101,7 +102,7 @@
     '.rp-sub { margin-top: 2px; color: #666; font-size: 8.3pt; }',
     '.rp-stamp { text-align: left; color: #666; font-size: 7.6pt; line-height: 1.9; white-space: nowrap; }',
     /* متادیتا */
-    '.rp-meta { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 12px 0 10px; break-inside: avoid; }',
+    '.rp-meta { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 16px 0 10px; break-inside: avoid; }',
     '.rp-meta > div { border: 1px solid #d9d9d9; border-radius: 7px; padding: 5px 7px; }',
     '.rp-meta b { display: block; color: #666; font-size: 7.2pt; font-weight: 500; margin-bottom: 1px; }',
     '.rp-meta span { display: block; font-size: 8.8pt; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }',
@@ -159,7 +160,9 @@
     '  .rp-doc { background: #fff; padding: 0; }',
     '  .rp-toolbar { display: none !important; }',
     '  .rp-sheet { width: auto; min-height: auto; margin: 0; padding: 0; border: 0; box-shadow: none; }',
-    '  .rp-header { position: fixed; top: 0; left: 0; right: 0; margin: 0; padding: 4mm 12mm 2.5mm; background: #fff; z-index: 100; }',
+    /* سربرگ در چاپ جریان عادی دارد تا روی محتوا نیفتد؛ فاصلهٔ زیر آن هم حفظ می‌شود. */
+    '  .rp-header { position: static; margin: 0 0 5mm; padding: 0 0 3mm; }',
+    '  .rp-meta { margin-top: 0; }',
     '}',
     '@media (max-width: 900px) {',
     '  .rp-sheet { width: 100%; min-height: auto; margin: 0; padding: 12px; box-shadow: none; border: 0; }',

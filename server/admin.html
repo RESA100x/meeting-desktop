@@ -355,6 +355,18 @@
         <h2>بازخورد کاربران (خطا و پیشنهاد)</h2>
         <div id="feedback-list"></div>
       </div>
+
+      <div id="account-requests-card" class="card hidden">
+        <h2>درخواست‌های باز شدن حساب کاربری</h2>
+        <div class="muted" style="margin-bottom:10px">کاربران برای فردی که در چارت است ولی حساب کاربری ندارد درخواست ساخت حساب می‌فرستند. با تعیین نام کاربری و رمز، حساب ساخته و به فرد متصل می‌شود.</div>
+        <div id="account-requests-list"></div>
+      </div>
+
+      <div id="tasks-card" class="card hidden">
+        <h2>ارجاع مصوبات (کارتابل)</h2>
+        <div class="muted" style="margin-bottom:10px">مصوباتی که دبیران جلسه به افراد دیگر ارجاع داده‌اند و وضعیت اقدام‌های آن‌ها.</div>
+        <div id="tasks-list"></div>
+      </div>
     </section>
   </main>
 
@@ -531,7 +543,7 @@ function ownersLabelFromNames(names){
 
 var token = localStorage.getItem(TOKEN_KEY) || '';
 var me = null;
-var state = { users: [], workspaces: [], feedback: [], lastRows: [] };
+var state = { users: [], workspaces: [], feedback: [], accountRequests: [], tasks: [], lastRows: [] };
 var lastMeetingRows = [];
 var filters = { user:'', person:'', status:'', late:false, q:'' };
 var serverInfo = null;
@@ -633,11 +645,15 @@ function loadAll(){
     api('/api/admin/users'),
     api('/api/admin/workspaces'),
     api('/api/admin/feedback').catch(function(){ return { feedback: [] }; }),
-    api('/api/org-profile').catch(function(){ return null; })
+    api('/api/org-profile').catch(function(){ return null; }),
+    api('/api/admin/account-requests').catch(function(){ return { requests: [] }; }),
+    api('/api/admin/tasks').catch(function(){ return { tasks: [] }; })
   ]).then(function(res){
     state.users = res[0].users || [];
     state.workspaces = res[1].workspaces || [];
     state.feedback = (res[2] && res[2].feedback) || [];
+    state.accountRequests = (res[4] && res[4].requests) || [];
+    state.tasks = (res[5] && res[5].tasks) || [];
     if(res[3]){
       companyProfile = {
         companyTitle: res[3].companyTitle || '',
@@ -1755,6 +1771,68 @@ function renderFeedbackCard(){
   }).join('');
 }
 
+/* ---- درخواست‌های باز شدن حساب کاربری ---- */
+function renderAccountRequestsCard(){
+  var card = $('#account-requests-card');
+  if(!card) return;
+  if(!me || (me.role !== 'admin' && me.role !== 'manager')){ card.classList.add('hidden'); return; }
+  card.classList.remove('hidden');
+  var box = $('#account-requests-list');
+  var list = state.accountRequests || [];
+  if(!list.length){ box.innerHTML = '<div class="empty">درخواستی ثبت نشده است.</div>'; return; }
+  var isAdmin = me.role === 'admin';
+  var stLabel = { pending:'در انتظار بررسی', approved:'تأیید شد', rejected:'رد شد' };
+  box.innerHTML = list.map(function(r){
+    var actions = '';
+    if(isAdmin && r.status === 'pending'){
+      actions = '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:8px">' +
+        '<input type="text" data-ar-username="' + r.id + '" placeholder="نام کاربری (لاتین)" dir="ltr" style="padding:6px 8px;border:1px solid var(--line);border-radius:8px;font-family:inherit;font-size:12px;width:150px">' +
+        '<input type="password" data-ar-password="' + r.id + '" placeholder="رمز عبور" dir="ltr" style="padding:6px 8px;border:1px solid var(--line);border-radius:8px;font-family:inherit;font-size:12px;width:130px">' +
+        '<select data-ar-role="' + r.id + '" style="padding:6px 8px;border:1px solid var(--line);border-radius:8px;font-family:inherit;font-size:12px"><option value="user">کاربر</option><option value="manager">مدیرعامل</option><option value="admin">مدیر سیستم</option></select>' +
+        '<button type="button" class="mini" data-ar-approve="' + r.id + '">ایجاد حساب</button>' +
+        '<button type="button" class="mini bad" data-ar-reject="' + r.id + '">رد درخواست</button>' +
+      '</div>';
+    }
+    return '<div style="border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px;background:#fbfcff">' +
+      '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:4px">' +
+        '<b>' + esc(r.person_name || '—') + '</b>' +
+        '<span class="pill ' + (r.status === 'approved' ? 'done' : (r.status === 'rejected' ? 'cancelled' : 'open')) + '">' + esc(stLabel[r.status] || r.status) + '</span>' +
+        '<span class="muted" style="font-size:11px;margin-right:auto">درخواست‌کننده: ' + esc(r.requested_by_name || '—') + ' — ' + esc(fmtDateTime(r.created_at)) + '</span>' +
+      '</div>' +
+      (r.note ? '<div style="font-size:12px">' + esc(r.note) + '</div>' : '') +
+      actions +
+    '</div>';
+  }).join('');
+}
+
+/* ---- ارجاع مصوبات (کارتابل) ---- */
+function renderTasksCard(){
+  var card = $('#tasks-card');
+  if(!card) return;
+  if(!me || (me.role !== 'admin' && me.role !== 'manager')){ card.classList.add('hidden'); return; }
+  card.classList.remove('hidden');
+  var box = $('#tasks-list');
+  var list = state.tasks || [];
+  if(!list.length){ box.innerHTML = '<div class="empty">ارجاعی ثبت نشده است.</div>'; return; }
+  var stLabel = { open:'در انتظار اقدام', submitted:'در انتظار تأیید دبیر', approved:'تأیید شد', cancelled:'لغو شد' };
+  box.innerHTML = list.slice(0, 100).map(function(t){
+    var pending = (t.actions || []).filter(function(a){ return a.status === 'pending'; }).length;
+    return '<div style="border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px;background:#fbfcff">' +
+      '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">' +
+        '<b>' + esc(t.title || t.resolution_title || 'ارجاع') + '</b>' +
+        '<span class="pill ' + (t.status === 'approved' ? 'done' : (t.status === 'cancelled' ? 'cancelled' : (t.status === 'submitted' ? 'in_progress' : 'open'))) + '">' + esc(stLabel[t.status] || t.status) + '</span>' +
+        (pending ? '<span class="pill in_progress">' + pending + ' اقدام در انتظار تأیید</span>' : '') +
+        '<span class="muted" style="font-size:11px;margin-right:auto">' + esc(fmtDateTime(t.created_at)) + '</span>' +
+      '</div>' +
+      '<div class="muted" style="font-size:11.5px;margin-top:4px">' +
+        'دبیر: ' + esc(t.creator_name || '—') + ' · گیرنده: ' + esc(t.assignee_name || '—') +
+        (t.due ? ' · مهلت: ' + esc(t.due) : '') +
+        (t.meeting_title ? ' · جلسه: ' + esc(t.meeting_title) : '') +
+      '</div>' +
+    '</div>';
+  }).join('');
+}
+
 function renderAll(){
   renderResolutions();
   renderMeetings();
@@ -1762,6 +1840,8 @@ function renderAll(){
   renderDashboard();
   renderCompanyCard();
   renderFeedbackCard();
+  renderAccountRequestsCard();
+  renderTasksCard();
 }
 
 /* ---- events ---- */
@@ -1981,6 +2061,32 @@ $('#feedback-list').addEventListener('click', function(e){
     api('/api/admin/feedback/' + Number(del.getAttribute('data-fb-del')), { method:'DELETE' })
       .then(function(){ return loadAll(); })
       .catch(function(err){ alert('حذف ناموفق بود: ' + err.message); });
+  }
+});
+
+$('#account-requests-list').addEventListener('click', function(e){
+  var ap = e.target && e.target.closest ? e.target.closest('button[data-ar-approve]') : null;
+  if(ap){
+    var id = Number(ap.getAttribute('data-ar-approve'));
+    var u = document.querySelector('input[data-ar-username="' + id + '"]');
+    var p = document.querySelector('input[data-ar-password="' + id + '"]');
+    var r = document.querySelector('select[data-ar-role="' + id + '"]');
+    if(!u || !u.value.trim() || !p || !p.value){ alert('نام کاربری و رمز عبور را وارد کنید.'); return; }
+    ap.disabled = true;
+    api('/api/admin/account-requests/' + id + '/approve', { method:'POST', body:{
+      username: u.value.trim(), password: p.value, role: r ? r.value : 'user'
+    } }).then(function(){ return loadAll(); }).catch(function(err){
+      ap.disabled = false;
+      alert('ایجاد حساب ناموفق بود: ' + err.message);
+    });
+    return;
+  }
+  var rj = e.target && e.target.closest ? e.target.closest('button[data-ar-reject]') : null;
+  if(rj){
+    if(!confirm('این درخواست رد شود؟')) return;
+    api('/api/admin/account-requests/' + Number(rj.getAttribute('data-ar-reject')) + '/reject', { method:'POST', body:{} })
+      .then(function(){ return loadAll(); })
+      .catch(function(err){ alert('رد درخواست ناموفق بود: ' + err.message); });
   }
 });
 

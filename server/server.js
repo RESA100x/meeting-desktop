@@ -270,6 +270,64 @@ function openDb(cfg) {
     );
     CREATE INDEX IF NOT EXISTS idx_attachments_user ON attachments(user_id);
     CREATE INDEX IF NOT EXISTS idx_attachments_meeting ON attachments(meeting_id);
+    /* ارجاع مصوبه به فرد دیگر (کارتابل): هر ارجاع یک «تسک» است که به مصوبهٔ
+       داخل ورک‌اسپیس دبیر اشاره می‌کند؛ اقدام‌های ارسالی فرد در task_actions
+       ثبت و پس از تأیید دبیر، در تاریخچهٔ همان مصوبه اعمال می‌شوند. */
+    CREATE TABLE IF NOT EXISTS tasks (
+      id TEXT PRIMARY KEY,
+      workspace_user_id INTEGER NOT NULL,
+      meeting_id TEXT NOT NULL,
+      resolution_id TEXT NOT NULL,
+      resolution_title TEXT NOT NULL DEFAULT '',
+      meeting_title TEXT NOT NULL DEFAULT '',
+      meeting_date TEXT NOT NULL DEFAULT '',
+      assigned_to_user_id INTEGER,
+      assignee_name TEXT NOT NULL DEFAULT '',
+      created_by_user_id INTEGER NOT NULL,
+      creator_name TEXT NOT NULL DEFAULT '',
+      title TEXT NOT NULL DEFAULT '',
+      description TEXT NOT NULL DEFAULT '',
+      due TEXT NOT NULL DEFAULT '',
+      progress_from INTEGER NOT NULL DEFAULT 0,
+      progress_to INTEGER NOT NULL DEFAULT 100,
+      status TEXT NOT NULL DEFAULT 'open',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_tasks_assignee ON tasks(assigned_to_user_id);
+    CREATE INDEX IF NOT EXISTS idx_tasks_workspace ON tasks(workspace_user_id);
+    CREATE TABLE IF NOT EXISTS task_actions (
+      id TEXT PRIMARY KEY,
+      task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+      actor_user_id INTEGER,
+      actor_name TEXT NOT NULL DEFAULT '',
+      date TEXT NOT NULL DEFAULT '',
+      progress INTEGER NOT NULL DEFAULT 0,
+      note TEXT NOT NULL DEFAULT '',
+      attachments TEXT NOT NULL DEFAULT '[]',
+      status TEXT NOT NULL DEFAULT 'pending',
+      review_note TEXT NOT NULL DEFAULT '',
+      reviewed_by_user_id INTEGER,
+      reviewed_by_name TEXT NOT NULL DEFAULT '',
+      reviewed_at TEXT,
+      applied_at TEXT,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_task_actions_task ON task_actions(task_id);
+    /* درخواست ساخت حساب کاربری برای فردی که در چارت است ولی حساب ندارد */
+    CREATE TABLE IF NOT EXISTS account_requests (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      person_id INTEGER,
+      person_name TEXT NOT NULL DEFAULT '',
+      requested_by INTEGER,
+      requested_by_name TEXT NOT NULL DEFAULT '',
+      note TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'pending',
+      created_at TEXT NOT NULL,
+      reviewed_at TEXT,
+      reviewed_by INTEGER
+    );
+    CREATE INDEX IF NOT EXISTS idx_account_requests_status ON account_requests(status);
   `);
   ensureColumn(db, 'people', 'unit_id', 'unit_id INTEGER');
   ensureColumn(db, 'people', 'position_id', 'position_id INTEGER');
@@ -304,6 +362,7 @@ const ROLE_VALUES = ['user', 'manager', 'admin'];
 /* پیش‌فرض‌ها همان چیزی است که در رجیستری برنامه هم هست؛ مدیر سیستم می‌تواند آن‌ها را ویرایش کند. */
 const MODULE_DEFAULTS = {
   meeting: { title: 'جلسه‌ساز', roles: ['admin', 'manager', 'user'] },
+  inbox: { title: 'کارتابل', roles: ['admin', 'manager', 'user'] },
   phonebook: { title: 'دفتر تلفن', roles: ['admin', 'manager', 'user'] },
   tools: { title: 'ابزارها', roles: ['admin', 'manager', 'user'] },
   hr: { title: 'منابع انسانی', roles: ['admin', 'manager'] },
@@ -1300,6 +1359,96 @@ function makeApp(cfg, db, tlsInfo) {
     return null;
   }
 
+  /* ---------------- کارتابل و ارجاع مصوبه ----------------
+     هر ارجاع (task) به یک مصوبهٔ داخل ورک‌اسپیس دبیر اشاره می‌کند. فرد مسئول
+     اقدام‌هایش را ثبت می‌کند، دبیر (صاحب ورک‌اسپیس) تأیید یا برگشت می‌زند و
+     اقدام تأییدشده در تاریخچهٔ همان مصوبه اعمال می‌شود. */
+  function parseJsonArray(text) {
+    try {
+      const v = JSON.parse(text || '[]');
+      return Array.isArray(v) ? v : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function resolutionContext(db, task) {
+    try {
+      const row = db.prepare('SELECT payload FROM workspaces WHERE user_id = ?').get(task.workspace_user_id);
+      if (!row) return null;
+      const data = JSON.parse(row.payload);
+      const m = (data.meetings || []).find((x) => x && x.id === task.meeting_id);
+      if (!m) return null;
+      const r = (m.resolutions || []).find((x) => x && x.id === task.resolution_id);
+      if (!r) return null;
+      const owners = (Array.isArray(r.owners) && r.owners.length
+        ? r.owners.map((o) => (typeof o === 'string' ? o : (o && o.name) || ''))
+        : (r.owner ? [r.owner] : [])).filter(Boolean);
+      return {
+        resolution: {
+          title: r.title || '',
+          note: r.note || '',
+          owners,
+          due: r.due || '',
+          status: r.status || 'open',
+          progress: Number(r.progress) || 0,
+        },
+        history: (r.history || []).map((h) => ({
+          date: h.date || '',
+          actor: h.actor || '',
+          progress: Number(h.progress) || 0,
+          note: h.note || '',
+        })),
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  function taskWithDetails(db, t) {
+    const actions = db.prepare('SELECT * FROM task_actions WHERE task_id = ? ORDER BY created_at ASC').all(t.id)
+      .map((a) => ({
+        id: a.id,
+        actorName: a.actor_name,
+        actorUserId: a.actor_user_id,
+        date: a.date,
+        progress: a.progress,
+        note: a.note,
+        attachments: parseJsonArray(a.attachments),
+        status: a.status,
+        reviewNote: a.review_note,
+        reviewedByName: a.reviewed_by_name,
+        reviewedAt: a.reviewed_at,
+        appliedAt: a.applied_at,
+        createdAt: a.created_at,
+      }));
+    const ctx = resolutionContext(db, t);
+    return {
+      id: t.id,
+      workspaceUserId: t.workspace_user_id,
+      meetingId: t.meeting_id,
+      resolutionId: t.resolution_id,
+      resolutionTitle: t.resolution_title,
+      meetingTitle: t.meeting_title,
+      meetingDate: t.meeting_date,
+      assignedToUserId: t.assigned_to_user_id,
+      assigneeName: t.assignee_name,
+      createdByUserId: t.created_by_user_id,
+      creatorName: t.creator_name,
+      title: t.title,
+      description: t.description,
+      due: t.due,
+      progressFrom: t.progress_from,
+      progressTo: t.progress_to,
+      status: t.status,
+      createdAt: t.created_at,
+      updatedAt: t.updated_at,
+      actions,
+      resolution: ctx ? ctx.resolution : null,
+      resolutionHistory: ctx ? ctx.history : [],
+    };
+  }
+
   /* فیلدهای صورت‌جلسه که مدیر سیستم می‌تواند مستقیماً ویرایش کند. */
   const ADMIN_MEETING_FIELDS = [
     'title', 'number', 'date', 'startTime', 'endTime', 'location', 'secretary',
@@ -1641,6 +1790,277 @@ function makeApp(cfg, db, tlsInfo) {
         return sendJson(res, 200, { revision: next, updatedAt, merged: mergedByServer });
       }
       return sendJson(res, 405, { error: 'Method not allowed' });
+    }
+
+    /* ---------------- کارتابل و ارجاع مصوبه ---------------- */
+
+    if (method === 'GET' && pathname === '/api/tasks/my') {
+      const user = requireAuth(req, res);
+      if (!user) return;
+      const rows = db.prepare('SELECT * FROM tasks WHERE assigned_to_user_id = ? ORDER BY created_at DESC').all(user.id);
+      return sendJson(res, 200, { tasks: rows.map((t) => taskWithDetails(db, t)) });
+    }
+
+    if (method === 'GET' && pathname === '/api/tasks/workspace') {
+      const user = requireAuth(req, res);
+      if (!user) return;
+      const rows = db.prepare('SELECT * FROM tasks WHERE workspace_user_id = ? ORDER BY created_at DESC').all(user.id);
+      return sendJson(res, 200, { tasks: rows.map((t) => taskWithDetails(db, t)) });
+    }
+
+    if (method === 'GET' && pathname === '/api/tasks/assignable-users') {
+      const user = requireAuth(req, res);
+      if (!user) return;
+      const rows = db.prepare('SELECT id, username, display_name, role FROM users WHERE disabled = 0 ORDER BY display_name').all();
+      const people = db.prepare('SELECT id, user_id FROM people WHERE user_id IS NOT NULL').all();
+      const personByUser = {};
+      people.forEach((p) => { personByUser[p.user_id] = p.id; });
+      return sendJson(res, 200, {
+        users: rows.map((u) => ({
+          id: u.id,
+          username: u.username,
+          displayName: u.display_name || u.username,
+          role: u.role,
+          personId: personByUser[u.id] || null,
+        })),
+      });
+    }
+
+    if (method === 'GET' && pathname === '/api/tasks/approved') {
+      const user = requireAuth(req, res);
+      if (!user) return;
+      const rows = db.prepare(`
+        SELECT a.*, t.meeting_id, t.resolution_id, t.workspace_user_id
+        FROM task_actions a JOIN tasks t ON t.id = a.task_id
+        WHERE t.workspace_user_id = ? AND a.status = 'approved' AND a.applied_at IS NULL
+        ORDER BY a.reviewed_at ASC
+      `).all(user.id);
+      const people = db.prepare('SELECT id, user_id FROM people WHERE user_id IS NOT NULL').all();
+      const personByUser = {};
+      people.forEach((p) => { personByUser[p.user_id] = p.id; });
+      return sendJson(res, 200, {
+        actions: rows.map((a) => ({
+          actionId: a.id,
+          taskId: a.task_id,
+          meetingId: a.meeting_id,
+          resolutionId: a.resolution_id,
+          actorName: a.actor_name,
+          actorUserId: a.actor_user_id,
+          actorPersonId: personByUser[a.actor_user_id] || null,
+          date: a.date,
+          progress: a.progress,
+          note: a.note,
+          attachments: parseJsonArray(a.attachments),
+          reviewedAt: a.reviewed_at,
+        })),
+      });
+    }
+
+    if (method === 'POST' && pathname === '/api/tasks') {
+      const user = requireAuth(req, res);
+      if (!user) return;
+      const body = await readJson(req, maxBody);
+      const meetingId = String(body.meetingId || '').trim().slice(0, 120);
+      const resolutionId = String(body.resolutionId || '').trim().slice(0, 120);
+      if (!meetingId || !resolutionId) return sendJson(res, 400, { error: 'مصوبه مشخص نیست.' });
+      const assignedTo = Number(body.assignedToUserId);
+      const target = db.prepare('SELECT * FROM users WHERE id = ? AND disabled = 0').get(assignedTo);
+      if (!target) return sendJson(res, 400, { error: 'فرد مسئول اقدام پیدا نشد یا حساب او غیرفعال است.' });
+      if (target.id === user.id) return sendJson(res, 400, { error: 'ارجاع به خودتان لازم نیست؛ اقدام را مستقیم ثبت کنید.' });
+      /* فقط صاحب صورت‌جلسه (دبیر) می‌تواند مصوبهٔ خودش را ارجاع دهد. */
+      const wsRow = db.prepare('SELECT payload FROM workspaces WHERE user_id = ?').get(user.id);
+      let found = null;
+      try {
+        if (wsRow) {
+          const data = JSON.parse(wsRow.payload);
+          const m = (data.meetings || []).find((x) => x && x.id === meetingId);
+          const r = m && (m.resolutions || []).find((x) => x && x.id === resolutionId);
+          if (m && r) found = { meeting: m, resolution: r };
+        }
+      } catch { found = null; }
+      if (!found) return sendJson(res, 404, { error: 'مصوبه در صورت‌جلسه‌های شما پیدا نشد.' });
+      const progressFrom = Math.max(0, Math.min(100, Math.round(Number(body.progressFrom) || 0)));
+      const progressTo = Math.max(progressFrom, Math.min(100, Math.round(Number(body.progressTo) || 100)));
+      const id = 'tsk-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+      const ts = nowIso();
+      db.prepare(`
+        INSERT INTO tasks (id, workspace_user_id, meeting_id, resolution_id, resolution_title, meeting_title,
+          meeting_date, assigned_to_user_id, assignee_name, created_by_user_id, creator_name, title, description,
+          due, progress_from, progress_to, status, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?)
+      `).run(
+        id, user.id, meetingId, resolutionId,
+        String(found.resolution.title || body.resolutionTitle || '').slice(0, 300),
+        String(found.meeting.title || body.meetingTitle || '').slice(0, 300),
+        String(found.meeting.date || body.meetingDate || '').slice(0, 30),
+        target.id, target.display_name || target.username,
+        user.id, user.display_name || user.username,
+        String(body.title || '').trim().slice(0, 300),
+        String(body.description || '').trim().slice(0, 3000),
+        String(body.due || '').trim().slice(0, 30),
+        progressFrom, progressTo, ts, ts
+      );
+      return sendJson(res, 201, { task: taskWithDetails(db, db.prepare('SELECT * FROM tasks WHERE id = ?').get(id)) });
+    }
+
+    const taskActionMatch = /^\/api\/tasks\/([A-Za-z0-9_-]+)\/actions$/.exec(pathname);
+    if (taskActionMatch && method === 'POST') {
+      const user = requireAuth(req, res);
+      if (!user) return;
+      const task = db.prepare('SELECT * FROM tasks WHERE id = ?').get(taskActionMatch[1]);
+      if (!task) return sendJson(res, 404, { error: 'تسک پیدا نشد.' });
+      if (task.assigned_to_user_id !== user.id) return sendJson(res, 403, { error: 'این تسک به حساب شما ارجاع نشده است.' });
+      if (task.status === 'cancelled') return sendJson(res, 409, { error: 'این ارجاع لغو شده است.' });
+      if (task.status === 'approved') return sendJson(res, 409, { error: 'این ارجاع قبلاً تأیید و بسته شده است.' });
+      const body = await readJson(req, maxBody);
+      const note = String(body.note || '').trim().slice(0, 2000);
+      if (!note) return sendJson(res, 400, { error: 'شرح اقدام لازم است.' });
+      const progress = Math.max(0, Math.min(100, Math.round(Number(body.progress) || 0)));
+      const date = String(body.date || '').trim().slice(0, 20);
+      let attachments = [];
+      if (Array.isArray(body.attachments)) {
+        attachments = body.attachments.slice(0, 20).map((a) => ({
+          id: String((a && a.id) || ''),
+          name: String((a && a.name) || ''),
+          size: Number(a && a.size) || 0,
+          mime: String((a && a.mime) || ''),
+        })).filter((a) => a.id);
+      }
+      const id = 'tac-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+      const ts = nowIso();
+      db.prepare(`
+        INSERT INTO task_actions (id, task_id, actor_user_id, actor_name, date, progress, note, attachments, status, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)
+      `).run(id, task.id, user.id, user.display_name || user.username, date, progress, note, JSON.stringify(attachments), ts);
+      db.prepare("UPDATE tasks SET status = 'submitted', updated_at = ? WHERE id = ?").run(ts, task.id);
+      return sendJson(res, 201, { task: taskWithDetails(db, db.prepare('SELECT * FROM tasks WHERE id = ?').get(task.id)) });
+    }
+
+    const taskReviewMatch = /^\/api\/tasks\/([A-Za-z0-9_-]+)\/actions\/([A-Za-z0-9_-]+)\/(approve|return)$/.exec(pathname);
+    if (taskReviewMatch && method === 'POST') {
+      const user = requireAuth(req, res);
+      if (!user) return;
+      const task = db.prepare('SELECT * FROM tasks WHERE id = ?').get(taskReviewMatch[1]);
+      if (!task) return sendJson(res, 404, { error: 'تسک پیدا نشد.' });
+      if (task.workspace_user_id !== user.id) {
+        return sendJson(res, 403, { error: 'تأیید اقدام فقط توسط دبیر/صاحب صورت‌جلسه انجام می‌شود.' });
+      }
+      const action = db.prepare('SELECT * FROM task_actions WHERE id = ? AND task_id = ?').get(taskReviewMatch[2], task.id);
+      if (!action) return sendJson(res, 404, { error: 'اقدام پیدا نشد.' });
+      if (action.status !== 'pending') return sendJson(res, 409, { error: 'این اقدام قبلاً بررسی شده است.' });
+      const body = await readJson(req, maxBody);
+      const ts = nowIso();
+      const reviewer = user.display_name || user.username;
+      if (taskReviewMatch[3] === 'approve') {
+        let progress = action.progress;
+        if (body.progress !== undefined && body.progress !== null && body.progress !== '') {
+          progress = Math.max(0, Math.min(100, Math.round(Number(body.progress) || 0)));
+        }
+        db.prepare("UPDATE task_actions SET status = 'approved', progress = ?, reviewed_by_user_id = ?, reviewed_by_name = ?, reviewed_at = ? WHERE id = ?")
+          .run(progress, user.id, reviewer, ts, action.id);
+        db.prepare("UPDATE tasks SET status = 'approved', updated_at = ? WHERE id = ?").run(ts, task.id);
+      } else {
+        const note = String(body.note || '').trim().slice(0, 1000);
+        db.prepare("UPDATE task_actions SET status = 'returned', review_note = ?, reviewed_by_user_id = ?, reviewed_by_name = ?, reviewed_at = ? WHERE id = ?")
+          .run(note, user.id, reviewer, ts, action.id);
+        db.prepare("UPDATE tasks SET status = 'open', updated_at = ? WHERE id = ?").run(ts, task.id);
+      }
+      return sendJson(res, 200, { task: taskWithDetails(db, db.prepare('SELECT * FROM tasks WHERE id = ?').get(task.id)) });
+    }
+
+    const taskCancelMatch = /^\/api\/tasks\/([A-Za-z0-9_-]+)\/cancel$/.exec(pathname);
+    if (taskCancelMatch && method === 'POST') {
+      const user = requireAuth(req, res);
+      if (!user) return;
+      const task = db.prepare('SELECT * FROM tasks WHERE id = ?').get(taskCancelMatch[1]);
+      if (!task) return sendJson(res, 404, { error: 'تسک پیدا نشد.' });
+      if (task.workspace_user_id !== user.id) return sendJson(res, 403, { error: 'لغو ارجاع فقط توسط دبیر/صاحب صورت‌جلسه انجام می‌شود.' });
+      db.prepare("UPDATE tasks SET status = 'cancelled', updated_at = ? WHERE id = ?").run(nowIso(), task.id);
+      return sendJson(res, 200, { task: taskWithDetails(db, db.prepare('SELECT * FROM tasks WHERE id = ?').get(task.id)) });
+    }
+
+    const taskAppliedMatch = /^\/api\/tasks\/actions\/([A-Za-z0-9_-]+)\/applied$/.exec(pathname);
+    if (taskAppliedMatch && method === 'POST') {
+      const user = requireAuth(req, res);
+      if (!user) return;
+      const action = db.prepare(`
+        SELECT a.id, t.workspace_user_id FROM task_actions a JOIN tasks t ON t.id = a.task_id WHERE a.id = ?
+      `).get(taskAppliedMatch[1]);
+      if (!action) return sendJson(res, 404, { error: 'اقدام پیدا نشد.' });
+      if (action.workspace_user_id !== user.id) return sendJson(res, 403, { error: 'دسترسی مجاز نیست.' });
+      db.prepare('UPDATE task_actions SET applied_at = ? WHERE id = ?').run(nowIso(), action.id);
+      return sendJson(res, 200, { ok: true });
+    }
+
+    /* ---------------- درخواست ساخت حساب کاربری ---------------- */
+
+    if (method === 'POST' && pathname === '/api/account-requests') {
+      const user = requireAuth(req, res);
+      if (!user) return;
+      const body = await readJson(req, maxBody);
+      let person = null;
+      if (body.personId) person = db.prepare('SELECT * FROM people WHERE id = ?').get(Number(body.personId));
+      if (!person && body.personName) person = findPersonByName(db, String(body.personName));
+      if (!person) return sendJson(res, 400, { error: 'فرد در چارت افراد پیدا نشد.' });
+      if (person.user_id) return sendJson(res, 409, { error: 'برای این فرد حساب کاربری وجود دارد.' });
+      const pending = db.prepare("SELECT * FROM account_requests WHERE status = 'pending' AND person_id = ?").get(person.id);
+      if (pending) return sendJson(res, 200, { pending: true, request: pending });
+      const info = db.prepare(`
+        INSERT INTO account_requests (person_id, person_name, requested_by, requested_by_name, note, status, created_at)
+        VALUES (?, ?, ?, ?, ?, 'pending', ?)
+      `).run(person.id, person.full_name, user.id, user.display_name || user.username,
+        String(body.note || '').trim().slice(0, 300), nowIso());
+      return sendJson(res, 201, { request: db.prepare('SELECT * FROM account_requests WHERE id = ?').get(info.lastInsertRowid) });
+    }
+
+    if (method === 'GET' && pathname === '/api/admin/account-requests') {
+      const user = requireRole(req, res, ['admin', 'manager']);
+      if (!user) return;
+      const rows = db.prepare('SELECT * FROM account_requests ORDER BY created_at DESC LIMIT 200').all();
+      return sendJson(res, 200, { requests: rows });
+    }
+
+    const acctReqMatch = /^\/api\/admin\/account-requests\/(\d+)\/(approve|reject)$/.exec(pathname);
+    if (acctReqMatch && method === 'POST') {
+      const actor = requireRole(req, res, ['admin']);
+      if (!actor) return;
+      const reqRow = db.prepare('SELECT * FROM account_requests WHERE id = ?').get(Number(acctReqMatch[1]));
+      if (!reqRow) return sendJson(res, 404, { error: 'درخواست پیدا نشد.' });
+      if (reqRow.status !== 'pending') return sendJson(res, 409, { error: 'این درخواست قبلاً بررسی شده است.' });
+      const ts = nowIso();
+      if (acctReqMatch[2] === 'reject') {
+        db.prepare("UPDATE account_requests SET status = 'rejected', reviewed_at = ?, reviewed_by = ? WHERE id = ?").run(ts, actor.id, reqRow.id);
+        return sendJson(res, 200, { ok: true });
+      }
+      const person = db.prepare('SELECT * FROM people WHERE id = ?').get(reqRow.person_id);
+      if (!person) return sendJson(res, 404, { error: 'فرد پیدا نشد.' });
+      if (person.user_id) return sendJson(res, 409, { error: 'برای این فرد قبلاً حساب ساخته شده است.' });
+      const body = await readJson(req, maxBody);
+      const username = String(body.username || '').trim();
+      const password = String(body.password || '');
+      const role = ROLES.includes(body.role) ? body.role : 'user';
+      if (!USERNAME_RE.test(username)) return sendJson(res, 400, { error: 'نام کاربری باید ۳ تا ۳۲ کاراکتر لاتین/عدد/._- باشد.' });
+      if (password.length < cfg.passwordMinLength) {
+        return sendJson(res, 400, { error: 'رمز عبور باید حداقل ' + cfg.passwordMinLength + ' کاراکتر باشد.' });
+      }
+      const exists = db.prepare('SELECT id FROM users WHERE username = ?').get(username);
+      if (exists) return sendJson(res, 409, { error: 'این نام کاربری قبلاً ثبت شده است.' });
+      const salt = makeSalt();
+      const info = db.prepare(`
+        INSERT INTO users (username, display_name, role, password_hash, password_salt, disabled, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, 0, ?, ?)
+      `).run(username, person.full_name, role, hashPassword(password, salt), salt, ts, ts);
+      db.prepare('UPDATE people SET user_id = ?, updated_at = ? WHERE id = ?').run(info.lastInsertRowid, ts, person.id);
+      db.prepare("UPDATE account_requests SET status = 'approved', reviewed_at = ?, reviewed_by = ? WHERE id = ?").run(ts, actor.id, reqRow.id);
+      const created = db.prepare('SELECT * FROM users WHERE id = ?').get(info.lastInsertRowid);
+      return sendJson(res, 201, { user: publicUser(created), ok: true });
+    }
+
+    if (method === 'GET' && pathname === '/api/admin/tasks') {
+      const user = requireRole(req, res, ['admin', 'manager']);
+      if (!user) return;
+      const rows = db.prepare('SELECT * FROM tasks ORDER BY created_at DESC LIMIT 500').all();
+      return sendJson(res, 200, { tasks: rows.map((t) => taskWithDetails(db, t)) });
     }
 
     /* ---------------- admin / manager ---------------- */
@@ -2638,7 +3058,7 @@ function makeApp(cfg, db, tlsInfo) {
       const MAX_ATTACH = 20 * 1024 * 1024;
       if (buf.length > MAX_ATTACH) return sendJson(res, 413, { error: 'حجم فایل پیوست نباید بیش از ۲۰ مگابایت باشد.' });
       const meetingId = String(body.meetingId || '').trim().slice(0, 120);
-      const targetKind = ['meeting', 'agenda', 'resolution', 'action'].includes(body.targetKind) ? body.targetKind : 'meeting';
+      const targetKind = ['meeting', 'agenda', 'resolution', 'action', 'task_action'].includes(body.targetKind) ? body.targetKind : 'meeting';
       const targetId = String(body.targetId || '').trim().slice(0, 120);
       const mime = String(body.mime || 'application/octet-stream').slice(0, 120);
       const id = 'att-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
@@ -2667,7 +3087,15 @@ function makeApp(cfg, db, tlsInfo) {
       const row = db.prepare('SELECT * FROM attachments WHERE id = ?').get(attMatch[1]);
       if (!row) return sendJson(res, 404, { error: 'پیوست پیدا نشد.' });
       const privileged = user.role === 'admin' || user.role === 'manager';
-      if (row.user_id !== user.id && !privileged) return sendJson(res, 403, { error: 'دسترسی به این پیوست مجاز نیست.' });
+      let allowed = row.user_id === user.id || privileged;
+      /* پیوست اقدام‌های کارتابل: دبیر/صاحب صورت‌جلسه هم باید بتواند دانلود کند. */
+      if (!allowed && row.target_kind === 'task_action') {
+        const task = db.prepare('SELECT workspace_user_id, created_by_user_id, assigned_to_user_id FROM tasks WHERE id = ?').get(row.target_id);
+        if (task && (task.workspace_user_id === user.id || task.created_by_user_id === user.id || task.assigned_to_user_id === user.id)) {
+          allowed = true;
+        }
+      }
+      if (!allowed) return sendJson(res, 403, { error: 'دسترسی به این پیوست مجاز نیست.' });
       let buf = null;
       try { buf = fs.readFileSync(path.join(ATTACH_DIR, row.rel_path)); } catch { buf = null; }
       if (!buf) return sendJson(res, 404, { error: 'فایل پیوست روی سرور پیدا نشد.' });

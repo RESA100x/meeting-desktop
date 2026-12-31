@@ -89,6 +89,21 @@ const api: Record<string, (...args: any[]) => any> = {
   adminFeedbackList: () => ipcRenderer.invoke('admin-feedback-list'),
   adminFeedbackUpdate: (id: number, patch: any) => ipcRenderer.invoke('admin-feedback-update', { id, patch }),
   adminFeedbackDelete: (id: number) => ipcRenderer.invoke('admin-feedback-delete', { id }),
+  tasksMy: () => ipcRenderer.invoke('tasks-my'),
+  tasksWorkspace: () => ipcRenderer.invoke('tasks-workspace'),
+  tasksAssignable: () => ipcRenderer.invoke('tasks-assignable'),
+  tasksApproved: () => ipcRenderer.invoke('tasks-approved'),
+  taskCreate: (payload: any) => ipcRenderer.invoke('task-create', payload),
+  taskActionSubmit: (payload: any) => ipcRenderer.invoke('task-action-submit', payload),
+  taskActionReview: (payload: { taskId: string; actionId: string; decision: 'approve' | 'return'; progress?: number; note?: string }) =>
+    ipcRenderer.invoke('task-action-review', payload),
+  taskCancel: (id: string) => ipcRenderer.invoke('task-cancel', { id }),
+  taskActionApplied: (id: string) => ipcRenderer.invoke('task-action-applied', { id }),
+  accountRequest: (payload: any) => ipcRenderer.invoke('account-request', payload),
+  adminAccountRequests: () => ipcRenderer.invoke('admin-account-requests'),
+  adminAccountRequestReview: (payload: { id: number; decision: 'approve' | 'reject'; username?: string; password?: string; role?: string }) =>
+    ipcRenderer.invoke('admin-account-request-review', payload),
+  adminTasks: () => ipcRenderer.invoke('admin-tasks'),
   onUpdateProgress: (func: (progress: { percent: number; transferred: number; total: number }) => void) => {
     const handler = (_event: any, progress: any) => func(progress);
     ipcRenderer.on('update-progress', handler);
