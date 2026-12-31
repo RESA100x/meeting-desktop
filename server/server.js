@@ -324,6 +324,14 @@ function openDb(cfg) {
       created_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_task_actions_task ON task_actions(task_id);
+    /* ارجاع‌هایی که مدیر/دبیر حذف یا لغو کرده تا هم‌گام‌سازی دوباره آن‌ها را نسازد. */
+    CREATE TABLE IF NOT EXISTS task_suppressions (
+      workspace_user_id INTEGER NOT NULL,
+      resolution_id TEXT NOT NULL,
+      assigned_to_user_id INTEGER NOT NULL,
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (workspace_user_id, resolution_id, assigned_to_user_id)
+    );
     /* درخواست ساخت حساب کاربری برای فردی که در چارت است ولی حساب ندارد */
     CREATE TABLE IF NOT EXISTS account_requests (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1693,10 +1701,16 @@ function makeApp(cfg, db, tlsInfo) {
     const byKey = new Map();
     existing.forEach((t) => byKey.set(t.resolution_id + '|' + t.assigned_to_user_id, t));
     const wanted = new Map();
+    const suppressions = new Set(
+      db.prepare('SELECT resolution_id, assigned_to_user_id FROM task_suppressions WHERE workspace_user_id = ?').all(workspaceUserId)
+        .map((s) => s.resolution_id + '|' + s.assigned_to_user_id)
+    );
+    const existingRes = new Set();
     for (const m of data.meetings) {
       if (!m || !Array.isArray(m.resolutions)) continue;
       for (const r of m.resolutions) {
         if (!r || !r.id) continue;
+        existingRes.add(r.id);
         const owners = (Array.isArray(r.owners) && r.owners.length)
           ? r.owners
           : ((r.owner || r.ownerId) ? [{ id: r.ownerId || '', name: r.owner || '' }] : []);
@@ -1709,6 +1723,7 @@ function makeApp(cfg, db, tlsInfo) {
           if (uid === Number(workspaceUserId)) continue;
           const key = r.id + '|' + uid;
           if (wanted.has(key)) continue;
+          if (suppressions.has(key)) continue;
           wanted.set(key, {
             meetingId: m.id, resolutionId: r.id, userId: uid,
             title: String(r.title || '').slice(0, 300),
@@ -1753,6 +1768,25 @@ function makeApp(cfg, db, tlsInfo) {
       if (pending > 0) continue;
       db.prepare("UPDATE tasks SET status = 'cancelled', updated_at = ? WHERE id = ?").run(ts, t.id);
     }
+    /* ارجاع‌هایی که مصوبه‌شان از صورت‌جلسه حذف شده دیگر معتبر نیستند و لغو می‌شوند
+       (هم ارجاع‌های مسئول و هم ارجاع‌های دستی) تا در کارتابل و آمار باقی نمانند. */
+    const allActive = db.prepare("SELECT * FROM tasks WHERE workspace_user_id = ? AND status != 'cancelled'").all(workspaceUserId);
+    for (const t of allActive) {
+      if (existingRes.has(t.resolution_id)) continue;
+      db.prepare("UPDATE tasks SET status = 'cancelled', updated_at = ? WHERE id = ?").run(ts, t.id);
+    }
+  }
+
+  /* ثبت «سرکوب» برای تسک مسئول تا هم‌گام‌سازی بعدی آن را دوباره نسازد
+     (وقتی مدیر یا دبیر آن را حذف/لغو می‌کند). */
+  function suppressOwnerTask(db, task) {
+    if (!task || task.source !== 'owner') return;
+    try {
+      db.prepare(`
+        INSERT OR IGNORE INTO task_suppressions (workspace_user_id, resolution_id, assigned_to_user_id, created_at)
+        VALUES (?, ?, ?, ?)
+      `).run(task.workspace_user_id, task.resolution_id, task.assigned_to_user_id, nowIso());
+    } catch { /* ignore */ }
   }
 
   /* حذف اقدام‌های تأییدشدهٔ یک ارجاع از تاریخچهٔ مصوبه (وقتی مدیر ارجاع/اقدام را حذف می‌کند). */
@@ -2465,6 +2499,7 @@ function makeApp(cfg, db, tlsInfo) {
       if (!task) return sendJson(res, 404, { error: 'تسک پیدا نشد.' });
       if (task.workspace_user_id !== user.id) return sendJson(res, 403, { error: 'لغو ارجاع فقط توسط دبیر/صاحب صورت‌جلسه انجام می‌شود.' });
       db.prepare("UPDATE tasks SET status = 'cancelled', updated_at = ? WHERE id = ?").run(nowIso(), task.id);
+      suppressOwnerTask(db, task);
       return sendJson(res, 200, { task: taskWithDetails(db, db.prepare('SELECT * FROM tasks WHERE id = ?').get(task.id)) });
     }
 
@@ -2549,7 +2584,24 @@ function makeApp(cfg, db, tlsInfo) {
       const user = requireRole(req, res, ['admin', 'manager']);
       if (!user) return;
       const rows = db.prepare('SELECT * FROM tasks ORDER BY created_at DESC LIMIT 500').all();
-      return sendJson(res, 200, { tasks: rows.map((t) => taskWithDetails(db, t)) });
+      /* فقط ارجاع‌هایی که مصوبه‌شان هنوز در صورت‌جلسهٔ کاربر وجود دارد؛ ارجاع‌های
+         یتیم (بعد از حذف صورت‌جلسه/مصوبه) در فهرست و آمار مدیریت نمی‌آیند. */
+      const wsRes = new Map();
+      db.prepare('SELECT user_id, payload FROM workspaces').all().forEach((w) => {
+        const set = new Set();
+        try {
+          const data = JSON.parse(w.payload || '{}');
+          for (const m of (data.meetings || [])) {
+            for (const r of ((m && m.resolutions) || [])) { if (r && r.id) set.add(m.id + '|' + r.id); }
+          }
+        } catch { /* ignore */ }
+        wsRes.set(w.user_id, set);
+      });
+      const alive = rows.filter((t) => {
+        const set = wsRes.get(t.workspace_user_id);
+        return !!set && set.has(t.meeting_id + '|' + t.resolution_id);
+      });
+      return sendJson(res, 200, { tasks: alive.map((t) => taskWithDetails(db, t)) });
     }
 
     /* ویرایش/حذف ارجاع‌ها توسط مدیر سیستم (برای پاک‌سازی ارجاع‌های اشتباه یا تستی). */
@@ -2584,6 +2636,7 @@ function makeApp(cfg, db, tlsInfo) {
         const actionIds = db.prepare('SELECT id FROM task_actions WHERE task_id = ?').all(task.id).map((a) => a.id);
         db.prepare('DELETE FROM task_actions WHERE task_id = ?').run(task.id);
         db.prepare('DELETE FROM tasks WHERE id = ?').run(task.id);
+        suppressOwnerTask(db, task);
         unapplyTaskHistory(db, task.workspace_user_id, actionIds);
         return sendJson(res, 200, { ok: true });
       }
@@ -2801,6 +2854,12 @@ function makeApp(cfg, db, tlsInfo) {
         data.deletedMeetings.push({ id: meetingId, at: now, by: actor });
         if (data.deletedMeetings.length > 500) data.deletedMeetings = data.deletedMeetings.slice(-500);
         pushWorkspaceAudit(data, 'delete', 'حذف صورت‌جلسه توسط مدیر سیستم: ' + title, meetingId, actor, now);
+        /* ارجاع‌های همین صورت‌جلسه هم حذف می‌شوند تا در کارتابل و آمار مدیریت نمانند. */
+        const goneTasks = db.prepare('SELECT id FROM tasks WHERE workspace_user_id = ? AND meeting_id = ?').all(targetUserId, meetingId);
+        for (const gt of goneTasks) {
+          db.prepare('DELETE FROM task_actions WHERE task_id = ?').run(gt.id);
+          db.prepare('DELETE FROM tasks WHERE id = ?').run(gt.id);
+        }
       } else if (isReopen && method === 'POST') {
         meeting.locked = false;
         meeting.lockedAt = null;

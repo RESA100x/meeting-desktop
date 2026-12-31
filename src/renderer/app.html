@@ -1535,7 +1535,7 @@
 var PERSIAN_MONTHS = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور',
                      'مهر','آبان','آذر','دی','بهمن','اسفند'];
 var PERSIAN_WEEKDAYS = ['ش','ی','د','س','چ','پ','ج'];
-var APP_VERSION = '2.19.0';
+var APP_VERSION = '2.20.0';
 
 /* نگه‌داشتن آخرین خطاهای رابط کاربری برای پیوست خودکار به «گزارش خطا» */
 window.__rpRecentErrors = [];
@@ -4395,6 +4395,18 @@ function inboxArchiveCard(item){
       } });
     card.appendChild(el('div', { style:'margin-top:8px' }, [toggle]));
     card.appendChild(details);
+  }
+  if(isAdminUser()){
+    card.appendChild(el('div', { class:'inbox-task-actions', style:'margin-top:10px' }, [
+      el('button', { type:'button', class:'ghost', text:'حذف ارجاع', onclick: async function(){
+        if(!(await uiConfirm('این ارجاع و همهٔ اقدام‌هایش حذف شود؟', { danger:true }))) return;
+        try{
+          await window.electronAPI.adminTaskDelete(t.id);
+          toast('ارجاع حذف شد.', 'ok');
+          await loadAdminData();
+        }catch(e){ uiAlert('حذف ناموفق بود: ' + errText(e)); }
+      } })
+    ]));
   }
   return card;
 }
