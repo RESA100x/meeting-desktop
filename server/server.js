@@ -388,6 +388,51 @@ function openDb(cfg) {
   return db;
 }
 
+/* هم‌راستایی ارجاع‌ها با صورت‌جلسه‌ها: برای هر ورک‌اسپیس مجموعهٔ کلیدهای
+   «meeting_id|resolution_id» مصوبه‌های موجود ساخته می‌شود. ارجاعی که مصوبه‌اش دیگر
+   در صورت‌جلسهٔ همان کاربر نیست «یتیم» است و نباید در کارتابل، فهرست مدیریت یا آمار بماند. */
+function aliveResolutionKeysByWorkspace(db) {
+  const map = new Map();
+  db.prepare('SELECT user_id, payload FROM workspaces').all().forEach((w) => {
+    const set = new Set();
+    try {
+      const data = JSON.parse(w.payload || '{}');
+      for (const m of (data.meetings || [])) {
+        for (const r of ((m && m.resolutions) || [])) {
+          if (r && r.id) set.add(m.id + '|' + r.id);
+        }
+      }
+    } catch { /* ignore */ }
+    map.set(w.user_id, set);
+  });
+  return map;
+}
+
+function taskIsAlive(aliveMap, task) {
+  const set = aliveMap.get(task.workspace_user_id);
+  return !!set && set.has(task.meeting_id + '|' + task.resolution_id);
+}
+
+/* پاک‌سازی ارجاع‌های یتیم در زمان راه‌اندازی سرور تا داده‌های قدیمی (حذف‌شده‌های قبلی)
+   هم با صورت‌جلسه‌ها هم‌راستا شوند و در هیچ فهرست یا آماری نیایند. */
+function pruneOrphanTasks(db) {
+  let removed = 0;
+  try {
+    const aliveMap = aliveResolutionKeysByWorkspace(db);
+    const rows = db.prepare('SELECT id, workspace_user_id, meeting_id, resolution_id FROM tasks').all();
+    for (const t of rows) {
+      if (taskIsAlive(aliveMap, t)) continue;
+      db.prepare('DELETE FROM task_actions WHERE task_id = ?').run(t.id);
+      db.prepare('DELETE FROM tasks WHERE id = ?').run(t.id);
+      removed++;
+    }
+  } catch (e) {
+    console.error('pruneOrphanTasks', e);
+  }
+  if (removed) console.log('[cleanup] ' + removed + ' ارجاع یتیم (مصوبهٔ حذف‌شده) پاک شد.');
+  return removed;
+}
+
 function ensureColumn(db, table, column, ddl) {
   const cols = db.prepare('PRAGMA table_info(' + table + ')').all().map((c) => c.name);
   if (!cols.includes(column)) db.exec('ALTER TABLE ' + table + ' ADD COLUMN ' + ddl);
@@ -2279,14 +2324,19 @@ function makeApp(cfg, db, tlsInfo) {
       const user = requireAuth(req, res);
       if (!user) return;
       const rows = db.prepare('SELECT * FROM tasks WHERE assigned_to_user_id = ? ORDER BY created_at DESC').all(user.id);
-      return sendJson(res, 200, { tasks: rows.map((t) => taskWithDetails(db, t)) });
+      /* ارجاع‌های یتیم (مصوبه‌شان حذف شده) در کارتابل هم نمایش داده نمی‌شوند. */
+      const aliveMap = aliveResolutionKeysByWorkspace(db);
+      const alive = rows.filter((t) => taskIsAlive(aliveMap, t));
+      return sendJson(res, 200, { tasks: alive.map((t) => taskWithDetails(db, t)) });
     }
 
     if (method === 'GET' && pathname === '/api/tasks/workspace') {
       const user = requireAuth(req, res);
       if (!user) return;
       const rows = db.prepare('SELECT * FROM tasks WHERE workspace_user_id = ? ORDER BY created_at DESC').all(user.id);
-      return sendJson(res, 200, { tasks: rows.map((t) => taskWithDetails(db, t)) });
+      const aliveMap = aliveResolutionKeysByWorkspace(db);
+      const alive = rows.filter((t) => taskIsAlive(aliveMap, t));
+      return sendJson(res, 200, { tasks: alive.map((t) => taskWithDetails(db, t)) });
     }
 
     if (method === 'GET' && pathname === '/api/tasks/assignable-users') {
@@ -2586,21 +2636,8 @@ function makeApp(cfg, db, tlsInfo) {
       const rows = db.prepare('SELECT * FROM tasks ORDER BY created_at DESC LIMIT 500').all();
       /* فقط ارجاع‌هایی که مصوبه‌شان هنوز در صورت‌جلسهٔ کاربر وجود دارد؛ ارجاع‌های
          یتیم (بعد از حذف صورت‌جلسه/مصوبه) در فهرست و آمار مدیریت نمی‌آیند. */
-      const wsRes = new Map();
-      db.prepare('SELECT user_id, payload FROM workspaces').all().forEach((w) => {
-        const set = new Set();
-        try {
-          const data = JSON.parse(w.payload || '{}');
-          for (const m of (data.meetings || [])) {
-            for (const r of ((m && m.resolutions) || [])) { if (r && r.id) set.add(m.id + '|' + r.id); }
-          }
-        } catch { /* ignore */ }
-        wsRes.set(w.user_id, set);
-      });
-      const alive = rows.filter((t) => {
-        const set = wsRes.get(t.workspace_user_id);
-        return !!set && set.has(t.meeting_id + '|' + t.resolution_id);
-      });
+      const aliveMap = aliveResolutionKeysByWorkspace(db);
+      const alive = rows.filter((t) => taskIsAlive(aliveMap, t));
       return sendJson(res, 200, { tasks: alive.map((t) => taskWithDetails(db, t)) });
     }
 
@@ -4034,6 +4071,8 @@ async function main() {
     db.close();
     return;
   }
+
+  pruneOrphanTasks(db);
 
   let tlsInfo = null;
   try {
