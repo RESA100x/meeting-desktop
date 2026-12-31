@@ -406,7 +406,7 @@ var AGENDA_STATUS = [
 var ATTENDEE_STATUS = [
   ['present','حاضر'],['absent','غایب'],['excused','معذور'],['late','با تأخیر']
 ];
-var ROLE_LABELS = { admin:'مدیر سیستم', manager:'مدیرعامل', user:'کاربر' };
+var ROLE_LABELS = { admin:'مدیر سیستم', manager:'مدیرعامل', secretary:'دبیر جلسه', user:'کاربر' };
 var PERSIAN_MONTHS = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور',
                       'مهر','آبان','آذر','دی','بهمن','اسفند'];
 
@@ -545,6 +545,14 @@ var token = localStorage.getItem(TOKEN_KEY) || '';
 var me = null;
 var state = { users: [], workspaces: [], feedback: [], accountRequests: [], tasks: [], lastRows: [] };
 var lastMeetingRows = [];
+
+function findMeetingRow(userId, meetingId){
+  for(var i = 0; i < lastMeetingRows.length; i++){
+    var x = lastMeetingRows[i];
+    if(x && x.ws && Number(x.ws.userId) === Number(userId) && x.m && x.m.id === meetingId) return x;
+  }
+  return null;
+}
 var filters = { user:'', person:'', status:'', late:false, q:'' };
 var serverInfo = null;
 var serverUpdateBusy = false;
@@ -901,16 +909,34 @@ function meetingDetailHtml(x){
       '<div style="max-height:180px;overflow:auto;white-space:pre-wrap;font-size:12px;line-height:1.85;background:#fbfcff;border:1px solid var(--line);border-radius:8px;padding:9px">' + esc(m.minutes) + '</div>';
   }
 
+  var isAdmin = isAdminUser();
   out += '<div style="font-weight:700;font-size:12.5px;margin:10px 0 6px">مصوبات (' + x.res.length + ')</div>';
   out += x.res.length
     ? x.res.map(function(r){
         var st = r.status || 'open';
-        return '<div style="display:flex;align-items:center;gap:8px;padding:6px 9px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px">' +
-          '<div style="flex:1;min-width:0"><div>' + esc(r.title || 'بدون عنوان') + '</div>' +
-          (r.note ? '<div class="muted" style="font-size:11px;margin-top:2px;white-space:pre-wrap">' + esc(r.note) + '</div>' : '') +
-          '<div class="muted" style="font-size:11px;margin-top:2px">' +
-          [clean(r.owner) || 'بدون مسئول', r.due ? ('مهلت: ' + esc(r.due)) : '', (Number(r.progress) || 0) + '٪'].join('   •   ') + '</div></div>' +
-          '<span class="pill ' + esc(st) + '">' + esc(labelOf(RESOLUTION_STATUS, st)) + '</span></div>';
+        var hist = Array.isArray(r.history) ? r.history : [];
+        var histHtml = hist.length
+          ? '<div style="margin-top:6px;display:grid;gap:4px">' + hist.map(function(h, hi){
+              var hid = (h && h.id) ? h.id : ('idx:' + hi);
+              return '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:4px 7px;border:1px dashed var(--line);border-radius:7px;font-size:11.5px;background:#fbfcff">' +
+                '<span style="flex:1;min-width:0">' + esc((h && h.date) || '—') + ' — ' + esc((h && h.actor) || '—') + ' — ' + (Number(h && h.progress) || 0) + '٪' +
+                  ((h && h.note) ? ' — ' + esc(h.note) : '') + '</span>' +
+                (isAdmin
+                  ? '<button type="button" class="mini" data-rhe="' + esc(hid) + '" data-rhm="' + esc(m.id) + '" data-rhu="' + esc(x.ws.userId) + '" data-rhr="' + esc(r.id) + '">ویرایش</button>' +
+                    '<button type="button" class="mini bad" data-rhd="' + esc(hid) + '" data-rhm="' + esc(m.id) + '" data-rhu="' + esc(x.ws.userId) + '" data-rhr="' + esc(r.id) + '">حذف</button>'
+                  : '') +
+                '</div>';
+            }).join('') + '</div>'
+          : '';
+        return '<div style="padding:6px 9px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px">' +
+          '<div style="display:flex;align-items:center;gap:8px">' +
+            '<div style="flex:1;min-width:0"><div>' + esc(r.title || 'بدون عنوان') + '</div>' +
+            (r.note ? '<div class="muted" style="font-size:11px;margin-top:2px;white-space:pre-wrap">' + esc(r.note) + '</div>' : '') +
+            '<div class="muted" style="font-size:11px;margin-top:2px">' +
+            [clean(r.owner) || 'بدون مسئول', r.due ? ('مهلت: ' + esc(r.due)) : '', (Number(r.progress) || 0) + '٪'].join('   •   ') + '</div></div>' +
+            '<span class="pill ' + esc(st) + '">' + esc(labelOf(RESOLUTION_STATUS, st)) + '</span>' +
+            (isAdmin ? '<button type="button" class="mini" data-rese="' + esc(r.id) + '" data-resm="' + esc(m.id) + '" data-resu="' + esc(x.ws.userId) + '">ویرایش مصوبه</button>' : '') +
+          '</div>' + histHtml + '</div>';
       }).join('')
     : '<div class="muted">مصوبه‌ای ثبت نشده است.</div>';
 
@@ -940,7 +966,10 @@ function meetingDetailHtml(x){
           '<span style="flex:1;min-width:0">' + esc(a.date || '—') + ' — ' + esc(a.actorName || '—') + ' — ' + (Number(a.progress) || 0) + '٪' +
             (a.note ? ' — ' + esc(a.note) : '') + '</span>' +
           '<span class="pill ' + aPill + '">' + aLbl + '</span>' +
-          (isAdminUser() ? '<button type="button" class="mini bad" data-tad="' + esc(t.id) + '" data-ta="' + esc(a.id) + '">حذف اقدام</button>' : '') +
+          (isAdminUser()
+            ? '<button type="button" class="mini" data-tae="' + esc(t.id) + '" data-taa="' + esc(a.id) + '">ویرایش اقدام</button>' +
+              '<button type="button" class="mini bad" data-tad="' + esc(t.id) + '" data-ta="' + esc(a.id) + '">حذف اقدام</button>'
+            : '') +
           '</div>';
       }).join('');
       return '<div style="border:1px solid var(--line);border-radius:8px;padding:7px 9px;margin-bottom:6px">' +
@@ -1743,6 +1772,14 @@ function renderResolutions(){
 }
 
 /* ---- کاربران ---- */
+function roleCellHtml(u){
+  if(!me || me.role !== 'admin' || Number(me.id) === Number(u.id)) return esc(ROLE_LABELS[u.role] || u.role);
+  return '<select data-user-role="' + esc(u.id) + '" title="تغییر نقش کاربر" style="padding:5px 8px;border:1px solid var(--line);border-radius:8px;font-family:inherit;font-size:12px">' +
+    ['user','secretary','manager','admin'].map(function(r){
+      return '<option value="' + r + '"' + (u.role === r ? ' selected' : '') + '>' + esc(ROLE_LABELS[r] || r) + '</option>';
+    }).join('') + '</select>';
+}
+
 function renderUsers(){
   var utbody = $('#users-table tbody');
   utbody.innerHTML = state.users.map(function(u){
@@ -1756,7 +1793,7 @@ function renderUsers(){
     return '<tr>' +
       '<td>' + esc(u.username) + '</td>' +
       '<td>' + esc(u.displayName || '—') + '</td>' +
-      '<td>' + esc(ROLE_LABELS[u.role] || u.role) + '</td>' +
+      '<td>' + roleCellHtml(u) + '</td>' +
       '<td>' + (u.disabled ? '<span class="pill cancelled">غیرفعال</span>' : '<span class="pill done">فعال</span>') + '</td>' +
       '<td><span data-user-meetings="' + esc(u.id) + '" style="cursor:pointer;border-bottom:1px dotted var(--accent)" title="دیدن جلسه‌های این کاربر">' + meetings + '</span></td>' +
       '<td>' + resolutions + '</td>' +
@@ -1823,7 +1860,7 @@ function renderAccountRequestsCard(){
       actions = '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:8px">' +
         '<input type="text" data-ar-username="' + r.id + '" placeholder="نام کاربری (لاتین)" dir="ltr" style="padding:6px 8px;border:1px solid var(--line);border-radius:8px;font-family:inherit;font-size:12px;width:150px">' +
         '<input type="password" data-ar-password="' + r.id + '" placeholder="رمز عبور" dir="ltr" style="padding:6px 8px;border:1px solid var(--line);border-radius:8px;font-family:inherit;font-size:12px;width:130px">' +
-        '<select data-ar-role="' + r.id + '" style="padding:6px 8px;border:1px solid var(--line);border-radius:8px;font-family:inherit;font-size:12px"><option value="user">کاربر</option><option value="manager">مدیرعامل</option><option value="admin">مدیر سیستم</option></select>' +
+        '<select data-ar-role="' + r.id + '" style="padding:6px 8px;border:1px solid var(--line);border-radius:8px;font-family:inherit;font-size:12px"><option value="user">کاربر</option><option value="secretary">دبیر جلسه</option><option value="manager">مدیرعامل</option><option value="admin">مدیر سیستم</option></select>' +
         '<button type="button" class="mini" data-ar-approve="' + r.id + '">ایجاد حساب</button>' +
         '<button type="button" class="mini bad" data-ar-reject="' + r.id + '">رد درخواست</button>' +
       '</div>';
@@ -2100,6 +2137,89 @@ $('#meetings-table').addEventListener('click', function(e){
       .catch(function(err){ alert('ویرایش ارجاع ناموفق بود: ' + err.message); });
     return;
   }
+  var rhe = e.target && e.target.closest ? e.target.closest('button[data-rhe]') : null;
+  if(rhe){
+    var hUid = rhe.getAttribute('data-rhu'), hMid = rhe.getAttribute('data-rhm'), hRid = rhe.getAttribute('data-rhr'), hHid = rhe.getAttribute('data-rhe');
+    var hx = findMeetingRow(hUid, hMid);
+    var hRes = null, hEntry = null;
+    if(hx){
+      (hx.m.resolutions || []).forEach(function(r){ if(r && r.id === hRid) hRes = r; });
+      if(hRes && Array.isArray(hRes.history)){
+        for(var hi = 0; hi < hRes.history.length; hi++){
+          var hh = hRes.history[hi];
+          if((hh && hh.id) ? hh.id === hHid : ('idx:' + hi) === hHid){ hEntry = hh; break; }
+        }
+      }
+    }
+    if(!hEntry){ alert('اقدام پیدا نشد؛ صفحه را دوباره باز کنید.'); return; }
+    var nd = prompt('تاریخ اقدام:', hEntry.date || '');
+    if(nd === null) return;
+    var np = prompt('درصد پیشرفت (۰ تا ۱۰۰):', String(Number(hEntry.progress) || 0));
+    if(np === null) return;
+    var nn = prompt('شرح اقدام:', hEntry.note || '');
+    if(nn === null) return;
+    api('/api/admin/workspaces/' + encodeURIComponent(hUid) + '/meetings/' + encodeURIComponent(hMid) +
+        '/resolutions/' + encodeURIComponent(hRid) + '/history/' + encodeURIComponent(hHid),
+      { method:'PATCH', body:{ date: nd, progress: Number(np) || 0, note: nn } })
+      .then(function(){ return loadAll(); })
+      .catch(function(err){ alert('ویرایش اقدام ناموفق بود: ' + err.message); });
+    return;
+  }
+  var rhd = e.target && e.target.closest ? e.target.closest('button[data-rhd]') : null;
+  if(rhd){
+    if(!confirm('این اقدام از تاریخچهٔ مصوبه حذف شود؟')) return;
+    api('/api/admin/workspaces/' + encodeURIComponent(rhd.getAttribute('data-rhu')) + '/meetings/' + encodeURIComponent(rhd.getAttribute('data-rhm')) +
+        '/resolutions/' + encodeURIComponent(rhd.getAttribute('data-rhr')) + '/history/' + encodeURIComponent(rhd.getAttribute('data-rhd')),
+      { method:'DELETE' })
+      .then(function(){ return loadAll(); })
+      .catch(function(err){ alert('حذف اقدام ناموفق بود: ' + err.message); });
+    return;
+  }
+  var rese = e.target && e.target.closest ? e.target.closest('button[data-rese]') : null;
+  if(rese){
+    var rUid = rese.getAttribute('data-resu'), rMid = rese.getAttribute('data-resm'), rRid = rese.getAttribute('data-rese');
+    var rx = findMeetingRow(rUid, rMid);
+    var res = null;
+    if(rx) (rx.m.resolutions || []).forEach(function(r){ if(r && r.id === rRid) res = r; });
+    if(!res){ alert('مصوبه پیدا نشد؛ صفحه را دوباره باز کنید.'); return; }
+    var rt = prompt('عنوان مصوبه:', res.title || '');
+    if(rt === null) return;
+    var rn = prompt('توضیحات مصوبه:', res.note || '');
+    if(rn === null) return;
+    var rd = prompt('مهلت (مثلاً 1405/11/01):', res.due || '');
+    if(rd === null) return;
+    var rp = prompt('درصد پیشرفت (۰ تا ۱۰۰):', String(Number(res.progress) || 0));
+    if(rp === null) return;
+    var rs = prompt('وضعیت (open / in_progress / done / cancelled):', res.status || 'open');
+    if(rs === null) return;
+    api('/api/admin/workspaces/' + encodeURIComponent(rUid) + '/meetings/' + encodeURIComponent(rMid) + '/resolutions/' + encodeURIComponent(rRid),
+      { method:'PATCH', body:{ title: rt, note: rn, due: rd, progress: Number(rp) || 0, status: rs.trim() } })
+      .then(function(){ return loadAll(); })
+      .catch(function(err){ alert('ویرایش مصوبه ناموفق بود: ' + err.message); });
+    return;
+  }
+  var tae = e.target && e.target.closest ? e.target.closest('button[data-tae]') : null;
+  if(tae){
+    var tId = tae.getAttribute('data-tae'), aId = tae.getAttribute('data-taa');
+    var tk = null, ac = null;
+    (state.tasks || []).forEach(function(t){
+      if(t.id !== tId) return;
+      tk = t;
+      (t.actions || []).forEach(function(a){ if(a.id === aId) ac = a; });
+    });
+    if(!ac){ alert('اقدام پیدا نشد؛ صفحه را دوباره باز کنید.'); return; }
+    var ad = prompt('تاریخ اقدام:', ac.date || '');
+    if(ad === null) return;
+    var ap = prompt('درصد پیشرفت (۰ تا ۱۰۰):', String(Number(ac.progress) || 0));
+    if(ap === null) return;
+    var an = prompt('شرح اقدام:', ac.note || '');
+    if(an === null) return;
+    api('/api/admin/tasks/' + encodeURIComponent(tId) + '/actions/' + encodeURIComponent(aId),
+      { method:'PATCH', body:{ date: ad, progress: Number(ap) || 0, note: an } })
+      .then(function(){ return loadAll(); })
+      .catch(function(err){ alert('ویرایش اقدام ناموفق بود: ' + err.message); });
+    return;
+  }
   var tr = e.target && e.target.closest ? e.target.closest('tr.m-row') : null;
   if(!tr) return;
   var detail = tr.nextElementSibling;
@@ -2112,6 +2232,19 @@ $('#users-table').addEventListener('click', function(e){
   filters.user = t.getAttribute('data-user-meetings');
   setTab('meetings');
   renderMeetings();
+});
+
+$('#users-table').addEventListener('change', function(e){
+  var sel = e.target && e.target.closest ? e.target.closest('select[data-user-role]') : null;
+  if(!sel) return;
+  var uid = Number(sel.getAttribute('data-user-role'));
+  var role = sel.value;
+  api('/api/admin/users/' + uid, { method:'PATCH', body:{ role: role } })
+    .then(function(){ return loadAll(); })
+    .catch(function(err){
+      alert('تغییر نقش ناموفق بود: ' + err.message);
+      loadAll();
+    });
 });
 
 $('#feedback-list').addEventListener('click', function(e){

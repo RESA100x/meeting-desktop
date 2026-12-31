@@ -69,7 +69,8 @@ const DEFAULT_CONFIG = {
   loginRateIpWindowMs: 10 * 60 * 1000,
 };
 
-const ROLES = ['user', 'manager', 'admin'];
+/* secretary = «دبیر جلسه»: کاربر عادی است که اجازهٔ ثبت/مدیریت صورت‌جلسه دارد. */
+const ROLES = ['user', 'secretary', 'manager', 'admin'];
 const USERNAME_RE = /^[a-zA-Z0-9_.-]{3,32}$/;
 
 function loadConfig() {
@@ -87,6 +88,14 @@ function loadConfig() {
 
 function nowIso() {
   return new Date().toISOString();
+}
+
+function safeDecodeSegment(value) {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
 }
 
 /* تاریخ شمسی امروز به شکل YYYY/MM/DD (برای ثبت در تاریخچهٔ اقدامات). */
@@ -129,7 +138,7 @@ function openDb(cfg) {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       username TEXT NOT NULL UNIQUE COLLATE NOCASE,
       display_name TEXT NOT NULL DEFAULT '',
-      role TEXT NOT NULL DEFAULT 'user' CHECK(role IN ('user','manager','admin')),
+      role TEXT NOT NULL DEFAULT 'user' CHECK(role IN ('user','secretary','manager','admin')),
       password_hash TEXT NOT NULL,
       password_salt TEXT NOT NULL,
       disabled INTEGER NOT NULL DEFAULT 0,
@@ -337,6 +346,7 @@ function openDb(cfg) {
   ensureColumn(db, 'phonebook', 'dates', "dates TEXT NOT NULL DEFAULT '[]'");
   ensureColumn(db, 'tasks', 'source', "source TEXT NOT NULL DEFAULT 'referral'");
   ensureColumn(db, 'tasks', 'parent_task_id', 'parent_task_id TEXT');
+  migrateUsersRoleCheck(db);
   /* مهاجرت یک‌باره: پست‌های تکی قدیمی به جدول چندپستی منتقل می‌شوند. */
   try {
     const ts = nowIso();
@@ -358,17 +368,63 @@ function ensureColumn(db, table, column, ddl) {
   if (!cols.includes(column)) db.exec('ALTER TABLE ' + table + ' ADD COLUMN ' + ddl);
 }
 
+/* مهاجرت یک‌باره: محدودیت CHECK ستون role در جدول users باید نقش «secretary» (دبیر جلسه)
+   را هم بپذیرد. SQLite امکان تغییر CHECK را نمی‌دهد، پس جدول بازسازی می‌شود؛
+   کلیدهای خارجی موقتاً خاموش می‌شوند تا داده‌های وابسته (sessions/workspaces) پاک نشوند. */
+function migrateUsersRoleCheck(db) {
+  try {
+    const row = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'users'").get();
+    if (!row || !row.sql || row.sql.includes("'secretary'")) return;
+    db.exec('PRAGMA foreign_keys = OFF');
+    db.exec('BEGIN');
+    try {
+      db.exec(`
+        CREATE TABLE users_new (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+          display_name TEXT NOT NULL DEFAULT '',
+          role TEXT NOT NULL DEFAULT 'user' CHECK(role IN ('user','secretary','manager','admin')),
+          password_hash TEXT NOT NULL,
+          password_salt TEXT NOT NULL,
+          disabled INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+      `);
+      db.exec(`
+        INSERT INTO users_new (id, username, display_name, role, password_hash, password_salt, disabled, created_at, updated_at)
+        SELECT id, username, display_name, role, password_hash, password_salt, disabled, created_at, updated_at FROM users;
+      `);
+      db.exec('DROP TABLE users');
+      db.exec('ALTER TABLE users_new RENAME TO users');
+      db.exec('COMMIT');
+    } catch (e) {
+      try { db.exec('ROLLBACK'); } catch { /* ignore */ }
+      throw e;
+    } finally {
+      db.exec('PRAGMA foreign_keys = ON');
+    }
+    console.log('[migrate] جدول users برای نقش «دبیر جلسه» بازسازی شد.');
+  } catch (e) {
+    console.error('migrateUsersRoleCheck', e);
+  }
+}
+
 /* ---------------- سطح دسترسی ماژول‌ها (سیاست ذخیره‌شده روی سرور) ---------------- */
 const MODULE_ACCESS_KEY = 'module_access';
-const ROLE_VALUES = ['user', 'manager', 'admin'];
+const MODULE_ACCESS_VERSION_KEY = 'module_access_v';
+const MODULE_ACCESS_VERSION = '2';
+const ROLE_VALUES = ['user', 'secretary', 'manager', 'admin'];
 /* پیش‌فرض‌ها همان چیزی است که در رجیستری برنامه هم هست؛ مدیر سیستم می‌تواند آن‌ها را ویرایش کند. */
 const MODULE_DEFAULTS = {
-  meeting: { title: 'جلسه‌ساز', roles: ['admin', 'manager', 'user'] },
-  inbox: { title: 'کارتابل', roles: ['admin', 'manager', 'user'] },
-  phonebook: { title: 'دفتر تلفن', roles: ['admin', 'manager', 'user'] },
-  tools: { title: 'ابزارها', roles: ['admin', 'manager', 'user'] },
+  /* جلسه‌ساز فقط برای مدیر سیستم، مدیرعامل و «دبیر جلسه» باز است؛ کاربران عادی فقط
+     در صورت افزوده‌شدن نامشان به فهرست حساب‌های مجاز به آن دسترسی پیدا می‌کنند. */
+  meeting: { title: 'جلسه‌ساز', roles: ['admin', 'manager', 'secretary'] },
+  inbox: { title: 'کارتابل', roles: ['admin', 'manager', 'user', 'secretary'] },
+  phonebook: { title: 'دفتر تلفن', roles: ['admin', 'manager', 'user', 'secretary'] },
+  tools: { title: 'ابزارها', roles: ['admin', 'manager', 'user', 'secretary'] },
   hr: { title: 'منابع انسانی', roles: ['admin', 'manager'] },
-  settings: { title: 'تنظیمات', roles: ['admin', 'user'] },
+  settings: { title: 'تنظیمات', roles: ['admin', 'user', 'secretary'] },
   manage: { title: 'مدیریت و جمع‌بندی', roles: ['admin'], locked: true },
 };
 
@@ -424,8 +480,6 @@ function normalizeModulePolicy(input) {
     /* مدیر سیستم نباید دسترسی خودش را از دست بدهد؛ ماژول مدیریت هم فقط برای اوست. */
     if (!roles.includes('admin')) roles.push('admin');
     if (def.locked) roles = ['admin'];
-    /* جلسه‌ساز ماژول پایه است و همیشه برای هر سه نقش در دسترس می‌ماند. */
-    if (id === 'meeting') roles = ['admin', 'manager', 'user'];
     out[id] = { title: def.title, locked: Boolean(def.locked), roles, users };
   }
   return out;
@@ -440,6 +494,21 @@ function readModulePolicy(db) {
     } catch {
       parsed = null;
     }
+  }
+  /* مهاجرت یک‌باره (نسخهٔ ۲): در نسخه‌های قبلی «جلسه‌ساز» برای همهٔ کاربران عادی اجباری بود.
+     از این نسخه دسترسی جلسه‌ساز بر اساس نقش «دبیر جلسه» و فهرست حساب‌های مجاز تعیین می‌شود. */
+  if (parsed && typeof parsed === 'object' && readSetting(db, MODULE_ACCESS_VERSION_KEY) !== MODULE_ACCESS_VERSION) {
+    if (parsed.meeting && Array.isArray(parsed.meeting.roles)) {
+      const kept = parsed.meeting.roles
+        .map((r) => String(r || '').toLowerCase())
+        .filter((r) => r && r !== 'user');
+      if (!kept.includes('secretary')) kept.push('secretary');
+      parsed.meeting.roles = kept;
+    }
+    try {
+      writeSetting(db, MODULE_ACCESS_KEY, JSON.stringify(parsed));
+      writeSetting(db, MODULE_ACCESS_VERSION_KEY, MODULE_ACCESS_VERSION);
+    } catch { /* ignore */ }
   }
   return normalizeModulePolicy(parsed);
 }
@@ -1671,6 +1740,54 @@ function makeApp(cfg, db, tlsInfo) {
     }
   }
 
+  /* درصد پیشرفت و وضعیت مصوبه را از آخرین اقدام تاریخچه بازمحاسبه می‌کند
+     (هم‌راستا با syncResolutionFromHistory در برنامهٔ دسکتاپ). */
+  function recomputeResolutionFromHistory(r) {
+    if (!r) return;
+    const hist = Array.isArray(r.history) ? r.history : [];
+    const sorted = hist.slice().sort((a, b) => String((a && a.date) || '').localeCompare(String((b && b.date) || '')));
+    const last = sorted[sorted.length - 1];
+    if (last) {
+      const p = Math.max(0, Math.min(100, Math.round(Number(last.progress) || 0)));
+      r.progress = p;
+      if (r.status !== 'cancelled') r.status = p >= 100 ? 'done' : (p > 0 ? 'in_progress' : 'open');
+    } else if (r.status !== 'cancelled') {
+      r.progress = 0;
+      r.status = 'open';
+    }
+  }
+
+  /* وقتی مدیر سیستم اقدام یک ارجاع (task action) را ویرایش می‌کند، اگر همان اقدام
+     در تاریخچهٔ مصوبه اعمال شده باشد، نسخهٔ تاریخچه هم به‌روز می‌شود. */
+  function updateAppliedTaskHistory(db, workspaceUserId, actionId, patch) {
+    try {
+      const ws = db.prepare('SELECT revision, payload FROM workspaces WHERE user_id = ?').get(workspaceUserId);
+      if (!ws) return;
+      const data = JSON.parse(ws.payload);
+      let changed = false;
+      for (const m of (data.meetings || [])) {
+        for (const r of (m.resolutions || [])) {
+          if (!Array.isArray(r.history)) continue;
+          for (const h of r.history) {
+            if (!h || h.taskActionId !== actionId) continue;
+            if (patch.date !== undefined) h.date = patch.date;
+            if (patch.progress !== undefined) h.progress = patch.progress;
+            if (patch.note !== undefined) h.note = patch.note;
+            recomputeResolutionFromHistory(r);
+            m.updatedAt = nowIso();
+            changed = true;
+          }
+        }
+      }
+      if (changed) {
+        db.prepare('UPDATE workspaces SET revision = ?, payload = ?, updated_at = ? WHERE user_id = ?')
+          .run(ws.revision + 1, JSON.stringify(data), nowIso(), workspaceUserId);
+      }
+    } catch (e) {
+      console.error('updateAppliedTaskHistory', e);
+    }
+  }
+
   /* فیلدهای صورت‌جلسه که مدیر سیستم می‌تواند مستقیماً ویرایش کند. */
   const ADMIN_MEETING_FIELDS = [
     'title', 'number', 'date', 'startTime', 'endTime', 'location', 'secretary',
@@ -2367,13 +2484,42 @@ function makeApp(cfg, db, tlsInfo) {
     }
 
     const adminTaskActionMatch = /^\/api\/admin\/tasks\/([A-Za-z0-9_-]+)\/actions\/([A-Za-z0-9_-]+)$/.exec(pathname);
-    if (adminTaskActionMatch && method === 'DELETE') {
+    if (adminTaskActionMatch && (method === 'DELETE' || method === 'PATCH')) {
       const actor = requireRole(req, res, ['admin']);
       if (!actor) return;
       const task = db.prepare('SELECT * FROM tasks WHERE id = ?').get(adminTaskActionMatch[1]);
       if (!task) return sendJson(res, 404, { error: 'ارجاع پیدا نشد.' });
       const action = db.prepare('SELECT * FROM task_actions WHERE id = ? AND task_id = ?').get(adminTaskActionMatch[2], task.id);
       if (!action) return sendJson(res, 404, { error: 'اقدام پیدا نشد.' });
+      if (method === 'PATCH') {
+        const body = await readJson(req, maxBody);
+        const updates = [];
+        const params = [];
+        const appliedPatch = {};
+        if (typeof body.date === 'string' && body.date.trim() !== String(action.date || '')) {
+          const date = body.date.trim().slice(0, 30);
+          updates.push('date = ?'); params.push(date); appliedPatch.date = date;
+        }
+        if (body.progress !== undefined && body.progress !== null && body.progress !== '') {
+          const progress = Math.max(0, Math.min(100, Math.round(Number(body.progress) || 0)));
+          if (progress !== Number(action.progress || 0)) {
+            updates.push('progress = ?'); params.push(progress); appliedPatch.progress = progress;
+          }
+        }
+        if (typeof body.note === 'string' && body.note.trim() !== String(action.note || '')) {
+          const note = body.note.trim().slice(0, 2000);
+          updates.push('note = ?'); params.push(note); appliedPatch.note = note;
+        }
+        if (typeof body.status === 'string' && ['pending', 'approved', 'returned'].includes(body.status) && body.status !== action.status) {
+          updates.push('status = ?'); params.push(body.status);
+        }
+        if (!updates.length) return sendJson(res, 400, { error: 'چیزی برای تغییر ارسال نشد.' });
+        db.prepare('UPDATE task_actions SET ' + updates.join(', ') + ' WHERE id = ?').run(...params, action.id);
+        if (action.applied_at && Object.keys(appliedPatch).length) {
+          updateAppliedTaskHistory(db, task.workspace_user_id, action.id, appliedPatch);
+        }
+        return sendJson(res, 200, { task: taskWithDetails(db, db.prepare('SELECT * FROM tasks WHERE id = ?').get(task.id)) });
+      }
       db.prepare('DELETE FROM task_actions WHERE id = ?').run(action.id);
       if (action.applied_at) unapplyTaskHistory(db, task.workspace_user_id, [action.id]);
       /* اگر تسک در انتظار تأیید یا تأییدشده بود، به حالت باز برگردد. */
@@ -2580,6 +2726,112 @@ function makeApp(cfg, db, tlsInfo) {
         meetingId,
         deleted: method === 'DELETE',
         meeting: data.meetings.find((m) => m && m.id === meetingId) || null,
+      });
+    }
+
+    /* ---------------- admin: ویرایش مصوبه و اقدام‌های تاریخچهٔ مصوبه ---------------- */
+
+    const adminHistoryMatch = /^\/api\/admin\/workspaces\/(\d+)\/meetings\/([A-Za-z0-9_%.:-]+)\/resolutions\/([A-Za-z0-9_%.:-]+)\/history\/([A-Za-z0-9_%.:-]+)$/.exec(pathname);
+    const adminResolutionMatch = /^\/api\/admin\/workspaces\/(\d+)\/meetings\/([A-Za-z0-9_%.:-]+)\/resolutions\/([A-Za-z0-9_%.:-]+)$/.exec(pathname);
+    if (adminHistoryMatch || adminResolutionMatch) {
+      const actor = requireRole(req, res, ['admin']);
+      if (!actor) return;
+      const match = adminHistoryMatch || adminResolutionMatch;
+      const targetUserId = Number(match[1]);
+      const meetingId = safeDecodeSegment(match[2]);
+      const resolutionId = safeDecodeSegment(match[3]);
+      const wsRow = db.prepare('SELECT revision, payload, device_name FROM workspaces WHERE user_id = ?').get(targetUserId);
+      if (!wsRow) return sendJson(res, 404, { error: 'این کاربر دادهٔ همگام‌شده روی سرور ندارد.' });
+      let data = null;
+      try {
+        data = JSON.parse(wsRow.payload || '{}');
+      } catch {
+        data = null;
+      }
+      if (!data || !Array.isArray(data.meetings)) {
+        return sendJson(res, 400, { error: 'دادهٔ این کاربر ساختار معتبری ندارد.' });
+      }
+      const meeting = data.meetings.find((x) => x && x.id === meetingId);
+      if (!meeting) return sendJson(res, 404, { error: 'صورت‌جلسه در دادهٔ این کاربر پیدا نشد.' });
+      const resolution = (meeting.resolutions || []).find((r) => r && r.id === resolutionId);
+      if (!resolution) return sendJson(res, 404, { error: 'مصوبه در این صورت‌جلسه پیدا نشد.' });
+      const now = nowIso();
+      const actorName = actor.display_name || actor.username;
+      const resTitle = String(resolution.title || 'بدون عنوان');
+
+      if (adminHistoryMatch) {
+        const hid = safeDecodeSegment(adminHistoryMatch[4]);
+        resolution.history = Array.isArray(resolution.history) ? resolution.history : [];
+        let hIdx = resolution.history.findIndex((h) => h && h.id === hid);
+        if (hIdx === -1 && /^idx:\d+$/.test(hid)) hIdx = Number(hid.slice(4));
+        if (hIdx < 0 || hIdx >= resolution.history.length) {
+          return sendJson(res, 404, { error: 'اقدام موردنظر در تاریخچهٔ مصوبه پیدا نشد.' });
+        }
+        const entry = resolution.history[hIdx];
+        if (method === 'DELETE') {
+          resolution.history.splice(hIdx, 1);
+          recomputeResolutionFromHistory(resolution);
+          pushWorkspaceAudit(data, 'admin-edit', 'حذف اقدام از تاریخچهٔ مصوبه توسط مدیر سیستم: ' + resTitle, meetingId, actorName, now);
+        } else if (method === 'PATCH') {
+          const body = await readJson(req, maxBody);
+          const changed = [];
+          if (typeof body.date === 'string' && body.date.trim() !== String(entry.date || '')) {
+            entry.date = body.date.trim().slice(0, 30); changed.push('date');
+          }
+          if (body.progress !== undefined && body.progress !== null && body.progress !== '') {
+            const p = Math.max(0, Math.min(100, Math.round(Number(body.progress) || 0)));
+            if (p !== Number(entry.progress || 0)) { entry.progress = p; changed.push('progress'); }
+          }
+          if (typeof body.note === 'string' && body.note.trim() !== String(entry.note || '')) {
+            entry.note = body.note.trim().slice(0, 3000); changed.push('note');
+          }
+          if (typeof body.actor === 'string' && body.actor.trim() !== String(entry.actor || '')) {
+            entry.actor = body.actor.trim().slice(0, 120); changed.push('actor');
+          }
+          if (!changed.length) return sendJson(res, 400, { error: 'تغییری برای ثبت ارسال نشد.' });
+          recomputeResolutionFromHistory(resolution);
+          pushWorkspaceAudit(data, 'admin-edit', 'ویرایش اقدام تاریخچهٔ مصوبه توسط مدیر سیستم (' + changed.join('، ') + '): ' + resTitle, meetingId, actorName, now);
+        } else {
+          return sendJson(res, 405, { error: 'Method not allowed' });
+        }
+      } else {
+        if (method !== 'PATCH') return sendJson(res, 405, { error: 'Method not allowed' });
+        const body = await readJson(req, maxBody);
+        const changed = [];
+        if (typeof body.title === 'string' && body.title.trim() !== String(resolution.title || '')) {
+          resolution.title = body.title.trim().slice(0, 300); changed.push('title');
+        }
+        if (typeof body.note === 'string' && body.note.trim() !== String(resolution.note || '')) {
+          resolution.note = body.note.trim().slice(0, 3000); changed.push('note');
+        }
+        if (typeof body.due === 'string' && body.due.trim() !== String(resolution.due || '')) {
+          resolution.due = body.due.trim().slice(0, 30); changed.push('due');
+        }
+        if (body.progress !== undefined && body.progress !== null && body.progress !== '') {
+          const p = Math.max(0, Math.min(100, Math.round(Number(body.progress) || 0)));
+          if (p !== Number(resolution.progress || 0)) { resolution.progress = p; changed.push('progress'); }
+        }
+        if (typeof body.status === 'string' && ['open', 'in_progress', 'done', 'cancelled'].includes(body.status) && body.status !== String(resolution.status || 'open')) {
+          resolution.status = body.status; changed.push('status');
+        }
+        if (!changed.length) return sendJson(res, 400, { error: 'تغییری برای ثبت ارسال نشد.' });
+        pushWorkspaceAudit(data, 'admin-edit', 'ویرایش مصوبه توسط مدیر سیستم (' + changed.join('، ') + '): ' + resTitle, meetingId, actorName, now);
+      }
+
+      meeting.updatedAt = now;
+      meeting.adminEditedAt = now;
+      meeting.adminEditedBy = actorName;
+      const nextRevision = Number(wsRow.revision || 0) + 1;
+      db.prepare('UPDATE workspaces SET revision = ?, payload = ?, updated_at = ?, device_name = ? WHERE user_id = ?')
+        .run(nextRevision, JSON.stringify(data), now, wsRow.device_name || '', targetUserId);
+      return sendJson(res, 200, {
+        ok: true,
+        revision: nextRevision,
+        updatedAt: now,
+        userId: targetUserId,
+        meetingId,
+        resolutionId,
+        resolution,
       });
     }
 
@@ -3143,9 +3395,9 @@ function makeApp(cfg, db, tlsInfo) {
       const username = String(body.username || '').trim();
       const requestedRole = ROLES.includes(body.role) ? body.role : 'user';
       /* دارندهٔ دسترسی منابع انسانی فقط می‌تواند «کاربر عادی» بسازد؛
-         ساخت حساب مدیر/مدیرعامل فقط با نقش مدیر سیستم مجاز است (جلوگیری از ارتقای سطح دسترسی). */
+         ساخت حساب دبیر جلسه/مدیر/مدیرعامل فقط با نقش مدیر سیستم مجاز است (جلوگیری از ارتقای سطح دسترسی). */
       if (actor.role !== 'admin' && requestedRole !== 'user') {
-        return sendJson(res, 403, { error: 'ساخت حساب با نقش مدیر یا مدیرعامل فقط توسط مدیر سیستم مجاز است.' });
+        return sendJson(res, 403, { error: 'ساخت حساب با نقشی جز «کاربر عادی» فقط توسط مدیر سیستم مجاز است.' });
       }
       const role = actor.role === 'admin' ? requestedRole : 'user';
       const password = String(body.password || '');
@@ -3243,6 +3495,7 @@ function makeApp(cfg, db, tlsInfo) {
         const body = await readJson(req, maxBody);
         const policy = normalizeModulePolicy(body && body.policy ? body.policy : body);
         writeSetting(db, MODULE_ACCESS_KEY, JSON.stringify(policy));
+        writeSetting(db, MODULE_ACCESS_VERSION_KEY, MODULE_ACCESS_VERSION);
         console.log('[admin] سطح دسترسی ماژول‌ها توسط ' + actor.username + ' به‌روزرسانی شد.');
         return sendJson(res, 200, { policy });
       }
@@ -3561,7 +3814,7 @@ async function runCli(args, cfg, db) {
     }
     const role = args.role !== undefined ? String(args.role) : undefined;
     if (role !== undefined && !ROLES.includes(role)) {
-      console.error('نقش باید یکی از user, manager, admin باشد.');
+      console.error('نقش باید یکی از user, secretary, manager, admin باشد.');
       process.exitCode = 1;
       return true;
     }

@@ -1372,6 +1372,39 @@ ipcMain.handle('admin-meeting-delete', async (_event, payload: { userId: number;
   return resp.data;
 });
 
+/* ویرایش مصوبه و اقدام‌های تاریخچهٔ مصوبه توسط مدیر سیستم (فقط روی سرور) */
+ipcMain.handle('admin-resolution-update', async (_event, payload: { userId: number; meetingId: string; resolutionId: string; patch: any }) => {
+  const resp = await serverRequest(
+    'PATCH',
+    '/api/admin/workspaces/' + payload.userId + '/meetings/' + encodeURIComponent(payload.meetingId) +
+      '/resolutions/' + encodeURIComponent(payload.resolutionId),
+    payload.patch,
+  );
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  return resp.data;
+});
+
+ipcMain.handle('admin-history-update', async (_event, payload: { userId: number; meetingId: string; resolutionId: string; historyId: string; patch: any }) => {
+  const resp = await serverRequest(
+    'PATCH',
+    '/api/admin/workspaces/' + payload.userId + '/meetings/' + encodeURIComponent(payload.meetingId) +
+      '/resolutions/' + encodeURIComponent(payload.resolutionId) + '/history/' + encodeURIComponent(payload.historyId),
+    payload.patch,
+  );
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  return resp.data;
+});
+
+ipcMain.handle('admin-history-delete', async (_event, payload: { userId: number; meetingId: string; resolutionId: string; historyId: string }) => {
+  const resp = await serverRequest(
+    'DELETE',
+    '/api/admin/workspaces/' + payload.userId + '/meetings/' + encodeURIComponent(payload.meetingId) +
+      '/resolutions/' + encodeURIComponent(payload.resolutionId) + '/history/' + encodeURIComponent(payload.historyId),
+  );
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  return resp.data;
+});
+
 ipcMain.handle('server-update-check', async () => {
   const resp = await serverRequest('GET', '/api/admin/server-update', undefined, undefined, 30000);
   if (!resp.ok) throw new Error(serverErrorText(resp));
@@ -1791,6 +1824,12 @@ ipcMain.handle('admin-task-update', async (_event, payload: { id: string; patch:
 
 ipcMain.handle('admin-task-action-delete', async (_event, payload: { taskId: string; actionId: string }) => {
   const resp = await serverRequest('DELETE', '/api/admin/tasks/' + encodeURIComponent(payload.taskId) + '/actions/' + encodeURIComponent(payload.actionId));
+  if (!resp.ok) throw new Error(serverErrorText(resp));
+  return resp.data.task;
+});
+
+ipcMain.handle('admin-task-action-update', async (_event, payload: { taskId: string; actionId: string; patch: any }) => {
+  const resp = await serverRequest('PATCH', '/api/admin/tasks/' + encodeURIComponent(payload.taskId) + '/actions/' + encodeURIComponent(payload.actionId), payload.patch);
   if (!resp.ok) throw new Error(serverErrorText(resp));
   return resp.data.task;
 });

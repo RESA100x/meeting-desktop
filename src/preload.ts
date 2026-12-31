@@ -43,6 +43,12 @@ const api: Record<string, (...args: any[]) => any> = {
     ipcRenderer.invoke('admin-meeting-reopen', { userId, meetingId }),
   adminMeetingDelete: (userId: number, meetingId: string) =>
     ipcRenderer.invoke('admin-meeting-delete', { userId, meetingId }),
+  adminResolutionUpdate: (userId: number, meetingId: string, resolutionId: string, patch: any) =>
+    ipcRenderer.invoke('admin-resolution-update', { userId, meetingId, resolutionId, patch }),
+  adminHistoryUpdate: (userId: number, meetingId: string, resolutionId: string, historyId: string, patch: any) =>
+    ipcRenderer.invoke('admin-history-update', { userId, meetingId, resolutionId, historyId, patch }),
+  adminHistoryDelete: (userId: number, meetingId: string, resolutionId: string, historyId: string) =>
+    ipcRenderer.invoke('admin-history-delete', { userId, meetingId, resolutionId, historyId }),
   serverUpdateCheck: () => ipcRenderer.invoke('server-update-check'),
   serverUpdateApply: () => ipcRenderer.invoke('server-update-apply'),
   serverHealth: () => ipcRenderer.invoke('server-health'),
@@ -108,6 +114,8 @@ const api: Record<string, (...args: any[]) => any> = {
   adminTaskUpdate: (id: string, patch: any) => ipcRenderer.invoke('admin-task-update', { id, patch }),
   adminTaskActionDelete: (taskId: string, actionId: string) =>
     ipcRenderer.invoke('admin-task-action-delete', { taskId, actionId }),
+  adminTaskActionUpdate: (taskId: string, actionId: string, patch: any) =>
+    ipcRenderer.invoke('admin-task-action-update', { taskId, actionId, patch }),
   onUpdateProgress: (func: (progress: { percent: number; transferred: number; total: number }) => void) => {
     const handler = (_event: any, progress: any) => func(progress);
     ipcRenderer.on('update-progress', handler);

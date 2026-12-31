@@ -1448,7 +1448,7 @@
 var PERSIAN_MONTHS = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور',
                      'مهر','آبان','آذر','دی','بهمن','اسفند'];
 var PERSIAN_WEEKDAYS = ['ش','ی','د','س','چ','پ','ج'];
-var APP_VERSION = '2.15.0';
+var APP_VERSION = '2.16.0';
 
 /* نگه‌داشتن آخرین خطاهای رابط کاربری برای پیوست خودکار به «گزارش خطا» */
 window.__rpRecentErrors = [];
@@ -1804,7 +1804,7 @@ var state = {
    implemented:false یعنی ماژول هنوز ساخته نشده و صفحهٔ «به‌زودی» نشان داده می‌شود.
    ============================================================ */
 var MODULES = [
-  { id:'meeting', title:'جلسه‌ساز', icon:'📋', access:'public', implemented:true,
+  { id:'meeting', title:'جلسه‌ساز', icon:'📋', access:'roles', defaultRoles:['admin','manager','secretary'], implemented:true,
     desc:'ثبت صورت‌جلسه، حاضران، دستور کار، مصوبات و پیگیری اقدامات.' },
   { id:'phonebook', title:'دفتر تلفن', icon:'📞', access:'public', implemented:true,
     desc:'دفتر تلفن مشترک سازمان — ثبت، ویرایش و جستجوی شماره‌ها و اطلاعات تماس، بدون ثبت تکراری.' },
@@ -1867,6 +1867,7 @@ function afterModulePolicyChange(){
 function roleDefaultAllows(m, role){
   if(m.access === 'admin') return role === 'admin';
   if(m.access === 'manager') return role === 'admin' || role === 'manager';
+  if(Array.isArray(m.defaultRoles)) return m.defaultRoles.indexOf(role) !== -1;
   if(m.deny && m.deny.indexOf(role) !== -1) return false;
   return true;
 }
@@ -1894,13 +1895,19 @@ function hasModuleAccess(id){
 function visibleModules(){
   return MODULES.filter(canAccessModule);
 }
+/* ماژولی که کاربر بدون دسترسی به ماژول فعلی باید ببیند (اول کارتابل، وگرنه اولین ماژول مجاز). */
+function fallbackModuleId(){
+  var vis = visibleModules();
+  for(var i = 0; i < vis.length; i++) if(vis[i].id === 'inbox') return 'inbox';
+  return vis.length ? vis[0].id : 'meeting';
+}
 function currentModule(){
   for(var i=0;i<MODULES.length;i++) if(MODULES[i].id === state.module) return MODULES[i];
   return MODULES[0];
 }
 function setModule(id){
   var m = moduleById(id);
-  if(!m || !canAccessModule(m)) m = moduleById('meeting');
+  if(!m || !canAccessModule(m)) m = moduleById(fallbackModuleId());
   state.module = m.id;
   persistModule();
   if(m.id === 'settings') state.view = 'settings';
@@ -3533,7 +3540,7 @@ function renderActivityBar(){
 
 function normalizeModuleAccess(){
   var m = moduleById(state.module);
-  if(!m || !canAccessModule(m)) state.module = 'meeting';
+  if(!m || !canAccessModule(m)) state.module = fallbackModuleId();
   m = moduleById(state.module);
   if(m.id === 'meeting'){
     if(isManagerMode()) state.view = 'manager';
@@ -3610,9 +3617,11 @@ function renderModuleView(){
     el('h2', { text: mod.title }),
     el('p', { text: mod.desc }),
     el('span', { class:'mh-badge', text:'به‌زودی' }),
-    el('div', { style:'margin-top:18px' }, [
-      el('button', { type:'button', class:'primary', text:'بازگشت به جلسه‌ساز', onclick: function(){ setModule('meeting'); } })
-    ])
+    hasModuleAccess('meeting')
+      ? el('div', { style:'margin-top:18px' }, [
+          el('button', { type:'button', class:'primary', text:'بازگشت به جلسه‌ساز', onclick: function(){ setModule('meeting'); } })
+        ])
+      : null
   ]));
 }
 
@@ -5810,8 +5819,10 @@ function renderSettings(){
 
   viewSettings.appendChild(el('div', { class:'settings-header' }, [
     el('h2', { text:'تنظیمات' }),
-    el('button', { type:'button', text:'بازگشت به جلسه',
-      onclick: function(){ setModule('meeting'); state.view = 'editor'; render(); } })
+    hasModuleAccess('meeting')
+      ? el('button', { type:'button', text:'بازگشت به جلسه',
+          onclick: function(){ setModule('meeting'); state.view = 'editor'; render(); } })
+      : null
   ]));
 
   viewSettings.appendChild(el('div', { class:'settings-tabs' }, [
@@ -6913,7 +6924,7 @@ var syncTimer = null;
 var syncInFlight = false;
 
 function syncRoleLabel(role){
-  return role === 'admin' ? 'مدیر سیستم' : role === 'manager' ? 'مدیرعامل' : 'کاربر';
+  return role === 'admin' ? 'مدیر سیستم' : role === 'manager' ? 'مدیرعامل' : role === 'secretary' ? 'دبیر جلسه' : 'کاربر';
 }
 
 function fmtSyncDateTime(iso){
@@ -8028,6 +8039,53 @@ function adminEditMeetingModal(x){
   modalLayer.classList.remove('hidden');
 }
 
+/* ---- ویرایش/حذف مصوبه و اقدام‌های تاریخچهٔ مصوبه توسط مدیر سیستم (روی سرور) ---- */
+async function adminResolutionEditModal(x, r){
+  if(!adminRequireOnline()) return;
+  var title = await uiPrompt('عنوان مصوبه:', { title:'ویرایش مصوبه', value: r.title || '' });
+  if(title === null) return;
+  var note = await uiPrompt('توضیحات مصوبه:', { title:'ویرایش مصوبه', value: r.note || '' });
+  if(note === null) return;
+  var due = await uiPrompt('مهلت (مثلاً 1405/11/01):', { title:'ویرایش مصوبه', value: r.due || '' });
+  if(due === null) return;
+  try{
+    await window.electronAPI.adminResolutionUpdate(x.ws.userId, x.m.id, r.id, { title: title, note: note, due: due });
+    toast('مصوبه روی سرور ویرایش شد.', 'ok');
+    await reloadAdminWorkspaces();
+  }catch(e){
+    uiAlert('ویرایش مصوبه ناموفق بود: ' + adminActionError(e));
+  }
+}
+
+async function adminHistoryEditModal(x, r, h, hid){
+  if(!adminRequireOnline()) return;
+  var date = await uiPrompt('تاریخ اقدام:', { title:'ویرایش اقدام مصوبه', value: (h && h.date) || '' });
+  if(date === null) return;
+  var progress = await uiPrompt('درصد پیشرفت (۰ تا ۱۰۰):', { title:'ویرایش اقدام مصوبه', value: String(Number(h && h.progress) || 0) });
+  if(progress === null) return;
+  var note = await uiPrompt('شرح اقدام:', { title:'ویرایش اقدام مصوبه', value: (h && h.note) || '' });
+  if(note === null) return;
+  try{
+    await window.electronAPI.adminHistoryUpdate(x.ws.userId, x.m.id, r.id, hid, { date: date, progress: Number(progress) || 0, note: note });
+    toast('اقدام مصوبه روی سرور ویرایش شد.', 'ok');
+    await reloadAdminWorkspaces();
+  }catch(e){
+    uiAlert('ویرایش اقدام ناموفق بود: ' + adminActionError(e));
+  }
+}
+
+async function adminHistoryDelete(x, r, hid){
+  if(!adminRequireOnline()) return;
+  if(!(await uiConfirm('این اقدام از تاریخچهٔ مصوبه حذف شود؟', { danger:true }))) return;
+  try{
+    await window.electronAPI.adminHistoryDelete(x.ws.userId, x.m.id, r.id, hid);
+    toast('اقدام از تاریخچهٔ مصوبه حذف شد.', 'bad');
+    await reloadAdminWorkspaces();
+  }catch(e){
+    uiAlert('حذف اقدام ناموفق بود: ' + adminActionError(e));
+  }
+}
+
 function buildMeetingDetail(x){
   var m = x.m;
   var wrap = el('div', { style:'display:grid;gap:12px;padding:6px 2px 2px' });
@@ -8074,12 +8132,14 @@ function buildMeetingDetail(x){
   }
 
   var res = m.resolutions || [];
+  var adminCanEdit = isAdminUser() && !!syncState.online;
   wrap.appendChild(el('div', {}, [
     el('div', { style:'font-weight:700;font-size:12.5px;margin-bottom:6px', text:'مصوبات (' + res.length + ')' }),
     res.length
       ? el('div', { class:'item-list' }, res.map(function(r){
           var st = r.status || 'open';
-          return el('div', { class:'item-row', style:'align-items:center;padding:7px 9px' }, [
+          var hist = Array.isArray(r.history) ? r.history : [];
+          var head = el('div', { class:'item-row', style:'align-items:center;padding:7px 9px' }, [
             el('div', { style:'flex:1;min-width:0' }, [
               el('div', { text: r.title || 'بدون عنوان' }),
               r.note ? el('div', { class:'muted', style:'font-size:11px;margin-top:2px;white-space:pre-wrap', text: r.note }) : null,
@@ -8088,8 +8148,23 @@ function buildMeetingDetail(x){
                        r.due ? ('مهلت: ' + r.due) : '',
                        (Number(r.progress) || 0) + '٪'].join('   •   ') })
             ]),
-            el('span', { class:'pill ' + st, text: labelOf(RESOLUTION_STATUS, st) })
+            el('span', { class:'pill ' + st, text: labelOf(RESOLUTION_STATUS, st) }),
+            adminCanEdit ? el('button', { type:'button', class:'ghost', text:'ویرایش مصوبه',
+              onclick: function(ev){ ev.stopPropagation(); adminResolutionEditModal(x, r); } }) : null
           ]);
+          if(!hist.length) return head;
+          var histBox = el('div', { style:'display:grid;gap:4px;padding:0 9px 8px' }, hist.map(function(h, hi){
+            var hid = (h && h.id) ? h.id : ('idx:' + hi);
+            return el('div', { style:'display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:4px 7px;border:1px dashed var(--line);border-radius:7px;font-size:11.5px' }, [
+              el('span', { style:'flex:1;min-width:0',
+                text: ((h && h.date) || '—') + ' — ' + ((h && h.actor) || '—') + ' — ' + (Number(h && h.progress) || 0) + '٪' + ((h && h.note) ? (' — ' + h.note) : '') }),
+              adminCanEdit ? el('button', { type:'button', class:'ghost', text:'ویرایش',
+                onclick: function(ev){ ev.stopPropagation(); adminHistoryEditModal(x, r, h, hid); } }) : null,
+              adminCanEdit ? el('button', { type:'button', class:'ghost danger', text:'حذف',
+                onclick: function(ev){ ev.stopPropagation(); adminHistoryDelete(x, r, hid); } }) : null
+            ]);
+          }));
+          return el('div', { style:'border:1px solid var(--line);border-radius:10px' }, [head, histBox]);
         }))
       : el('p', { class:'muted', style:'margin:0', text:'مصوبه‌ای ثبت نشده است.' })
   ]));
@@ -10069,7 +10144,7 @@ function openPersonAccountModal(person){
   var msg = el('div', { style:'font-size:12px;margin-top:10px;color:var(--muted)' });
   var roleSel = el('select');
   fillSelect(roleSel, canSetRole
-    ? [['user','کاربر عادی (ورک‌اسپیس خودش)'],['manager','مدیرعامل (فقط داشبورد مدیریتی)'],['admin','مدیر سیستم']]
+    ? [['user','کاربر عادی (ورک‌اسپیس خودش)'],['secretary','دبیر جلسه (ثبت و مدیریت صورت‌جلسه)'],['manager','مدیرعامل (فقط داشبورد مدیریتی)'],['admin','مدیر سیستم']]
     : [['user','کاربر عادی (ورک‌اسپیس خودش)']], person.userRole || 'user');
 
   if(hasAccount && !canSetRole){
@@ -10486,7 +10561,7 @@ function buildModuleAccessCard(){
   ]);
   var body = el('div', { class:'card-body' });
   body.appendChild(el('p', { class:'settings-desc',
-    text:'برای هر ماژول، نقش‌های مجاز را تیک بزنید و حساب‌های مجاز را از فهرست کاربران انتخاب کنید (نیازی به نوشتن نام کاربری نیست و امکان اشتباه تایپی وجود ندارد). مدیر سیستم همیشه دسترسی دارد. دسترسی به ماژول منابع انسانی، اجازهٔ مدیریت چارت (افراد، واحدها، پست‌ها و ساخت حساب کاربری برای افراد چارت) را هم می‌دهد؛ تغییر نقش و بازنشانی رمز حساب‌های موجود فقط در اختیار مدیر سیستم است.' }));
+    text:'برای هر ماژول، نقش‌های مجاز را تیک بزنید و حساب‌های مجاز را از فهرست کاربران انتخاب کنید (نیازی به نوشتن نام کاربری نیست و امکان اشتباه تایپی وجود ندارد). مدیر سیستم همیشه دسترسی دارد. «جلسه‌ساز» به‌طور پیش‌فرض فقط برای نقش «دبیر جلسه» (و مدیر سیستم/مدیرعامل) باز است؛ کاربران عادی فقط در صورت انتخاب در فهرست حساب‌های مجاز به آن دسترسی پیدا می‌کنند. دسترسی به ماژول منابع انسانی، اجازهٔ مدیریت چارت (افراد، واحدها، پست‌ها و ساخت حساب کاربری برای افراد چارت) را هم می‌دهد؛ تغییر نقش و بازنشانی رمز حساب‌های موجود فقط در اختیار مدیر سیستم است.' }));
   var policy = adminState.modulePolicy;
   if(!policy){
     body.appendChild(el('p', { class:'muted', text:'سیاست دسترسی از سرور دریافت نشد؛ دکمهٔ «به‌روزرسانی» بالای صفحه را بزنید.' }));
@@ -10508,13 +10583,12 @@ function buildModuleAccessCard(){
   });
   var drafts = {};
   var list = el('div');
-  var roleLabels = [['user','کاربر عادی'],['manager','مدیرعامل'],['admin','مدیر سیستم']];
+  var roleLabels = [['user','کاربر عادی'],['secretary','دبیر جلسه'],['manager','مدیرعامل'],['admin','مدیر سیستم']];
   Object.keys(policy).forEach(function(id){
     var entry = policy[id] || {};
     var m = moduleById(id);
     var title = (m && m.title) || entry.title || id;
     var locked = !!entry.locked || id === 'manage';
-    var forced = id === 'meeting';
     var users = (entry.users || []).map(function(u){ return String(u || '').toLowerCase(); }).filter(Boolean);
     users = users.filter(function(u, i){ return users.indexOf(u) === i; });
     drafts[id] = { roles: (entry.roles || []).slice(), users: users };
@@ -10522,7 +10596,7 @@ function buildModuleAccessCard(){
     roleLabels.forEach(function(rl){
       var role = rl[0];
       var cb = el('input', { type:'checkbox', checked: drafts[id].roles.indexOf(role) !== -1 ? 'checked' : null,
-        disabled: (locked || forced || role === 'admin') ? 'disabled' : null });
+        disabled: (locked || role === 'admin') ? 'disabled' : null });
       cb.addEventListener('change', function(){
         var idx = drafts[id].roles.indexOf(role);
         if(cb.checked && idx === -1) drafts[id].roles.push(role);
@@ -10533,8 +10607,7 @@ function buildModuleAccessCard(){
     var card = el('div', { style:'border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px' });
     card.appendChild(el('div', { style:'display:flex;align-items:center;gap:8px;flex-wrap:wrap' }, [
       el('b', { style:'font-size:13.5px', text: title }),
-      locked ? el('span', { class:'pill in_progress', text:'فقط مدیر سیستم' }) : null,
-      forced ? el('span', { class:'pill done', text:'برای همهٔ نقش‌ها' }) : null
+      locked ? el('span', { class:'pill in_progress', text:'فقط مدیر سیستم' }) : null
     ]));
     card.appendChild(el('div', { style:'display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:6px' }, [
       el('span', { style:'font-size:11.5px;color:var(--muted);font-weight:600', text:'نقش‌های مجاز' }),
@@ -10612,7 +10685,24 @@ function renderAdminManage(){
     var cells = [
       el('td', { text: u.username }),
       el('td', { text: u.displayName || '—' }),
-      el('td', { text: syncRoleLabel(u.role) }),
+      (function(){
+        if(syncState.user && syncState.user.role === 'admin' && syncState.user.username !== u.username){
+          var roleSel = el('select', { style:'font-size:12px' });
+          fillSelect(roleSel, [['user','کاربر'],['secretary','دبیر جلسه'],['manager','مدیرعامل'],['admin','مدیر سیستم']], u.role || 'user');
+          roleSel.onchange = async function(){
+            try{
+              await window.electronAPI.adminUpdateUser(u.id, { role: roleSel.value });
+              toast('نقش کاربر تغییر کرد.', 'ok');
+              loadAdminData();
+            }catch(e){
+              uiAlert('خطا: ' + (e && e.message ? e.message : String(e)));
+              loadAdminData();
+            }
+          };
+          return el('td', {}, [roleSel]);
+        }
+        return el('td', { text: syncRoleLabel(u.role) });
+      })(),
       el('td', {}, [el('span', { class:'pill ' + (u.disabled ? 'cancelled' : 'done'), text: u.disabled ? 'غیرفعال' : 'فعال' })]),
       el('td', { text: String(meetings) }),
       el('td', { text: String(resolutions) }),
@@ -10657,7 +10747,7 @@ function renderAdminManage(){
     var nu = el('input', { type:'text', placeholder:'نام کاربری (لاتین)' });
     var nd = el('input', { type:'text', placeholder:'نام نمایشی' });
     var nr = el('select');
-    fillSelect(nr, [['user','کاربر'],['manager','مدیرعامل'],['admin','مدیر سیستم']], 'user');
+    fillSelect(nr, [['user','کاربر'],['secretary','دبیر جلسه'],['manager','مدیرعامل'],['admin','مدیر سیستم']], 'user');
     var np = el('input', { type:'password', placeholder:'رمز عبور (حداقل ۶ کاراکتر)' });
     var nmsg = el('div', { style:'font-size:12px;margin-top:8px;color:var(--muted)' });
     var addBtn = el('button', { class:'primary', text:'ساخت کاربر', onclick: async function(){
