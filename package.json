@@ -1,7 +1,7 @@
 {
   "name": "meeting-desktop",
   "productName": "رضوان",
-  "version": "2.17.0",
+  "version": "2.18.0",
   "description": "رضوان — سامانهٔ یکپارچهٔ ابزارهای سازمانی (جلسه‌ساز و …)",
   "main": "dist-electron/main.js",
   "author": "RESA",

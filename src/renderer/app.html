@@ -1481,7 +1481,7 @@
 var PERSIAN_MONTHS = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور',
                      'مهر','آبان','آذر','دی','بهمن','اسفند'];
 var PERSIAN_WEEKDAYS = ['ش','ی','د','س','چ','پ','ج'];
-var APP_VERSION = '2.17.0';
+var APP_VERSION = '2.18.0';
 
 /* نگه‌داشتن آخرین خطاهای رابط کاربری برای پیوست خودکار به «گزارش خطا» */
 window.__rpRecentErrors = [];
@@ -8092,7 +8092,7 @@ function buildServerCard(){
 
 /* ---------------- management view (admin / manager) ---------------- */
 
-var adminState = { users: [], workspaces: [], people: [], peopleRequests: [], units: [], modulePolicy: null, feedback: [], feedbackKind:'', feedbackStatus:'', filterUser:'', filterPerson:'', filterStatus:'', filterLate:false, filterQ:'', error:'', tab:'dashboard' };
+var adminState = { users: [], workspaces: [], people: [], peopleRequests: [], units: [], modulePolicy: null, feedback: [], tasks: [], feedbackKind:'', feedbackStatus:'', filterUser:'', filterPerson:'', filterStatus:'', filterLate:false, filterQ:'', refUser:'', refStatus:'', refQ:'', error:'', tab:'dashboard' };
 var adminContent = null;
 var adminUpdateBox = null;
 var serverUpdateState = { info:null, busy:false, error:'', message:'' };
@@ -8113,6 +8113,7 @@ function renderAdmin(){
   if(fullAccess){
     admTabs.push(['dashboard','داشبورد مدیریتی']);
     admTabs.push(['meetings','جلسات کاربران']);
+    admTabs.push(['referrals','ارجاعات و کارتابل']);
     admTabs.push(['feedback','بازخورد کاربران']);
     /* «تنظیمات مدیریت» (کاربران، سطح دسترسی ماژول‌ها، به‌روزرسانی سرور) فقط برای
        مدیر سیستم است؛ مدیرعامل فقط داشبورد، جلسات کاربران (خواندنی) و چارت را می‌بیند. */
@@ -8152,6 +8153,9 @@ async function loadAdminData(){
     canManageChart() ? window.electronAPI.adminPeople().catch(function(e){ adminState.error = errText(e); return {}; }) : Promise.resolve({}),
     canManage() && window.electronAPI.adminFeedbackList
       ? window.electronAPI.adminFeedbackList().catch(function(){ return []; })
+      : Promise.resolve([]),
+    canManage() && window.electronAPI.adminTasks
+      ? window.electronAPI.adminTasks().catch(function(){ return []; })
       : Promise.resolve([])
   ]);
   adminState.users = res[0] || [];
@@ -8161,6 +8165,7 @@ async function loadAdminData(){
   adminState.peopleRequests = ppl.requests || [];
   adminState.units = ppl.units || [];
   adminState.feedback = res[3] || [];
+  adminState.tasks = res[4] || [];
   refreshPeople();
   renderAdminContent();
 }
@@ -8791,6 +8796,7 @@ function renderAdminContent(){
   if(adminState.tab === 'manage') renderAdminManage();
   else if(adminState.tab === 'people') renderAdminPeople();
   else if(adminState.tab === 'meetings') renderAdminMeetings();
+  else if(adminState.tab === 'referrals') renderAdminReferrals();
   else if(adminState.tab === 'feedback') renderAdminFeedback();
   else renderAdminDashboard();
 }
@@ -8907,6 +8913,7 @@ function renderAdminDashboard(){
     { cls:'', ico:'👥', val:adminState.workspaces.length, label:'کاربران با داده', act: function(){} },
     { cls:'', ico:'📅', val:meetingsCount, label:'جلسات', tab:'meetings', target:'admin-meetings-card', act: function(){ adminState.filterStatus=''; adminState.filterLate=false; } },
     { cls:'', ico:'📋', val:shown.length, label:'مصوبات', act: function(){ adminState.filterStatus=''; adminState.filterLate=false; } },
+    { cls:'info', ico:'📨', val:adminRefStats(adminState.tasks || []).total, label:'ارجاعات', tab:'referrals', act: function(){} },
     { cls:'', ico:'📌', val:countStatus('open'), label:'باز', act: function(){ adminState.filterStatus='open'; adminState.filterLate=false; } },
     { cls:'info', ico:'⏳', val:countStatus('in_progress'), label:'در جریان', act: function(){ adminState.filterStatus='in_progress'; adminState.filterLate=false; } },
     { cls:'ok', ico:'✅', val:countStatus('done'), label:'انجام شد', act: function(){ adminState.filterStatus='done'; adminState.filterLate=false; } },
@@ -8992,6 +8999,263 @@ function renderAdminDashboard(){
   ]));
   }
   renderResults();
+}
+
+/* ============================================================
+   گزارش تجمیعی ارجاعات (کارتابل) — پنل مدیریت
+   ============================================================ */
+function adminRefStats(tasks){
+  var list = tasks || [];
+  var s = {
+    total: list.length,
+    open: 0, submitted: 0, approved: 0, cancelled: 0,
+    overdue: 0, actApproved: 0, actReturned: 0, actPending: 0,
+    respDays: [], reviewDays: [], approveDays: []
+  };
+  list.forEach(function(t){
+    if(t.status === 'open') s.open++;
+    else if(t.status === 'submitted') s.submitted++;
+    else if(t.status === 'approved') s.approved++;
+    else if(t.status === 'cancelled') s.cancelled++;
+    if(inboxTaskOverdue(t)) s.overdue++;
+    var resp = inboxTaskResponseDays(t);
+    if(resp !== null) s.respDays.push(resp);
+    (t.actions || []).forEach(function(a){
+      if(a.status === 'approved') s.actApproved++;
+      else if(a.status === 'returned') s.actReturned++;
+      else s.actPending++;
+      if(a.reviewedAt){
+        var rd = inboxDaysBetween(a.createdAt, a.reviewedAt);
+        if(rd !== null) s.reviewDays.push(rd);
+      }
+    });
+    if(t.status === 'approved'){
+      var ad = inboxDaysBetween(t.createdAt, inboxTaskApprovedAt(t));
+      if(ad !== null) s.approveDays.push(ad);
+    }
+  });
+  return s;
+}
+function adminRefUserRows(tasks){
+  var map = {};
+  (tasks || []).forEach(function(t){
+    var key = String(t.assignedToUserId || t.assigneeName || '?');
+    if(!map[key]) map[key] = { key:key, name:t.assigneeName || '—', total:0, open:0, submitted:0,
+      approved:0, cancelled:0, overdue:0, actApproved:0, actReturned:0, actPending:0, respDays:[] };
+    var r = map[key];
+    r.total++;
+    if(t.status === 'open') r.open++;
+    else if(t.status === 'submitted') r.submitted++;
+    else if(t.status === 'approved') r.approved++;
+    else if(t.status === 'cancelled') r.cancelled++;
+    if(inboxTaskOverdue(t)) r.overdue++;
+    var resp = inboxTaskResponseDays(t);
+    if(resp !== null) r.respDays.push(resp);
+    (t.actions || []).forEach(function(a){
+      if(a.status === 'approved') r.actApproved++;
+      else if(a.status === 'returned') r.actReturned++;
+      else r.actPending++;
+    });
+  });
+  var rows = Object.keys(map).map(function(k){ return map[k]; });
+  rows.sort(function(a, b){ return b.total - a.total || a.name.localeCompare(b.name, 'fa'); });
+  return rows;
+}
+function adminRefMonthChart(tasks){
+  var months = mgrMonthWindow(todayJalali(), 6);
+  var counts = {};
+  function keyOf(iso){
+    var d = new Date(iso);
+    if(isNaN(d.getTime())) return '';
+    var j = toJalaali(d.getFullYear(), d.getMonth()+1, d.getDate());
+    return j.jy + '/' + pad2(j.jm);
+  }
+  (tasks || []).forEach(function(t){ var k = keyOf(t.createdAt); if(k) counts[k] = (counts[k] || 0) + 1; });
+  var max = 1;
+  months.forEach(function(m){ max = Math.max(max, counts[m.key] || 0); });
+  var chart = el('div', { class:'inbox-month-chart' });
+  months.forEach(function(m){
+    var a = counts[m.key] || 0;
+    chart.appendChild(el('div', { class:'inbox-month-col' }, [
+      el('div', { class:'inbox-month-bars' }, [
+        el('div', { class:'inbox-month-bar', style:'height:' + Math.max(2, Math.round((a / max) * 100)) + '%', title:'ارجاعات: ' + a })
+      ]),
+      el('span', { class:'inbox-month-lbl', text: m.label })
+    ]));
+  });
+  return chart;
+}
+function adminRefCard(task){
+  var t = task;
+  var card = el('div', { class:'inbox-card' });
+  var acts = t.actions || [];
+  var returned = acts.filter(function(a){ return a.status === 'returned'; }).length;
+  var approvedActs = acts.filter(function(a){ return a.status === 'approved'; }).length;
+  card.appendChild(el('div', { class:'inbox-card-head' }, [
+    el('div', { class:'inbox-card-title' }, [
+      el('b', { text: t.title || t.resolutionTitle || 'ارجاع' }),
+      el('span', { class:'pill ' + inboxStatusClass(t.status), text: inboxStatusLabel(t.status) }),
+      inboxTaskOverdue(t) ? el('span', { class:'pill late', text:'از مهلت گذشته' }) : null,
+      t.source === 'owner' ? el('span', { class:'pill in_progress', text:'مسئول پیگیری مصوبه' }) : null
+    ]),
+    el('div', { class:'inbox-card-meta', text: [t.meetingTitle, t.meetingDate].filter(Boolean).join(' — ') })
+  ]));
+  var meta = [
+    el('span', {}, [el('span', { text:'گیرنده: ' }), el('b', { text: t.assigneeName || '—' })]),
+    el('span', {}, [el('span', { text:'ارجاع‌دهنده: ' }), el('b', { text: t.creatorName || '—' })]),
+    el('span', {}, [el('span', { text:'تاریخ ارجاع: ' }), el('b', { text: inboxIsoDate(t.createdAt) || '—' })]),
+    t.due ? el('span', {}, [el('span', { text:'مهلت: ' }), el('b', { text: t.due })]) : null,
+    el('span', {}, [el('span', { text:'اقدام‌ها: ' }), el('b', { text: String(acts.length) })]),
+    approvedActs ? el('span', {}, [el('span', { text:'تأییدشده: ' }), el('b', { text: String(approvedActs) })]) : null,
+    returned ? el('span', {}, [el('span', { text:'برگشتی: ' }), el('b', { text: String(returned) })]) : null
+  ];
+  card.appendChild(el('div', { class:'inbox-archive-meta' }, meta));
+  if(acts.length){
+    var details = el('div', { class:'inbox-archive-details', style:'display:none' });
+    acts.slice().reverse().forEach(function(a){
+      details.appendChild(el('div', { class:'inbox-action-row' }, [
+        el('div', { class:'inbox-action-head' }, [
+          el('span', { class:'inbox-hist-date', text: a.date || inboxIsoDate(a.createdAt) || '—' }),
+          el('span', { class:'inbox-hist-pct', text: clampPct(a.progress) + '٪' }),
+          el('span', { class:'inbox-hist-actor', text: a.actorName || '—' }),
+          el('span', { class:'pill ' + inboxActionStatusClass(a.status), text: inboxActionStatusLabel(a.status) })
+        ]),
+        a.note ? el('div', { class:'inbox-action-note', text: a.note }) : null,
+        a.reviewNote ? el('div', { class:'inbox-review-note', text:'↩ یادداشت دبیر: ' + a.reviewNote }) : null,
+        a.reviewedAt ? el('div', { class:'inbox-card-meta',
+          text:'بررسی‌شده در ' + inboxIsoDate(a.reviewedAt) + ' — فاصلهٔ ثبت تا بررسی: ' + fmtInboxDuration(inboxDaysBetween(a.createdAt, a.reviewedAt)) }) : null,
+        taskAttachmentList(a.attachments)
+      ]));
+    });
+    var toggle = el('button', { type:'button', class:'ghost', text:'نمایش اقدام‌ها (' + acts.length + ')',
+      onclick: function(){
+        var open = details.style.display === 'none';
+        details.style.display = open ? '' : 'none';
+        toggle.textContent = open ? 'بستن اقدام‌ها' : ('نمایش اقدام‌ها (' + acts.length + ')');
+      } });
+    card.appendChild(el('div', { style:'margin-top:8px' }, [toggle]));
+    card.appendChild(details);
+  }
+  return card;
+}
+function renderAdminReferrals(){
+  var tasks = adminState.tasks || [];
+  var s = adminRefStats(tasks);
+  var actTotal = s.actApproved + s.actReturned + s.actPending;
+  if(!tasks.length){
+    adminContent.appendChild(el('div', { class:'card' }, [el('div', { class:'card-body' }, [
+      el('p', { class:'muted', text:'هنوز هیچ ارجاعی در کارتابل کاربران ثبت نشده است.' })
+    ])]));
+    return;
+  }
+  adminContent.appendChild(el('div', { class:'card' }, [el('div', { class:'card-body' }, [
+    el('div', { class:'inbox-report-title', text:'شاخص‌های کلی ارجاعات' }),
+    el('div', { class:'inbox-kpi-grid' }, [
+      inboxKpi(s.total, 'کل ارجاعات', 'accent'),
+      inboxKpi(s.open, 'در انتظار اقدام', 'warn'),
+      inboxKpi(s.submitted, 'در انتظار تأیید دبیر', 'warn'),
+      inboxKpi(s.approved, 'تأیید و بسته‌شده', 'ok'),
+      inboxKpi(s.cancelled, 'لغوشده'),
+      inboxKpi(s.overdue, 'از مهلت گذشته', s.overdue ? 'bad' : '')
+    ]),
+    el('div', { class:'inbox-report-section' }, [
+      el('div', { class:'inbox-report-title', text:'زمان‌های پاسخ و تأیید' }),
+      el('div', { class:'inbox-kpi-grid' }, [
+        inboxKpi(fmtInboxDuration(inboxAvg(s.respDays)), 'میانگین فاصلهٔ ارجاع تا اولین اقدام' + (s.respDays.length ? ' (' + s.respDays.length + ' مورد)' : ''), 'accent'),
+        inboxKpi(fmtInboxDuration(inboxAvg(s.reviewDays)), 'میانگین فاصلهٔ ثبت اقدام تا تأیید دبیر' + (s.reviewDays.length ? ' (' + s.reviewDays.length + ' مورد)' : '')),
+        inboxKpi(fmtInboxDuration(inboxAvg(s.approveDays)), 'میانگین فاصلهٔ ارجاع تا بسته‌شدن' + (s.approveDays.length ? ' (' + s.approveDays.length + ' مورد)' : ''))
+      ])
+    ]),
+    el('div', { class:'inbox-report-section' }, [
+      el('div', { class:'inbox-report-title', text:'وضعیت ارجاعات' }),
+      el('div', { class:'inbox-bars' }, [
+        inboxBarRow('در انتظار اقدام', s.open, s.total),
+        inboxBarRow('در انتظار تأیید', s.submitted, s.total, 'alt'),
+        inboxBarRow('تأییدشده', s.approved, s.total),
+        inboxBarRow('لغوشده', s.cancelled, s.total, 'warn')
+      ])
+    ]),
+    el('div', { class:'inbox-report-section' }, [
+      el('div', { class:'inbox-report-title', text:'نتیجهٔ اقدام‌ها (' + actTotal + ')' }),
+      el('div', { class:'inbox-bars' }, [
+        inboxBarRow('تأییدشده', s.actApproved, actTotal),
+        inboxBarRow('برگشت‌خورده', s.actReturned, actTotal, 'warn'),
+        inboxBarRow('در انتظار تأیید', s.actPending, actTotal, 'alt')
+      ])
+    ]),
+    el('div', { class:'inbox-report-section' }, [
+      el('div', { class:'inbox-report-title', text:'روند ۶ ماه اخیر' }),
+      adminRefMonthChart(tasks)
+    ])
+  ])]));
+
+  var userRows = adminRefUserRows(tasks);
+  var utable = el('table', { class:'admin-table' });
+  utable.appendChild(el('thead', {}, [el('tr', {}, ['گیرنده','کل','باز','در انتظار تأیید','تأییدشده','لغوشده','از مهلت گذشته','میانگین پاسخ','اقدام تأیید/برگشت/در انتظار'].map(function(h){
+    return el('th', { text:h });
+  }))]));
+  var ubody = el('tbody');
+  userRows.forEach(function(r){
+    ubody.appendChild(el('tr', {}, [
+      el('td', { text: r.name }),
+      el('td', { text: String(r.total) }),
+      el('td', { text: String(r.open) }),
+      el('td', { text: String(r.submitted) }),
+      el('td', { text: String(r.approved) }),
+      el('td', { text: String(r.cancelled) }),
+      el('td', { text: String(r.overdue) }),
+      el('td', { text: fmtInboxDuration(inboxAvg(r.respDays)) }),
+      el('td', { text: r.actApproved + ' / ' + r.actReturned + ' / ' + r.actPending })
+    ]));
+  });
+  utable.appendChild(ubody);
+  adminContent.appendChild(el('section', { class:'card' }, [
+    el('div', { class:'card-head' }, [el('span', { class:'card-title', text:'آمار ارجاعات به‌ازای هر گیرنده' })]),
+    el('div', { class:'card-body' }, [el('div', { class:'table-wrap' }, [utable])])
+  ]));
+
+  var assignees = {};
+  tasks.forEach(function(t){ if(t.assigneeName) assignees[t.assigneeName] = true; });
+  var assigneeList = Object.keys(assignees).sort(function(a, b){ return a.localeCompare(b, 'fa'); });
+  var userSel = el('select');
+  fillSelect(userSel, [['','همه گیرندگان']].concat(assigneeList.map(function(n){ return [n, n]; })), adminState.refUser);
+  var statusSel = el('select');
+  fillSelect(statusSel, [['','همه وضعیت‌ها'],['open','در انتظار اقدام'],['submitted','در انتظار تأیید دبیر'],['approved','تأیید و بسته‌شده'],['cancelled','لغوشده']], adminState.refStatus);
+  var qInput = el('input', { type:'text', placeholder:'عنوان، مصوبه، گیرنده، ارجاع‌دهنده، جلسه…', value: adminState.refQ || '' });
+  var summary = el('div', { class:'inbox-card-meta', style:'margin-bottom:8px' });
+  var listBox = el('div', { class:'inbox-list' });
+  function renderList(){
+    var q = String(adminState.refQ || '').trim().toLowerCase();
+    var shown = tasks.filter(function(t){
+      if(adminState.refUser && t.assigneeName !== adminState.refUser) return false;
+      if(adminState.refStatus && t.status !== adminState.refStatus) return false;
+      if(q){
+        var hay = [t.title, t.resolutionTitle, t.assigneeName, t.creatorName, t.meetingTitle, t.description].join(' ').toLowerCase();
+        if(hay.indexOf(q) === -1) return false;
+      }
+      return true;
+    });
+    shown = shown.slice().sort(function(a, b){ return String(b.createdAt || '').localeCompare(String(a.createdAt || '')); });
+    summary.textContent = 'نمایش ' + shown.length + ' مورد از ' + tasks.length + ' ارجاع';
+    listBox.replaceChildren();
+    if(!shown.length){
+      listBox.appendChild(emptyState('ارجاعی مطابق این فیلتر نیست.', '📋'));
+      return;
+    }
+    shown.forEach(function(t){ listBox.appendChild(adminRefCard(t)); });
+  }
+  userSel.addEventListener('change', function(){ adminState.refUser = userSel.value; renderList(); });
+  statusSel.addEventListener('change', function(){ adminState.refStatus = statusSel.value; renderList(); });
+  qInput.addEventListener('input', function(){ adminState.refQ = qInput.value; renderList(); });
+  adminContent.appendChild(el('section', { class:'card' }, [
+    el('div', { class:'card-head' }, [el('span', { class:'card-title', text:'فهرست ارجاعات' })]),
+    el('div', { class:'card-body' }, [
+      el('div', { class:'inbox-filters' }, [qInput, userSel, statusSel]),
+      summary,
+      listBox
+    ])
+  ]));
+  renderList();
 }
 
 /* ============================================================
